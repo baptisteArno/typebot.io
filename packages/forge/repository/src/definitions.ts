@@ -6,6 +6,7 @@ import { chatNodeBlock } from "@typebot.io/chat-node-block";
 import { deepSeekBlock } from "@typebot.io/deepseek-block";
 import { difyAiBlock } from "@typebot.io/dify-ai-block";
 import { elevenlabsBlock } from "@typebot.io/elevenlabs-block";
+import { foxapisBlock } from "@typebot.io/foxapis-block";
 import { gmailBlock } from "@typebot.io/gmail-block";
 import { groqBlock } from "@typebot.io/groq-block";
 import { mistralBlock } from "@typebot.io/mistral-block";
@@ -35,6 +36,7 @@ export const forgedBlocks = {
   [groqBlock.id]: groqBlock,
   [zendeskBlock.id]: zendeskBlock,
   [posthogBlock.id]: posthogBlock,
+  [foxapisBlock.id]: foxapisBlock,
   [perplexityBlock.id]: perplexityBlock,
   [deepSeekBlock.id]: deepSeekBlock,
   [blinkBlock.id]: blinkBlock,

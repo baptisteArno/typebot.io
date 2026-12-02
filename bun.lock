@@ -782,6 +782,17 @@
         "@types/react": "^19.2.14",
       },
     },
+    "packages/forge/blocks/foxapis": {
+      "name": "@typebot.io/foxapis-block",
+      "version": "1.0.0",
+      "dependencies": {
+        "@typebot.io/forge": "workspace:*",
+        "@typebot.io/lib": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/react": "^19.2.14",
+      },
+    },
     "packages/forge/blocks/gmail": {
       "name": "@typebot.io/gmail-block",
       "dependencies": {
@@ -968,6 +979,7 @@
         "@typebot.io/deepseek-block": "workspace:*",
         "@typebot.io/dify-ai-block": "workspace:*",
         "@typebot.io/elevenlabs-block": "workspace:*",
+        "@typebot.io/foxapis-block": "workspace:*",
         "@typebot.io/gmail-block": "workspace:*",
         "@typebot.io/groq-block": "workspace:*",
         "@typebot.io/mistral-block": "workspace:*",
@@ -3235,6 +3247,8 @@
     "@typebot.io/forge": ["@typebot.io/forge@workspace:packages/forge/core"],
 
     "@typebot.io/forge-repository": ["@typebot.io/forge-repository@workspace:packages/forge/repository"],
+
+    "@typebot.io/foxapis-block": ["@typebot.io/foxapis-block@workspace:packages/forge/blocks/foxapis"],
 
     "@typebot.io/gmail-block": ["@typebot.io/gmail-block@workspace:packages/forge/blocks/gmail"],
 

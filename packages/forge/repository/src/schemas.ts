@@ -13,6 +13,8 @@ import { difyAiBlock } from "@typebot.io/dify-ai-block";
 import { difyAiBlockSchema } from "@typebot.io/dify-ai-block/schemas";
 import { elevenlabsBlock } from "@typebot.io/elevenlabs-block";
 import { elevenlabsBlockSchema } from "@typebot.io/elevenlabs-block/schemas";
+import { foxapisBlock } from "@typebot.io/foxapis-block";
+import { foxapisBlockSchema } from "@typebot.io/foxapis-block/schemas";
 import { gmailBlock } from "@typebot.io/gmail-block";
 import { gmailBlockSchema } from "@typebot.io/gmail-block/schemas";
 import { groqBlock } from "@typebot.io/groq-block";
@@ -55,6 +57,7 @@ export const forgedBlockSchemas = {
   [groqBlock.id]: groqBlockSchema,
   [zendeskBlock.id]: zendeskBlockSchema,
   [posthogBlock.id]: posthogBlockSchema,
+  [foxapisBlock.id]: foxapisBlockSchema,
   [perplexityBlock.id]: perplexityBlockSchema,
   [deepSeekBlock.id]: deepSeekBlockSchema,
   [blinkBlock.id]: blinkBlockSchema,
@@ -77,6 +80,7 @@ export const forgedBlockSchema = z.discriminatedUnion("type", [
   groqBlockSchema,
   zendeskBlockSchema,
   posthogBlockSchema,
+  foxapisBlockSchema,
   perplexityBlockSchema,
   deepSeekBlockSchema,
   blinkBlockSchema,
