@@ -20,6 +20,9 @@
       "path": "../blocks/perplexity/tsconfig.lib.json"
     },
     {
+      "path": "../blocks/foxapis/tsconfig.lib.json"
+    },
+    {
       "path": "../blocks/posthog/tsconfig.lib.json"
     },
     {
