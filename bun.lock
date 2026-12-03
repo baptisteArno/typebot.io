@@ -811,6 +811,17 @@
         "@types/react": "^19.2.14",
       },
     },
+    "packages/forge/blocks/mentionfox": {
+      "name": "@typebot.io/mentionfox-block",
+      "version": "1.0.0",
+      "dependencies": {
+        "@typebot.io/forge": "workspace:*",
+        "@typebot.io/lib": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/react": "^19.2.14",
+      },
+    },
     "packages/forge/blocks/mistral": {
       "name": "@typebot.io/mistral-block",
       "version": "1.0.0",
@@ -970,6 +981,7 @@
         "@typebot.io/elevenlabs-block": "workspace:*",
         "@typebot.io/gmail-block": "workspace:*",
         "@typebot.io/groq-block": "workspace:*",
+        "@typebot.io/mentionfox-block": "workspace:*",
         "@typebot.io/mistral-block": "workspace:*",
         "@typebot.io/nocodb-block": "workspace:*",
         "@typebot.io/open-router-block": "workspace:*",
@@ -3249,6 +3261,8 @@
     "@typebot.io/lib": ["@typebot.io/lib@workspace:packages/lib"],
 
     "@typebot.io/logs": ["@typebot.io/logs@workspace:packages/logs"],
+
+    "@typebot.io/mentionfox-block": ["@typebot.io/mentionfox-block@workspace:packages/forge/blocks/mentionfox"],
 
     "@typebot.io/mistral-block": ["@typebot.io/mistral-block@workspace:packages/forge/blocks/mistral"],
 

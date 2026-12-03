@@ -17,6 +17,8 @@ import { gmailBlock } from "@typebot.io/gmail-block";
 import gmailBlockHandlers from "@typebot.io/gmail-block/handlers";
 import { groqBlock } from "@typebot.io/groq-block";
 import groqBlockHandlers from "@typebot.io/groq-block/handlers";
+import { mentionfoxBlock } from "@typebot.io/mentionfox-block";
+import mentionfoxBlockHandlers from "@typebot.io/mentionfox-block/handlers";
 import { mistralBlock } from "@typebot.io/mistral-block";
 import mistralBlockHandlers from "@typebot.io/mistral-block/handlers";
 import { nocodbBlock } from "@typebot.io/nocodb-block";
@@ -54,6 +56,7 @@ export const forgedBlockHandlers = {
   [groqBlock.id]: groqBlockHandlers,
   [zendeskBlock.id]: zendeskBlockHandlers,
   [posthogBlock.id]: posthogBlockHandlers,
+  [mentionfoxBlock.id]: mentionfoxBlockHandlers,
   [perplexityBlock.id]: perplexityBlockHandlers,
   [deepSeekBlock.id]: deepSeekBlockHandlers,
   [blinkBlock.id]: blinkBlockHandlers,
