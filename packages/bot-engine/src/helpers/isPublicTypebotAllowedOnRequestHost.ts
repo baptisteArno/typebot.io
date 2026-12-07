@@ -1,10 +1,7 @@
 import { env } from "@typebot.io/env";
 import { isDefined } from "@typebot.io/lib/utils";
 import prisma from "@typebot.io/prisma";
-import {
-  isRequestOnViewerHost,
-  type RequestHost,
-} from "./isRequestOnViewerHost";
+import type { RequestHost } from "./isRequestOnViewerHost";
 
 // A registered custom domain only serves the published bots attached to it.
 // Typebot hosts (viewer and chat API URLs) and unregistered hosts keep serving every public bot.
@@ -17,11 +14,21 @@ export const isPublicTypebotAllowedOnRequestHost = async ({
 }) => {
   if (!requestHost?.host && !requestHost?.forwardedHost) return true;
 
-  const typebotUrls = [
+  const typebotHostnames = [
     ...env.NEXT_PUBLIC_VIEWER_URL,
     env.NEXT_PUBLIC_CHAT_API_URL,
-  ].filter(isDefined);
-  if (isRequestOnViewerHost({ ...requestHost, viewerUrls: typebotUrls }))
+  ]
+    .filter(isDefined)
+    .map((url) => parseHostname(url.split("//")[1]))
+    .filter(isDefined);
+  // Exact hostname match: a custom domain such as typebot.company.com must not
+  // be mistaken for the typebot.co viewer host.
+  if (
+    [requestHost.host, requestHost.forwardedHost].some((hostHeader) => {
+      const hostname = parseHostname(hostHeader);
+      return isDefined(hostname) && typebotHostnames.includes(hostname);
+    })
+  )
     return true;
 
   const requestHostname = parseHostname(

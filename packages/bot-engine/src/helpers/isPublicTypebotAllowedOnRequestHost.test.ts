@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 
-const registeredCustomDomains = ["bots.example.com", "chat.other-company.com"];
+const registeredCustomDomains = [
+  "bots.example.com",
+  "chat.other-company.com",
+  "typebot.company.com",
+];
 const customDomainFindUnique = mock(
   async ({ where }: { where: { name: string } }) =>
     registeredCustomDomains.includes(where.name) ? { name: where.name } : null,
@@ -40,6 +44,18 @@ describe("isPublicTypebotAllowedOnRequestHost", () => {
         }),
       ).resolves.toBe(true);
     expect(customDomainFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("does not treat a custom domain containing a viewer hostname as a viewer host", async () => {
+    await expect(
+      isPublicTypebotAllowedOnRequestHost({
+        requestHost: {
+          host: "typebot.company.com",
+          forwardedHost: "typebot.company.com",
+        },
+        typebotCustomDomain: "chat.other-company.com",
+      }),
+    ).resolves.toBe(false);
   });
 
   it("allows a bot on its own custom domain, with or without path", async () => {
