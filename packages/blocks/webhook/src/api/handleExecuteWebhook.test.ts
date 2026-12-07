@@ -100,6 +100,7 @@ it("requires authentication at the production procedure", async () => {
           apiOrigin: "http://localhost:3001",
           origin: undefined,
           iframeReferrerOrigin: undefined,
+          requestHost: { host: "localhost:3001", forwardedHost: undefined },
           authenticate: async () => null,
         },
       }),

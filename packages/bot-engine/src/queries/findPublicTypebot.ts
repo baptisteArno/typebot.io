@@ -23,6 +23,7 @@ export const findPublicTypebot = ({ publicId }: Props) =>
           workspaceId: true,
           isArchived: true,
           isClosed: true,
+          customDomain: true,
           workspace: {
             select: {
               id: true,

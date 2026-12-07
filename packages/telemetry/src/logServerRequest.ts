@@ -31,6 +31,8 @@ export const logServerRequest = async ({
       "http.method": request.method,
       "http.response.status_code": statusCode,
       "url.path": requestUrl.pathname,
+      "server.address":
+        request.headers.get("x-forwarded-host") ?? requestUrl.host,
       ...(parsedError
         ? {
             "error.message": parsedError.description,
