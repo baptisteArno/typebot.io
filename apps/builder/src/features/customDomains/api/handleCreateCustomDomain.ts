@@ -10,7 +10,9 @@ import { isWriteWorkspaceForbidden } from "@/features/workspace/helpers/isWriteW
 
 export const createCustomDomainInputSchema = z.object({
   workspaceId: z.string(),
-  name: z.string(),
+  // Hostnames are case-insensitive: store them lowercased so exact lookups
+  // against request hosts match on case-sensitive databases.
+  name: z.string().trim().toLowerCase(),
 });
 
 export const handleCreateCustomDomain = async ({

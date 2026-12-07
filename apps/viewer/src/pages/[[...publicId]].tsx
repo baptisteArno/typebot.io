@@ -1,4 +1,5 @@
 import type { IncomingMessage } from "node:http";
+import { isRequestOnViewerHost } from "@typebot.io/bot-engine/helpers/isRequestOnViewerHost";
 import { env } from "@typebot.io/env";
 import { isNotDefined } from "@typebot.io/lib/utils";
 import prisma from "@typebot.io/prisma";
@@ -43,11 +44,11 @@ export const getServerSideProps: GetServerSideProps = async (
     if (!host) return { props: {} };
     const viewerUrls = env.NEXT_PUBLIC_VIEWER_URL;
     log(`viewerUrls: ${viewerUrls}`);
-    const isMatchingViewerUrl = viewerUrls.some(
-      (url) =>
-        host.split(":")[0].includes(url.split("//")[1].split(":")[0]) ||
-        forwardedHost?.split(":")[0].includes(url.split("//")[1].split(":")[0]),
-    );
+    const isMatchingViewerUrl = isRequestOnViewerHost({
+      host,
+      forwardedHost,
+      viewerUrls,
+    });
     log(`isMatchingViewerUrl: ${isMatchingViewerUrl}`);
     if (isMatchingViewerUrl && pathname === "/") {
       // Early return, will just show a root page
