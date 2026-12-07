@@ -14,7 +14,7 @@ mock.module("@typebot.io/prisma", () => ({
   default: {
     customDomain: {
       findFirst: async ({ where }: { where: { name: { in: string[] } } }) =>
-        where.name.in.includes("bots.example.com")
+        where.name.in.some((hostname) => hostname === "bots.example.com")
           ? { name: "bots.example.com" }
           : null,
     },
