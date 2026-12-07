@@ -5,9 +5,13 @@ const registeredCustomDomains = [
   "chat.other-company.com",
   "typebot.company.com",
 ];
-const customDomainFindUnique = mock(
-  async ({ where }: { where: { name: string } }) =>
-    registeredCustomDomains.includes(where.name) ? { name: where.name } : null,
+const customDomainFindFirst = mock(
+  async ({ where }: { where: { name: { in: string[] } } }) => {
+    const name = where.name.in.find((hostname) =>
+      registeredCustomDomains.includes(hostname),
+    );
+    return name ? { name } : null;
+  },
 );
 
 mock.module("@typebot.io/env", () => ({
@@ -19,7 +23,7 @@ mock.module("@typebot.io/env", () => ({
 }));
 
 mock.module("@typebot.io/prisma", () => ({
-  default: { customDomain: { findUnique: customDomainFindUnique } },
+  default: { customDomain: { findFirst: customDomainFindFirst } },
 }));
 
 const { isPublicTypebotAllowedOnRequestHost } = await import(
@@ -28,7 +32,7 @@ const { isPublicTypebotAllowedOnRequestHost } = await import(
 
 describe("isPublicTypebotAllowedOnRequestHost", () => {
   beforeEach(() => {
-    customDomainFindUnique.mockClear();
+    customDomainFindFirst.mockClear();
   });
 
   it("allows any public bot on viewer and chat API hosts", async () => {
@@ -43,7 +47,7 @@ describe("isPublicTypebotAllowedOnRequestHost", () => {
           typebotCustomDomain: "chat.other-company.com",
         }),
       ).resolves.toBe(true);
-    expect(customDomainFindUnique).not.toHaveBeenCalled();
+    expect(customDomainFindFirst).not.toHaveBeenCalled();
   });
 
   it("does not treat a custom domain containing a viewer hostname as a viewer host", async () => {
@@ -70,7 +74,7 @@ describe("isPublicTypebotAllowedOnRequestHost", () => {
           typebotCustomDomain,
         }),
       ).resolves.toBe(true);
-    expect(customDomainFindUnique).not.toHaveBeenCalled();
+    expect(customDomainFindFirst).not.toHaveBeenCalled();
   });
 
   it("rejects a bot from another domain or without custom domain on a registered custom domain", async () => {
@@ -87,7 +91,21 @@ describe("isPublicTypebotAllowedOnRequestHost", () => {
       ).resolves.toBe(false);
   });
 
-  it("uses the forwarded host first when neither host is a viewer host, like the page route", async () => {
+  it("checks both host headers so a client-supplied forwarded host cannot bypass the restriction", async () => {
+    for (const requestHost of [
+      { host: "bots.example.com", forwardedHost: "typebot.co" },
+      { host: "bots.example.com", forwardedHost: "chat.other-company.com" },
+      { host: "typebot.co", forwardedHost: "bots.example.com" },
+    ])
+      await expect(
+        isPublicTypebotAllowedOnRequestHost({
+          requestHost,
+          typebotCustomDomain: "chat.other-company.com",
+        }),
+      ).resolves.toBe(false);
+  });
+
+  it("allows a bot behind a proxy whose internal host is not a registered custom domain", async () => {
     await expect(
       isPublicTypebotAllowedOnRequestHost({
         requestHost: {
@@ -106,12 +124,6 @@ describe("isPublicTypebotAllowedOnRequestHost", () => {
         typebotCustomDomain: "chat.other-company.com",
       }),
     ).resolves.toBe(false);
-    await expect(
-      isPublicTypebotAllowedOnRequestHost({
-        requestHost: { host: "typebot.co", forwardedHost: "bots.example.com" },
-        typebotCustomDomain: "chat.other-company.com",
-      }),
-    ).resolves.toBe(true);
   });
 
   it("keeps serving every public bot on hosts that are not registered custom domains", async () => {

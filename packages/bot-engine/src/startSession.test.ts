@@ -13,8 +13,10 @@ mock.module("@typebot.io/env", () => ({
 mock.module("@typebot.io/prisma", () => ({
   default: {
     customDomain: {
-      findUnique: async ({ where }: { where: { name: string } }) =>
-        where.name === "bots.example.com" ? { name: where.name } : null,
+      findFirst: async ({ where }: { where: { name: { in: string[] } } }) =>
+        where.name.in.includes("bots.example.com")
+          ? { name: "bots.example.com" }
+          : null,
     },
   },
 }));

@@ -21,33 +21,33 @@ export const isPublicTypebotAllowedOnRequestHost = async ({
     .filter(isDefined)
     .map((url) => parseHostname(url.split("//")[1]))
     .filter(isDefined);
-  // Exact hostname match: a custom domain such as typebot.company.com must not
-  // be mistaken for the typebot.co viewer host.
-  if (
-    [requestHost.host, requestHost.forwardedHost].some((hostHeader) => {
-      const hostname = parseHostname(hostHeader);
-      return isDefined(hostname) && typebotHostnames.includes(hostname);
-    })
-  )
-    return true;
-
-  const requestHostname = parseHostname(
-    requestHost.forwardedHost ?? requestHost.host,
+  const typebotCustomDomainHostname = parseHostname(
+    typebotCustomDomain ?? undefined,
   );
-  if (!requestHostname) return true;
 
-  if (
-    typebotCustomDomain &&
-    parseHostname(typebotCustomDomain) === requestHostname
-  )
-    return true;
+  // Both headers are checked because X-Forwarded-Host can be client-supplied
+  // when no proxy overwrites it: a foreign registered custom domain in either
+  // one rejects the bot. Hostnames are matched exactly, so a custom domain such
+  // as typebot.company.com is never mistaken for the typebot.co viewer host.
+  const hostnamesToCheck = [
+    ...new Set(
+      [requestHost.host, requestHost.forwardedHost]
+        .map(parseHostname)
+        .filter(isDefined),
+    ),
+  ].filter(
+    (hostname) =>
+      !typebotHostnames.includes(hostname) &&
+      hostname !== typebotCustomDomainHostname,
+  );
+  if (hostnamesToCheck.length === 0) return true;
 
-  const registeredCustomDomain = await prisma.customDomain.findUnique({
-    where: { name: requestHostname },
+  const foreignRegisteredCustomDomain = await prisma.customDomain.findFirst({
+    where: { name: { in: hostnamesToCheck } },
     select: { name: true },
   });
 
-  return !registeredCustomDomain;
+  return !foreignRegisteredCustomDomain;
 };
 
 const parseHostname = (hostOrDomain: string | undefined) =>
