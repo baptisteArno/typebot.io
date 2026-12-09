@@ -84,6 +84,14 @@ export const convertWhatsAppMessageToTypebotMessage = async ({
           mimeType = message.sticker.mime_type;
         }
         if (!mediaId) continue;
+        // Without the preview app secret, preview webhooks are unverified, so their media IDs
+        // could be forged to make Typebot query Graph with its system user token.
+        if (!workspaceId && !env.WHATSAPP_PREVIEW_APP_SECRET) {
+          console.warn(
+            "Ignoring WhatsApp preview media: WHATSAPP_PREVIEW_APP_SECRET is not set",
+          );
+          continue;
+        }
 
         const isAudioClipInput =
           block?.type === InputBlockType.TEXT &&

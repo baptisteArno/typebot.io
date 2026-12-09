@@ -101,9 +101,8 @@ const { fetchSelectItems } = await import("../../forge/api/fetchSelectItems");
 const { handleGetWhatsAppMedia } = await import(
   "@typebot.io/whatsapp/api/handleGetWhatsAppMedia"
 );
-const { handleGetWhatsAppMediaPreview } = await import(
-  "@typebot.io/whatsapp/api/handleGetWhatsAppMediaPreview"
-);
+const { getWhatsAppMediaPreviewInputSchema, handleGetWhatsAppMediaPreview } =
+  await import("@typebot.io/whatsapp/api/handleGetWhatsAppMediaPreview");
 const {
   InvalidWhatsAppMediaIdError,
   InvalidWhatsAppMediaResponseError,
@@ -502,8 +501,16 @@ describe.each([
 });
 
 describe("WhatsApp preview media signature", () => {
+  it("requires a signature in the link", () => {
+    expect(
+      getWhatsAppMediaPreviewInputSchema.safeParse({
+        typebotId: "shared-bot-id",
+        mediaId: "1234567890",
+      }).success,
+    ).toBe(false);
+  });
   it.each([
-    ["missing from the link", "1234567890", ""],
+    ["that is empty", "1234567890", ""],
     ["forged", "1234567890", "forged-signature"],
     [
       "issued for another media",
