@@ -1358,6 +1358,7 @@
         "@typebot.io/typebot": "workspace:*",
         "@typebot.io/variables": "workspace:*",
         "@typebot.io/workspaces": "workspace:*",
+        "effect": "4.0.0-beta.38",
         "ky": "^1.2.4",
         "zod": "^4.3.5",
       },

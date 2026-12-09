@@ -97,12 +97,16 @@ const { handleGetSpreadsheetName } = await import(
   "../../blocks/integrations/googleSheets/api/handleGetSpreadsheetName"
 );
 const { fetchSelectItems } = await import("../../forge/api/fetchSelectItems");
-const { handleGetWhatsAppMedia } = await import(
+const { getWhatsAppMediaInputSchema, handleGetWhatsAppMedia } = await import(
   "@typebot.io/whatsapp/api/handleGetWhatsAppMedia"
 );
-const { handleGetWhatsAppMediaPreview } = await import(
-  "@typebot.io/whatsapp/api/handleGetWhatsAppMediaPreview"
-);
+const { getWhatsAppMediaPreviewInputSchema, handleGetWhatsAppMediaPreview } =
+  await import("@typebot.io/whatsapp/api/handleGetWhatsAppMediaPreview");
+const {
+  InvalidWhatsAppMediaIdError,
+  InvalidWhatsAppMediaResponseError,
+  WhatsAppMediaNotFoundError,
+} = await import("@typebot.io/whatsapp/whatsAppMediaErrors");
 const { handleGetPhoneNumber } = await import(
   "@typebot.io/whatsapp/api/handleGetPhoneNumber"
 );
@@ -367,7 +371,7 @@ describe.each([
   ["media", handleGetWhatsAppMedia],
   ["preview", handleGetWhatsAppMediaPreview],
 ])("WhatsApp %s", (_name, handle) => {
-  const mediaInput = { typebotId: "shared-bot-id", mediaId: "media-id.png" };
+  const mediaInput = { typebotId: "shared-bot-id", mediaId: "1234567890.png" };
   beforeEach(() => {
     typebotFindFirst.mockResolvedValue({
       whatsAppCredentialsId: "credential-id",
@@ -446,6 +450,64 @@ describe.each([
       }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(typebotFindFirst.mock.calls[0]?.[0].select.settings).toBeUndefined();
+  });
+  it.each([
+    ["unknown media", new WhatsAppMediaNotFoundError(), "NOT_FOUND"],
+    [
+      "a response that is not a trusted media object",
+      new InvalidWhatsAppMediaResponseError({ reason: "test" }),
+      "NOT_FOUND",
+    ],
+    ["an invalid media ID", new InvalidWhatsAppMediaIdError(), "BAD_REQUEST"],
+  ])("answers %s with a client error", async (_case, error, code) => {
+    typebotFindFirst.mockResolvedValue({
+      whatsAppCredentialsId: "credential-id",
+      collaborators: [{ userId: user.id, type: "READ" }],
+      workspace,
+    });
+    downloadMedia.mockRejectedValue(error);
+    await expect(handle({ input: mediaInput, context })).rejects.toMatchObject({
+      code,
+    });
+  });
+  it("keeps unexpected download failures as server errors", async () => {
+    typebotFindFirst.mockResolvedValue({
+      whatsAppCredentialsId: "credential-id",
+      collaborators: [{ userId: user.id, type: "READ" }],
+      workspace,
+    });
+    const unexpectedError = new Error("Meta is down");
+    downloadMedia.mockRejectedValue(unexpectedError);
+    await expect(handle({ input: mediaInput, context })).rejects.toBe(
+      unexpectedError,
+    );
+  });
+});
+
+describe.each([
+  ["media", getWhatsAppMediaInputSchema],
+  ["preview", getWhatsAppMediaPreviewInputSchema],
+])("WhatsApp %s input", (_name, inputSchema) => {
+  it.each([
+    "me",
+    "me?fields=name.as(url)",
+    "1234567890/../me",
+    "1234567890?fields=url",
+    "1234567890%2Fme",
+    "1234567890.png.exe",
+    "",
+  ])("rejects media ID %p", (mediaId) => {
+    expect(
+      inputSchema.safeParse({ typebotId: "shared-bot-id", mediaId }).success,
+    ).toBe(false);
+  });
+  it.each([
+    "1234567890",
+    "1234567890.ogg",
+  ])("accepts media ID %p", (mediaId) => {
+    expect(
+      inputSchema.safeParse({ typebotId: "shared-bot-id", mediaId }).success,
+    ).toBe(true);
   });
 });
 

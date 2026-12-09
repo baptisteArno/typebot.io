@@ -3,12 +3,13 @@ import { env } from "@typebot.io/env";
 import prisma from "@typebot.io/prisma";
 import { isReadTypebotForbidden } from "@typebot.io/typebot/helpers/isReadTypebotForbidden";
 import type { User } from "@typebot.io/user/schemas";
-import { downloadMedia } from "@typebot.io/whatsapp/downloadMedia";
 import { z } from "zod";
+import { downloadMediaOrThrowORPCError } from "./downloadMediaOrThrowORPCError";
+import { whatsAppMediaFileNameSchema } from "./whatsAppMediaFileNameSchema";
 
 export const getWhatsAppMediaPreviewInputSchema = z.object({
   typebotId: z.string(),
-  mediaId: z.string(),
+  mediaId: whatsAppMediaFileNameSchema,
 });
 
 export const handleGetWhatsAppMediaPreview = async ({
@@ -50,7 +51,7 @@ export const handleGetWhatsAppMediaPreview = async ({
 
   const mediaIdWithoutExtension = mediaId.split(".")[0];
 
-  const { file, mimeType } = await downloadMedia({
+  const { file, mimeType } = await downloadMediaOrThrowORPCError({
     mediaId: mediaIdWithoutExtension,
     credentials: {
       provider: "meta",
