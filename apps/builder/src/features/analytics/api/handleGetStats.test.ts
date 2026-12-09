@@ -55,4 +55,41 @@ describe("handleGetStats", () => {
     });
     expect(transaction).not.toHaveBeenCalled();
   });
+
+  it("rejects a time zone it can't parse before querying", async () => {
+    await expect(
+      handleGetStats({
+        input: {
+          typebotId: "typebot-id",
+          timeFilter: "last7Days",
+          timeZone: "Etc/Unknown",
+        },
+        context: { user: guest },
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST", status: 400 });
+
+    expect(typebotFindFirst).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it("filters stats with a valid time zone", async () => {
+    typebotFindFirst.mockResolvedValue({
+      id: "typebot-id",
+      publishedTypebot: {},
+    });
+    transaction.mockResolvedValue([3, 2, 1]);
+
+    expect(
+      await handleGetStats({
+        input: {
+          typebotId: "typebot-id",
+          timeFilter: "last7Days",
+          timeZone: "Europe/Paris",
+        },
+        context: { user: guest },
+      }),
+    ).toEqual({
+      stats: { totalViews: 3, totalStarts: 2, totalCompleted: 1 },
+    });
+  });
 });

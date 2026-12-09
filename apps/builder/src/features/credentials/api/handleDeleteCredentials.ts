@@ -1,4 +1,5 @@
 import { ORPCError } from "@orpc/server";
+import { RejectedRequestORPCError } from "@typebot.io/config/orpc/RejectedRequestORPCError";
 import prisma from "@typebot.io/prisma";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
@@ -24,12 +25,16 @@ export const handleDeleteCredentials = async ({
   context: { user: Pick<User, "id"> };
 }) => {
   if (input.scope === "user") {
-    await prisma.userCredentials.delete({
+    const { count } = await prisma.userCredentials.deleteMany({
       where: {
         id: input.credentialsId,
         userId: user.id,
       },
     });
+    if (count === 0)
+      throw new RejectedRequestORPCError("NOT_FOUND", {
+        message: "Credentials not found",
+      });
     return { credentialsId: input.credentialsId };
   }
 
@@ -42,11 +47,15 @@ export const handleDeleteCredentials = async ({
   if (!workspace || isWriteWorkspaceForbidden(workspace, user))
     throw new ORPCError("NOT_FOUND", { message: "Workspace not found" });
 
-  await prisma.credentials.delete({
+  const { count } = await prisma.credentials.deleteMany({
     where: {
       id: input.credentialsId,
       workspaceId: input.workspaceId,
     },
   });
+  if (count === 0)
+    throw new RejectedRequestORPCError("NOT_FOUND", {
+      message: "Credentials not found",
+    });
   return { credentialsId: input.credentialsId };
 };

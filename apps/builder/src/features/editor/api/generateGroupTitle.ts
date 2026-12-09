@@ -1,12 +1,13 @@
 import { ORPCError } from "@orpc/server";
 import { zodToSchema } from "@typebot.io/ai/zodToSchema";
 import { authenticatedProcedure } from "@typebot.io/config/orpc/builder/middlewares";
+import { RejectedRequestORPCError } from "@typebot.io/config/orpc/RejectedRequestORPCError";
 import { decrypt } from "@typebot.io/credentials/decrypt";
 import { forgedBlocks } from "@typebot.io/forge-repository/definitions";
 import prisma from "@typebot.io/prisma";
 import { defaultGroupTitleGenPrompt } from "@typebot.io/user/constants";
 import { groupTitlesAutoGenerationSchema } from "@typebot.io/user/schemas";
-import { generateObject } from "ai";
+import { APICallError, generateObject, RetryError } from "ai";
 import { z } from "zod";
 import { isWriteTypebotForbidden } from "@/features/typebot/helpers/isWriteTypebotForbidden";
 
@@ -117,6 +118,8 @@ export const generateGroupTitle = authenticatedProcedure
         prompt: (prompt ?? defaultGroupTitleGenPrompt)
           .replace("[[typebotName]]", typebot.name)
           .replace("[[groupContent]]", groupContent),
+      }).catch((err) => {
+        throw createProviderRejectionORPCError(err) ?? err;
       });
 
       return {
@@ -124,3 +127,20 @@ export const generateGroupTitle = authenticatedProcedure
       };
     },
   );
+
+// The provider is called with the user's own API key, so a 4xx from it is
+// about their account (missing subscription, invalid key, unknown model).
+const createProviderRejectionORPCError = (err: unknown) => {
+  const providerError = RetryError.isInstance(err) ? err.lastError : err;
+  if (
+    !APICallError.isInstance(providerError) ||
+    providerError.statusCode === undefined ||
+    providerError.statusCode < 400 ||
+    providerError.statusCode >= 500
+  )
+    return;
+  return new RejectedRequestORPCError("BAD_REQUEST", {
+    message: `Your AI provider rejected the request: ${providerError.message}`,
+    cause: err,
+  });
+};

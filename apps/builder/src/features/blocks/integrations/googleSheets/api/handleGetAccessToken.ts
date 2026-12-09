@@ -1,10 +1,11 @@
 import { ORPCError } from "@orpc/server";
+import { RejectedRequestORPCError } from "@typebot.io/config/orpc/RejectedRequestORPCError";
 import { decrypt } from "@typebot.io/credentials/decrypt";
 import type { GoogleSheetsCredentials } from "@typebot.io/credentials/schemas";
 import { env } from "@typebot.io/env";
 import prisma from "@typebot.io/prisma";
 import type { User } from "@typebot.io/user/schemas";
-import { OAuth2Client } from "google-auth-library";
+import { gaxios, OAuth2Client } from "google-auth-library";
 import { z } from "zod";
 import { isWriteWorkspaceForbidden } from "@/features/workspace/helpers/isWriteWorkspaceForbidden";
 
@@ -57,5 +58,23 @@ export const handleGetAccessToken = async ({
 
   client.setCredentials(decryptedCredentials);
 
-  return { accessToken: (await client.getAccessToken()).token };
+  const { token } = await client.getAccessToken().catch((err) => {
+    if (!decryptedCredentials.refresh_token || isRevokedRefreshTokenError(err))
+      throw new RejectedRequestORPCError("BAD_REQUEST", {
+        message:
+          "Google Sheets access has expired. Reconnect your Google account.",
+        cause: err,
+      });
+    throw err;
+  });
+
+  return { accessToken: token };
 };
+
+const isRevokedRefreshTokenError = (err: unknown) =>
+  err instanceof gaxios.GaxiosError &&
+  isRecord(err.response?.data) &&
+  err.response.data.error === "invalid_grant";
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;

@@ -9,6 +9,7 @@ import { isReadTypebotForbidden } from "@typebot.io/typebot/helpers/isReadTypebo
 import type { User } from "@typebot.io/user/schemas";
 import { Effect, Layer } from "effect";
 import { z } from "zod";
+import { assertValidTimeZone } from "@/features/results/helpers/assertValidTimeZone";
 
 const MainLayer = Layer.provideMerge(
   Layer.provide(
@@ -32,6 +33,7 @@ export const handleStartExportJob = async ({
   input: z.infer<typeof startExportJobInputSchema>;
   context: { user: Pick<User, "id" | "email"> };
 }) => {
+  assertValidTimeZone(timeZone);
   const typebot = await prisma.typebot.findUnique({
     where: {
       id: typebotId,

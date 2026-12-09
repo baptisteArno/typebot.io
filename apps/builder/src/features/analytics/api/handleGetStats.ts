@@ -9,6 +9,7 @@ import {
 } from "@typebot.io/results/timeFilter";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
+import { assertValidTimeZone } from "@/features/results/helpers/assertValidTimeZone";
 import { canReadTypebots } from "@/helpers/databaseRules";
 
 export const getStatsInputSchema = z.object({
@@ -24,6 +25,7 @@ export const handleGetStats = async ({
   input: z.infer<typeof getStatsInputSchema>;
   context: { user: Pick<User, "id" | "email"> };
 }) => {
+  assertValidTimeZone(timeZone);
   const typebot = await prisma.typebot.findFirst({
     where: canReadTypebots(typebotId, user),
     select: { publishedTypebot: true, id: true },
