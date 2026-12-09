@@ -108,7 +108,10 @@ describe("convertWhatsAppMessageToTypebotMessage", () => {
     ).toBe(true);
   });
 
-  it("ignores preview media when preview webhooks cannot be verified", async () => {
+  it.each([
+    "Public",
+    "Auto",
+  ] as const)("ignores %s preview media when preview webhooks cannot be verified", async (visibility) => {
     mocks.env.WHATSAPP_PREVIEW_APP_SECRET = undefined;
     mocks.downloadMedia.mockClear();
     const block = {
@@ -116,7 +119,7 @@ describe("convertWhatsAppMessageToTypebotMessage", () => {
       type: InputBlockType.FILE,
       options: {
         variableId: "file-variable",
-        visibility: "Public",
+        visibility,
       },
     } satisfies FileInputBlock;
 
