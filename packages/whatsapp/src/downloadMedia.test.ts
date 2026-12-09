@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import ky from "ky";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { downloadMedia } from "./downloadMedia";
@@ -5,6 +6,7 @@ import {
   InvalidWhatsAppMediaIdError,
   InvalidWhatsAppMediaResponseError,
   WhatsAppMediaNotFoundError,
+  WhatsAppMediaRequestError,
 } from "./whatsAppMediaErrors";
 
 const mocks = vi.hoisted(() => ({
@@ -61,7 +63,7 @@ describe("downloadMedia", () => {
       },
     });
 
-    const media = await downloadMedia({
+    const media = await runDownloadMedia({
       mediaId,
       credentials: metaCredentials,
     });
@@ -85,7 +87,7 @@ describe("downloadMedia", () => {
       },
     });
 
-    const media = await downloadMedia({
+    const media = await runDownloadMedia({
       mediaId,
       credentials: dialog360Credentials,
     });
@@ -108,7 +110,7 @@ describe("downloadMedia", () => {
   ])("rejects media ID %p before any request", async (invalidMediaId) => {
     for (const credentials of [metaCredentials, dialog360Credentials])
       await expect(
-        downloadMedia({ mediaId: invalidMediaId, credentials }),
+        runDownloadMedia({ mediaId: invalidMediaId, credentials }),
       ).rejects.toBeInstanceOf(InvalidWhatsAppMediaIdError);
     expect(mocks.kyGet).not.toHaveBeenCalled();
   });
@@ -123,7 +125,7 @@ describe("downloadMedia", () => {
     respondWith({ mediaObject: { url, mime_type: "image/jpeg" } });
 
     await expect(
-      downloadMedia({ mediaId, credentials: metaCredentials }),
+      runDownloadMedia({ mediaId, credentials: metaCredentials }),
     ).rejects.toBeInstanceOf(InvalidWhatsAppMediaResponseError);
     expect(mocks.kyGet).toHaveBeenCalledTimes(1);
   });
@@ -132,7 +134,7 @@ describe("downloadMedia", () => {
     respondWith({ mediaObject: { id: mediaId, name: "Typebot" } });
 
     await expect(
-      downloadMedia({ mediaId, credentials: metaCredentials }),
+      runDownloadMedia({ mediaId, credentials: metaCredentials }),
     ).rejects.toBeInstanceOf(InvalidWhatsAppMediaResponseError);
     expect(mocks.kyGet).toHaveBeenCalledTimes(1);
   });
@@ -148,11 +150,31 @@ describe("downloadMedia", () => {
     });
 
     await expect(
-      downloadMedia({ mediaId, credentials: metaCredentials }),
+      runDownloadMedia({ mediaId, credentials: metaCredentials }),
     ).rejects.toBeInstanceOf(WhatsAppMediaNotFoundError);
   });
 
-  it("keeps other Graph failures unchanged", async () => {
+  it("reports a media file that disappeared after the lookup as unknown media", async () => {
+    const fileError = await createHttpError(404);
+    mocks.kyGet
+      .mockReturnValueOnce({
+        json: async () => ({
+          url: "https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1234567890",
+          mime_type: "image/jpeg",
+        }),
+      })
+      .mockReturnValueOnce({
+        arrayBuffer: async () => {
+          throw fileError;
+        },
+      });
+
+    await expect(
+      runDownloadMedia({ mediaId, credentials: metaCredentials }),
+    ).rejects.toBeInstanceOf(WhatsAppMediaNotFoundError);
+  });
+
+  it("keeps other Graph failures as request errors", async () => {
     const serverError = await createHttpError(500);
     mocks.kyGet.mockReturnValueOnce({
       json: async () => {
@@ -161,10 +183,15 @@ describe("downloadMedia", () => {
     });
 
     await expect(
-      downloadMedia({ mediaId, credentials: metaCredentials }),
-    ).rejects.toBe(serverError);
+      runDownloadMedia({ mediaId, credentials: metaCredentials }),
+    ).rejects.toMatchObject(
+      new WhatsAppMediaRequestError({ cause: serverError }),
+    );
   });
 });
+
+const runDownloadMedia = (props: Parameters<typeof downloadMedia>[0]) =>
+  Effect.runPromise(downloadMedia(props));
 
 const createHttpError = (status: number) =>
   ky

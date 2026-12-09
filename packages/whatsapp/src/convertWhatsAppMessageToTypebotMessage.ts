@@ -5,6 +5,7 @@ import type { WhatsAppCredentials } from "@typebot.io/credentials/schemas";
 import { env } from "@typebot.io/env";
 import { extensionFromMimeType } from "@typebot.io/lib/extensionFromMimeType";
 import { uploadFileToBucket } from "@typebot.io/lib/s3/uploadFileToBucket";
+import { Effect } from "effect";
 import { downloadMedia } from "./downloadMedia";
 import type { WhatsAppIncomingMessage } from "./schemas";
 
@@ -103,10 +104,12 @@ export const convertWhatsAppMessageToTypebotMessage = async ({
               workspaceId ? "" : "preview/"
             }${mediaId}${extension ? `.${extension}` : ""}`;
         } else {
-          const { file, mimeType } = await downloadMedia({
-            mediaId,
-            credentials,
-          });
+          const { file, mimeType } = await Effect.runPromise(
+            downloadMedia({
+              mediaId,
+              credentials,
+            }),
+          );
           const extension = getExtensionFromMimeType(mimeType);
           const url = await uploadFileToBucket({
             file,

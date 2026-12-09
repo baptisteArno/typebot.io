@@ -2,6 +2,7 @@ import { InputBlockType } from "@typebot.io/blocks-inputs/constants";
 import type { FileInputBlock } from "@typebot.io/blocks-inputs/file/schema";
 import type { TextInputBlock } from "@typebot.io/blocks-inputs/text/schema";
 import type { WhatsAppCredentials } from "@typebot.io/credentials/schemas";
+import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { convertWhatsAppMessageToTypebotMessage } from "./convertWhatsAppMessageToTypebotMessage";
 import type { WhatsAppIncomingMessage } from "./schemas";
@@ -29,10 +30,12 @@ const credentials = {
 
 describe("convertWhatsAppMessageToTypebotMessage", () => {
   beforeEach(() => {
-    mocks.downloadMedia.mockResolvedValue({
-      file: Buffer.from("audio"),
-      mimeType: "audio/ogg",
-    });
+    mocks.downloadMedia.mockReturnValue(
+      Effect.succeed({
+        file: Buffer.from("audio"),
+        mimeType: "audio/ogg",
+      }),
+    );
     mocks.uploadFileToBucket.mockClear();
   });
 
