@@ -6,6 +6,7 @@ import { Effect } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { convertWhatsAppMessageToTypebotMessage } from "./convertWhatsAppMessageToTypebotMessage";
 import type { WhatsAppIncomingMessage } from "./schemas";
+import { verifyWhatsAppPreviewMediaSignature } from "./verifyWhatsAppPreviewMediaSignature";
 
 const mocks = vi.hoisted(() => ({
   downloadMedia: vi.fn(),
@@ -64,6 +65,39 @@ describe("convertWhatsAppMessageToTypebotMessage", () => {
       attachedFileUrls: [],
       metadata: { replyId: undefined },
     });
+  });
+
+  it("signs preview media URLs for the typebot they belong to", async () => {
+    const block = {
+      id: "file-input",
+      type: InputBlockType.FILE,
+      options: {
+        variableId: "file-variable",
+        visibility: "Auto",
+      },
+    } satisfies FileInputBlock;
+
+    const result = await convertWhatsAppMessageToTypebotMessage({
+      messages: [createAudioMessage("1234567890")],
+      workspaceId: undefined,
+      credentials,
+      typebotId: "typebot-id",
+      block,
+    });
+
+    const previewMediaUrl = new URL(
+      result?.type === "text" ? (result.text ?? "") : "",
+    );
+    expect(previewMediaUrl.pathname).toBe(
+      "/api/typebots/typebot-id/whatsapp/media/preview/1234567890.ogg",
+    );
+    expect(
+      verifyWhatsAppPreviewMediaSignature({
+        typebotId: "typebot-id",
+        mediaId: "1234567890",
+        signature: previewMediaUrl.searchParams.get("signature") ?? "",
+      }),
+    ).toBe(true);
   });
 
   it("keeps audio messages as audio replies for text input audio clips", async () => {

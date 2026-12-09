@@ -8,6 +8,7 @@ import { uploadFileToBucket } from "@typebot.io/lib/s3/uploadFileToBucket";
 import { Effect } from "effect";
 import { downloadMedia } from "./downloadMedia";
 import type { WhatsAppIncomingMessage } from "./schemas";
+import { signWhatsAppPreviewMedia } from "./signWhatsAppPreviewMedia";
 
 export const convertWhatsAppMessageToTypebotMessage = async ({
   messages,
@@ -98,11 +99,12 @@ export const convertWhatsAppMessageToTypebotMessage = async ({
         let fileUrl: string;
         if (fileVisibility !== "Public") {
           const extension = getExtensionFromMimeType(mimeType);
-          fileUrl =
-            env.NEXTAUTH_URL +
-            `/api/typebots/${typebotId}/whatsapp/media/${
-              workspaceId ? "" : "preview/"
-            }${mediaId}${extension ? `.${extension}` : ""}`;
+          const mediaFileName = `${mediaId}${extension ? `.${extension}` : ""}`;
+          fileUrl = workspaceId
+            ? `${env.NEXTAUTH_URL}/api/typebots/${typebotId}/whatsapp/media/${mediaFileName}`
+            : `${env.NEXTAUTH_URL}/api/typebots/${typebotId}/whatsapp/media/preview/${mediaFileName}?signature=${signWhatsAppPreviewMedia(
+                { typebotId: typebotId ?? "", mediaId },
+              )}`;
         } else {
           const { file, mimeType } = await Effect.runPromise(
             downloadMedia({

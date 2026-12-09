@@ -110,6 +110,9 @@ const {
   WhatsAppMediaNotFoundError,
   WhatsAppMediaRequestError,
 } = await import("@typebot.io/whatsapp/whatsAppMediaErrors");
+const { signWhatsAppPreviewMedia } = await import(
+  "@typebot.io/whatsapp/signWhatsAppPreviewMedia"
+);
 const { handleGetPhoneNumber } = await import(
   "@typebot.io/whatsapp/api/handleGetPhoneNumber"
 );
@@ -374,7 +377,14 @@ describe.each([
   ["media", handleGetWhatsAppMedia],
   ["preview", handleGetWhatsAppMediaPreview],
 ])("WhatsApp %s", (_name, handle) => {
-  const mediaInput = { typebotId: "shared-bot-id", mediaId: "1234567890.png" };
+  const mediaInput = {
+    typebotId: "shared-bot-id",
+    mediaId: "1234567890.png",
+    signature: signWhatsAppPreviewMedia({
+      typebotId: "shared-bot-id",
+      mediaId: "1234567890",
+    }),
+  };
   beforeEach(() => {
     typebotFindFirst.mockResolvedValue({
       whatsAppCredentialsId: "credential-id",
@@ -488,6 +498,38 @@ describe.each([
     await expect(handle({ input: mediaInput, context })).rejects.toBe(
       unexpectedError,
     );
+  });
+});
+
+describe("WhatsApp preview media signature", () => {
+  it.each([
+    ["missing from the link", "1234567890", ""],
+    ["forged", "1234567890", "forged-signature"],
+    [
+      "issued for another media",
+      "1234567890",
+      signWhatsAppPreviewMedia({
+        typebotId: "shared-bot-id",
+        mediaId: "1111111111",
+      }),
+    ],
+    [
+      "issued for another typebot",
+      "1234567890",
+      signWhatsAppPreviewMedia({
+        typebotId: "other-bot-id",
+        mediaId: "1234567890",
+      }),
+    ],
+  ])("rejects a signature %s before any lookup or download", async (_case, mediaId, signature) => {
+    await expect(
+      handleGetWhatsAppMediaPreview({
+        input: { typebotId: "shared-bot-id", mediaId, signature },
+        context,
+      }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(typebotFindFirst).not.toHaveBeenCalled();
+    expect(downloadMedia).not.toHaveBeenCalled();
   });
 });
 
