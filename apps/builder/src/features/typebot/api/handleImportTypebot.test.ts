@@ -166,17 +166,31 @@ describe("handleImportTypebot uploaded files", () => {
     expect(copyObjects).toHaveBeenCalledWith([]);
   });
 
-  it("imports a malformed source id without touching the bucket", async () => {
-    findTypebot.mockResolvedValue(null);
-
+  it.each([
+    "A".repeat(5000),
+    "bot\u0000id",
+    "../source-bot",
+  ])("imports a malformed source id without querying it or touching the bucket", async (id) => {
     await expect(
-      importTypebot({
-        id: "A".repeat(5000),
-        workspaceId: "source-workspace",
-      }),
+      importTypebot({ id, workspaceId: "source-workspace" }),
     ).resolves.toMatchObject({ typebot: { workspaceId: targetWorkspace.id } });
 
+    expect(findTypebot).not.toHaveBeenCalled();
     expect(listObjects).not.toHaveBeenCalled();
+  });
+
+  it("imports without files when the source bot's stored settings no longer parse", async () => {
+    findTypebot.mockResolvedValue({
+      ...sourceTypebotRecord({
+        members: [{ userId: importingUser.id, role: WorkspaceRole.MEMBER }],
+      }),
+      settings: { general: { isBrandingEnabled: "not a boolean" } },
+    });
+
+    await importTypebot({ id: "source-bot", workspaceId: "source-workspace" });
+
+    expect(listObjects).not.toHaveBeenCalled();
+    expect(copyObjects).toHaveBeenCalledWith([]);
   });
 
   it("does not copy files when creating from a template", async () => {
