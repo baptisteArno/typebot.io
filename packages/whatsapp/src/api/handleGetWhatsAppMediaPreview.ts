@@ -3,16 +3,19 @@ import { env } from "@typebot.io/env";
 import prisma from "@typebot.io/prisma";
 import { isReadTypebotForbidden } from "@typebot.io/typebot/helpers/isReadTypebotForbidden";
 import type { User } from "@typebot.io/user/schemas";
-import { downloadMedia } from "@typebot.io/whatsapp/downloadMedia";
 import { z } from "zod";
+import { verifyWhatsAppPreviewMediaSignature } from "../verifyWhatsAppPreviewMediaSignature";
+import { downloadMediaOrThrowORPCError } from "./downloadMediaOrThrowORPCError";
+import { whatsAppMediaFileNameSchema } from "./whatsAppMediaFileNameSchema";
 
 export const getWhatsAppMediaPreviewInputSchema = z.object({
   typebotId: z.string(),
-  mediaId: z.string(),
+  mediaId: whatsAppMediaFileNameSchema,
+  signature: z.string(),
 });
 
 export const handleGetWhatsAppMediaPreview = async ({
-  input: { typebotId, mediaId },
+  input: { typebotId, mediaId, signature },
   context: { user },
 }: {
   input: z.infer<typeof getWhatsAppMediaPreviewInputSchema>;
@@ -22,6 +25,16 @@ export const handleGetWhatsAppMediaPreview = async ({
     throw new ORPCError("BAD_REQUEST", {
       message: "Meta system user token is not set",
     });
+
+  const mediaIdWithoutExtension = mediaId.split(".")[0];
+  if (
+    !verifyWhatsAppPreviewMediaSignature({
+      typebotId,
+      mediaId: mediaIdWithoutExtension,
+      signature,
+    })
+  )
+    throw new ORPCError("NOT_FOUND", { message: "Media not found" });
 
   const typebot = await prisma.typebot.findFirst({
     where: {
@@ -48,9 +61,7 @@ export const handleGetWhatsAppMediaPreview = async ({
   if (!typebot || (await isReadTypebotForbidden(typebot, user)))
     throw new ORPCError("NOT_FOUND", { message: "Workspace not found" });
 
-  const mediaIdWithoutExtension = mediaId.split(".")[0];
-
-  const { file, mimeType } = await downloadMedia({
+  const { file, mimeType } = await downloadMediaOrThrowORPCError({
     mediaId: mediaIdWithoutExtension,
     credentials: {
       provider: "meta",

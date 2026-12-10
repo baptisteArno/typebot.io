@@ -5,8 +5,10 @@ import type { WhatsAppCredentials } from "@typebot.io/credentials/schemas";
 import { env } from "@typebot.io/env";
 import { extensionFromMimeType } from "@typebot.io/lib/extensionFromMimeType";
 import { uploadFileToBucket } from "@typebot.io/lib/s3/uploadFileToBucket";
+import { Effect } from "effect";
 import { downloadMedia } from "./downloadMedia";
 import type { WhatsAppIncomingMessage } from "./schemas";
+import { signWhatsAppPreviewMedia } from "./signWhatsAppPreviewMedia";
 
 export const convertWhatsAppMessageToTypebotMessage = async ({
   messages,
@@ -82,6 +84,14 @@ export const convertWhatsAppMessageToTypebotMessage = async ({
           mimeType = message.sticker.mime_type;
         }
         if (!mediaId) continue;
+        // Without the preview app secret, preview webhooks are unverified, so their media IDs
+        // could be forged to make Typebot query Graph with its system user token.
+        if (!workspaceId && !env.WHATSAPP_PREVIEW_APP_SECRET) {
+          console.warn(
+            "Ignoring WhatsApp preview media: WHATSAPP_PREVIEW_APP_SECRET is not set",
+          );
+          continue;
+        }
 
         const isAudioClipInput =
           block?.type === InputBlockType.TEXT &&
@@ -97,16 +107,19 @@ export const convertWhatsAppMessageToTypebotMessage = async ({
         let fileUrl: string;
         if (fileVisibility !== "Public") {
           const extension = getExtensionFromMimeType(mimeType);
-          fileUrl =
-            env.NEXTAUTH_URL +
-            `/api/typebots/${typebotId}/whatsapp/media/${
-              workspaceId ? "" : "preview/"
-            }${mediaId}${extension ? `.${extension}` : ""}`;
+          const mediaFileName = `${mediaId}${extension ? `.${extension}` : ""}`;
+          fileUrl = workspaceId
+            ? `${env.NEXTAUTH_URL}/api/typebots/${typebotId}/whatsapp/media/${mediaFileName}`
+            : `${env.NEXTAUTH_URL}/api/typebots/${typebotId}/whatsapp/media/preview/${mediaFileName}?signature=${signWhatsAppPreviewMedia(
+                { typebotId: typebotId ?? "", mediaId },
+              )}`;
         } else {
-          const { file, mimeType } = await downloadMedia({
-            mediaId,
-            credentials,
-          });
+          const { file, mimeType } = await Effect.runPromise(
+            downloadMedia({
+              mediaId,
+              credentials,
+            }),
+          );
           const extension = getExtensionFromMimeType(mimeType);
           const url = await uploadFileToBucket({
             file,
