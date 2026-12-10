@@ -197,6 +197,37 @@ const buildTypebotBranchingOnAudioClip = (): TypebotInSessionV6 => ({
   ],
 });
 
+const buildSingleGroupTypebot = (
+  blocks: TypebotInSessionV6["groups"][number]["blocks"],
+): TypebotInSessionV6 => ({
+  version: "6.1",
+  id: "typebot-1",
+  variables: [],
+  events: [
+    {
+      id: "start-event",
+      type: EventType.START,
+      graphCoordinates: { x: 0, y: 0 },
+      outgoingEdgeId: "edge-start",
+    },
+  ],
+  edges: [
+    {
+      id: "edge-start",
+      from: { eventId: "start-event" },
+      to: { groupId: "group-main" },
+    },
+  ],
+  groups: [
+    {
+      id: "group-main",
+      title: "Main",
+      graphCoordinates: { x: 0, y: 0 },
+      blocks,
+    },
+  ],
+});
+
 describe("computeResultTranscript", () => {
   it("does not throw when a chosen item's displayCondition relies on an unset session variable", () => {
     const typebot = buildTypebotWithSessionVarDisplayCondition();
@@ -330,7 +361,10 @@ describe("computeResultTranscript", () => {
     const { transcript, divergences } = computeResultTranscript({
       typebot: buildTypebotBranchingOnAudioClip(),
       answers: [
-        { blockId: "note-input", content: "https://example.com/typed-link" },
+        {
+          blockId: "note-input",
+          content: "https://app.example.com/typebots/typebot-1/edit",
+        },
         { blockId: "typed-note-confirmation-input", content: "Confirm" },
       ],
       setVariableHistory: [],
@@ -475,6 +509,100 @@ describe("computeResultTranscript", () => {
     expect(transcript).toEqual([]);
     expect(divergences.map((divergence) => divergence.reason)).toEqual([
       "answerBlockMismatch",
+    ]);
+  });
+
+  it("keeps an answer whose parser now throws", () => {
+    const { transcript, divergences } = computeResultTranscript({
+      typebot: buildSingleGroupTypebot([
+        {
+          id: "date-input",
+          type: InputBlockType.DATE,
+          options: { format: "yyyy-MM-dd n" },
+        },
+      ]),
+      answers: [{ blockId: "date-input", content: "2026-01-01" }],
+      setVariableHistory: [],
+      visitedEdges: [],
+      sessionStore: new SessionStore(),
+    });
+
+    expect(transcript.map((message) => message.id)).toEqual(["date-input-0"]);
+    expect(divergences.map((divergence) => divergence.reason)).toEqual([
+      "answerParseFailed",
+    ]);
+  });
+
+  it("moves past a skipped optional file input", () => {
+    const { transcript, divergences } = computeResultTranscript({
+      typebot: buildSingleGroupTypebot([
+        {
+          id: "file-input",
+          type: InputBlockType.FILE,
+          options: { isRequired: false },
+        },
+        { id: "text-input", type: InputBlockType.TEXT },
+      ]),
+      answers: [{ blockId: "text-input", content: "Synthetic answer" }],
+      setVariableHistory: [],
+      visitedEdges: [],
+      sessionStore: new SessionStore(),
+    });
+
+    expect(transcript.map((message) => message.id)).toEqual(["text-input-0"]);
+    expect(divergences).toEqual([]);
+  });
+
+  it("reports answers the replay never reached", () => {
+    const typebot = buildTypebotWithSessionVarDisplayCondition();
+    const { transcript, divergences } = computeResultTranscript({
+      typebot: {
+        ...typebot,
+        groups: typebot.groups.concat({
+          id: "group-disconnected",
+          title: "Disconnected",
+          graphCoordinates: { x: 0, y: 0 },
+          blocks: [{ id: "disconnected-input", type: InputBlockType.TEXT }],
+        }),
+      },
+      answers: [
+        { blockId: "choice-block", content: "Other" },
+        { blockId: "disconnected-input", content: "Synthetic answer" },
+      ],
+      setVariableHistory: [],
+      visitedEdges: ["edge-other"],
+      sessionStore: new SessionStore(),
+    });
+
+    expect(transcript.map((message) => message.id)).toEqual(["choice-block-0"]);
+    expect(divergences).toEqual([
+      {
+        reason: "answersNotReplayed",
+        answerBlockId: "disconnected-input",
+        answerIndex: 1,
+        remainingAnswersCount: 1,
+      },
+    ]);
+  });
+
+  it("stops a loop that never reaches an input", () => {
+    const { transcript, divergences } = computeResultTranscript({
+      typebot: buildSingleGroupTypebot([
+        {
+          id: "jump-block",
+          type: LogicBlockType.JUMP,
+          options: { groupId: "group-main" },
+        },
+      ]),
+      answers: [{ blockId: "unreached-input", content: "Synthetic answer" }],
+      setVariableHistory: [],
+      visitedEdges: [],
+      sessionStore: new SessionStore(),
+    });
+
+    expect(transcript).toEqual([]);
+    expect(divergences.map((divergence) => divergence.reason)).toEqual([
+      "replayLoopDetected",
     ]);
   });
 });

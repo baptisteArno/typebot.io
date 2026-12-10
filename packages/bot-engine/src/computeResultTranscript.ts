@@ -4,7 +4,9 @@ import {
   isInputBlock,
   isInputBlockType,
 } from "@typebot.io/blocks-core/helpers";
+import type { Block } from "@typebot.io/blocks-core/schemas/schema";
 import { InputBlockType } from "@typebot.io/blocks-inputs/constants";
+import { defaultFileInputOptions } from "@typebot.io/blocks-inputs/file/constants";
 import type { InputBlock } from "@typebot.io/blocks-inputs/schema";
 import { LogicBlockType } from "@typebot.io/blocks-logic/constants";
 import type { ContinueChatResponse } from "@typebot.io/chat-api/schemas";
@@ -33,6 +35,7 @@ import {
   type BubbleBlockWithDefinedContent,
   parseBubbleBlock,
 } from "./parseBubbleBlock";
+import type { ParsedReply } from "./types";
 import { validateAndParseInputMessage } from "./validateAndParseInputMessage";
 
 // -----------------------------------------------------------------------------
@@ -73,18 +76,25 @@ type TranscriptMessage = {
 
 // Only identifiers, never answer content: answers can hold sensitive data.
 type TranscriptReplayDivergence = {
-  reason: "answerBlockMismatch" | "answerParseFailed";
-  blockId: string;
-  blockType: string;
-  answerBlockId: string;
+  reason:
+    | "answerBlockMismatch"
+    | "answerParseFailed"
+    | "answersNotReplayed"
+    | "replayLoopDetected";
+  blockId?: string;
+  blockType?: string;
+  answerBlockId?: string;
   answerIndex: number;
   remainingAnswersCount: number;
 };
 
 type ReplayProgress = {
   userMessageIndex: number;
+  groupsVisitedSinceLastAnswer: number;
   divergences: TranscriptReplayDivergence[];
 };
+
+const maxGroupsVisitedWithoutAnswer = 1000;
 
 export const parseTranscriptMessageText = (
   message: TranscriptMessage,
@@ -121,10 +131,7 @@ export const computeResultTranscript = ({
   currentBlockId?: string;
   sessionStore: SessionStore;
   debug?: boolean;
-}): {
-  transcript: TranscriptMessage[];
-  divergences: TranscriptReplayDivergence[];
-} => {
+}) => {
   const firstEdgeId = getFirstEdgeId(typebot);
   if (!firstEdgeId) return { transcript: [], divergences: [] };
   const firstEdge = typebot.edges.find((edge) => edge.id === firstEdgeId);
@@ -147,6 +154,7 @@ export const computeResultTranscript = ({
   } as const;
   const replayProgress: ReplayProgress = {
     userMessageIndex: 0,
+    groupsVisitedSinceLastAnswer: 0,
     divergences: [],
   };
 
@@ -161,6 +169,19 @@ export const computeResultTranscript = ({
     returnEdgeId: undefined,
     debug,
   });
+
+  const firstAnswerNotReplayed = queues.answers.peek();
+  const hasStoppedEarly = replayProgress.divergences.some(
+    ({ reason }) =>
+      reason === "answerBlockMismatch" || reason === "replayLoopDetected",
+  );
+  if (firstAnswerNotReplayed && !hasStoppedEarly)
+    replayProgress.divergences.push({
+      reason: "answersNotReplayed",
+      answerBlockId: firstAnswerNotReplayed.blockId,
+      answerIndex: replayProgress.userMessageIndex,
+      remainingAnswersCount: queues.answers.remainingCount(),
+    });
 
   return { transcript, divergences: replayProgress.divergences };
 };
@@ -230,6 +251,20 @@ const executeGroup = ({
 
   const { answers, setVariableHistory, visitedEdges } = queues;
 
+  // A flow republished with a loop that asks nothing would recurse forever.
+  replayProgress.groupsVisitedSinceLastAnswer += 1;
+  if (
+    replayProgress.groupsVisitedSinceLastAnswer > maxGroupsVisitedWithoutAnswer
+  ) {
+    replayProgress.divergences.push({
+      reason: "replayLoopDetected",
+      blockId: nextGroup.group.blocks.at(nextGroup.blockIndex ?? 0)?.id,
+      answerIndex: replayProgress.userMessageIndex,
+      remainingAnswersCount: answers.remainingCount(),
+    });
+    return currentTranscript;
+  }
+
   for (const block of nextGroup.group.blocks.slice(nextGroup.blockIndex ?? 0)) {
     if (currentBlockId && block.id === currentBlockId && !answers.peek())
       return currentTranscript;
@@ -269,7 +304,12 @@ const executeGroup = ({
       }
     }
     // ──────────────────────────────────────────────────────────── Input blocks
-    else if (isInputBlock(block)) {
+    // A skipped optional file upload saves no answer: the replay moves on to
+    // the block's outgoing edge like the runtime did.
+    else if (
+      isInputBlock(block) &&
+      !isSkippedOptionalFileInput(block, answers.peek())
+    ) {
       const answer = answers.peek();
       if (!answer) break;
 
@@ -288,27 +328,38 @@ const executeGroup = ({
         return currentTranscript;
       }
       answers.next();
+      const answerIndex = replayProgress.userMessageIndex;
+      replayProgress.userMessageIndex += 1;
+      replayProgress.groupsVisitedSinceLastAnswer = 0;
 
-      const isAudioClipReply = isRecordedAudioClipAnswer(answer, {
+      const inputMessage = isAudioClipAnswer(answer, {
         block,
         typebotId: typebot.id,
-      });
+      })
+        ? { type: "audio" as const, url: answer.content }
+        : {
+            type: "text" as const,
+            text: answer.content,
+            attachedFileUrls: answer.attachedFileUrls,
+          };
 
       // Mirrors the runtime: an audio clip is saved in its own variable and
       // leaves the input variable untouched.
       if (
-        isAudioClipReply &&
+        inputMessage.type === "audio" &&
         block.type === InputBlockType.TEXT &&
         block.options?.audioClip?.saveVariableId
       ) {
         const audioClipVariableId = block.options.audioClip.saveVariableId;
-        typebot.variables = typebot.variables.map((v) =>
-          v.id === audioClipVariableId ? { ...v, value: answer.content } : v,
+        typebot.variables = typebot.variables.map((variable) =>
+          variable.id === audioClipVariableId
+            ? { ...variable, value: inputMessage.url }
+            : variable,
         );
       }
 
       // variable binding
-      if (!isAudioClipReply && block.options?.variableId) {
+      if (inputMessage.type === "text" && block.options?.variableId) {
         const replyVar = typebot.variables.find(
           (v) => v.id === block.options?.variableId,
         );
@@ -346,11 +397,8 @@ const executeGroup = ({
         }
       }
 
-      const messageId = `${block.id}-${replayProgress.userMessageIndex}`;
-      replayProgress.userMessageIndex += 1;
-
       currentTranscript.push({
-        id: messageId,
+        id: `${block.id}-${answerIndex}`,
         role: "user",
         type: "text",
         text:
@@ -361,21 +409,12 @@ const executeGroup = ({
 
       if (debug) console.log("[user]", answer.content);
 
-      const parsedReply = validateAndParseInputMessage(
-        isAudioClipReply
-          ? { type: "audio", url: answer.content }
-          : {
-              type: "text",
-              text: answer.content,
-              attachedFileUrls: answer.attachedFileUrls,
-            },
-        {
-          block,
-          variables: typebot.variables,
-          sessionStore,
-          skipValidation: true,
-        },
-      );
+      const parsedReply = safeValidateAndParseInputMessage(inputMessage, {
+        block,
+        variables: typebot.variables,
+        sessionStore,
+        skipValidation: true,
+      });
 
       // The answer was valid when given but the published block may have
       // changed since (items, min/max, file types...). Keep the answer and
@@ -386,13 +425,13 @@ const executeGroup = ({
           blockId: block.id,
           blockType: block.type,
           answerBlockId: answer.blockId,
-          answerIndex: replayProgress.userMessageIndex - 1,
+          answerIndex,
           remainingAnswersCount: answers.remainingCount(),
         });
 
       const replyOutgoingEdge =
         parsedReply.status === "fail"
-          ? getRecordedOutgoingEdge(block, {
+          ? getVisitedOutgoingEdge(block, {
               edges: typebot.edges,
               nextVisitedEdgeId: visitedEdges.peek(),
             })
@@ -681,7 +720,7 @@ const applyVariables = (
   );
 };
 
-const getRecordedOutgoingEdge = (
+const getVisitedOutgoingEdge = (
   block: InputBlock,
   {
     edges,
@@ -701,10 +740,31 @@ const getRecordedOutgoingEdge = (
     : undefined;
 };
 
-// Answers don't store whether the reply was an audio clip. The runtime saves a
-// clip as its upload URL, which always lives under the typebot's upload path
-// (web recordings and WhatsApp audio alike).
-const isRecordedAudioClipAnswer = (
+// Parsers read the current published block, which may no longer accept a past
+// answer and can even throw (e.g. a date format changed since).
+const safeValidateAndParseInputMessage = (
+  ...args: Parameters<typeof validateAndParseInputMessage>
+): ParsedReply => {
+  try {
+    return validateAndParseInputMessage(...args);
+  } catch {
+    return { status: "fail" };
+  }
+};
+
+const isSkippedOptionalFileInput = (
+  block: Block,
+  nextAnswer: Answer | undefined,
+) =>
+  block.type === InputBlockType.FILE &&
+  !(block.options?.isRequired ?? defaultFileInputOptions.isRequired) &&
+  nextAnswer !== undefined &&
+  nextAnswer.blockId !== block.id;
+
+// Answers don't store whether they were an audio clip. The runtime saves a clip
+// as its upload URL: a web recording under the block's upload folder, a
+// WhatsApp audio under the typebot's WhatsApp media route or results folder.
+const isAudioClipAnswer = (
   answer: Answer,
   { block, typebotId }: { block: InputBlock; typebotId: string },
 ) => {
@@ -715,9 +775,20 @@ const isRecordedAudioClipAnswer = (
     /\s/.test(answer.content)
   )
     return false;
+  let pathname: string;
   try {
-    return new URL(answer.content).pathname.includes(`/typebots/${typebotId}/`);
+    pathname = new URL(answer.content).pathname;
   } catch {
     return false;
   }
+  const typebotPath = `/typebots/${typebotId}/`;
+  if (!pathname.includes(typebotPath)) return false;
+  const pathAfterTypebot = pathname.slice(
+    pathname.indexOf(typebotPath) + typebotPath.length,
+  );
+  return (
+    pathname.includes(`/blocks/${block.id}/`) ||
+    pathAfterTypebot.startsWith("whatsapp/media/") ||
+    /^results\/[^/]+\/[^/]+\.[a-z0-9]+$/i.test(pathAfterTypebot)
+  );
 };
