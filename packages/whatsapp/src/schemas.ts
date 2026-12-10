@@ -247,6 +247,17 @@ const whatsAppError = z.object({
 });
 export type WhatsAppIncomingError = z.infer<typeof whatsAppError>;
 
+export const whatsAppCloudApiErrorResponseSchema = z.object({
+  error: z.object({
+    code: z.number(),
+    message: z.string(),
+    type: z.string().optional(),
+    error_subcode: z.number().optional(),
+    error_data: z.object({ details: z.string().optional() }).optional(),
+    fbtrace_id: z.string().optional(),
+  }),
+});
+
 const incomingStatuses = z.object({
   id: z.string(),
   recipient_id: z.string(),

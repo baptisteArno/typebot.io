@@ -11,20 +11,33 @@ import type { Typebot } from "@typebot.io/typebot/schemas/typebot";
 import { WhatsAppError } from "./WhatsAppError";
 
 type Props = {
-  workspaceId: string;
-  credentialsId: string;
+  workspaceId: string | undefined;
+  credentialsId: string | undefined;
   incomingMessage: Message | undefined;
 };
 
-export const findWhatsAppTypebotToStart = async ({
+export const findPublicTypebotToStart = async ({
   workspaceId,
   credentialsId,
   incomingMessage,
 }: Props) => {
+  if (!workspaceId || !credentialsId)
+    throw new WhatsAppError(
+      "Can't start WhatsApp session without workspaceId or credentialsId",
+    );
+
   const publicTypebotsWithWhatsAppEnabled =
     (await prisma.publicTypebot.findMany({
       where: {
-        typebot: { workspaceId, whatsAppCredentialsId: credentialsId },
+        // Bots startSession would refuse are skipped, so no typing indicator
+        // is sent for them.
+        typebot: {
+          workspaceId,
+          whatsAppCredentialsId: credentialsId,
+          isArchived: false,
+          isClosed: false,
+          workspace: { isQuarantined: false, isSuspended: false },
+        },
       },
       select: {
         settings: true,

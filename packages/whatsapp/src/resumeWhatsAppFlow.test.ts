@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   continueBotFlow: vi.fn(),
   startWhatsAppSession: vi.fn(),
-  findWhatsAppTypebotToStart: vi.fn(),
+  findPublicTypebotToStart: vi.fn(),
   sendChatReplyToWhatsApp: vi.fn(),
   sendWhatsAppTypingIndicator: vi.fn(),
 }));
@@ -40,8 +40,8 @@ vi.mock("./convertWhatsAppMessageToTypebotMessage", () => ({
     text: "hello",
   }),
 }));
-vi.mock("./findWhatsAppTypebotToStart", () => ({
-  findWhatsAppTypebotToStart: mocks.findWhatsAppTypebotToStart,
+vi.mock("./findPublicTypebotToStart", () => ({
+  findPublicTypebotToStart: mocks.findPublicTypebotToStart,
 }));
 vi.mock("./startWhatsAppSession", () => ({
   startWhatsAppSession: mocks.startWhatsAppSession,
@@ -129,7 +129,7 @@ describe("resumeWhatsAppFlow", () => {
 
   it("skips the typing indicator when no bot would answer", async () => {
     mocks.getSession.mockResolvedValue(null);
-    mocks.findWhatsAppTypebotToStart.mockRejectedValue(
+    mocks.findPublicTypebotToStart.mockRejectedValue(
       new WhatsAppError("No public typebot with WhatsApp integration found"),
     );
 
@@ -150,14 +150,14 @@ describe("resumeWhatsAppFlow", () => {
       typebot: { id: "typebot-id", publicId: "public-id" },
     };
     mocks.getSession.mockResolvedValue(null);
-    mocks.findWhatsAppTypebotToStart.mockResolvedValue(publicTypebot);
+    mocks.findPublicTypebotToStart.mockResolvedValue(publicTypebot);
 
     await resumeWhatsAppFlow({
       ...productionProps,
       receivedMessages: [textMessage("wamid.first")],
     });
 
-    expect(mocks.findWhatsAppTypebotToStart).toHaveBeenCalledWith({
+    expect(mocks.findPublicTypebotToStart).toHaveBeenCalledWith({
       workspaceId: "workspace-id",
       credentialsId: "credentials-id",
       incomingMessage: { type: "text", text: "hello" },
@@ -165,6 +165,30 @@ describe("resumeWhatsAppFlow", () => {
     expect(mocks.startWhatsAppSession).toHaveBeenCalledWith(
       expect.objectContaining({ publicTypebot, contact }),
     );
+    expect(mocks.sendWhatsAppTypingIndicator).toHaveBeenCalledTimes(1);
+  });
+
+  it("continues an expired session it restarted instead of restarting it again", async () => {
+    mocks.getSession.mockResolvedValue({
+      updatedAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
+      isReplying: false,
+      state: { ...sessionState, expiryTimeout: 60 * 60 * 1000 },
+    });
+    mocks.findPublicTypebotToStart.mockResolvedValue({
+      settings: { whatsApp: { isEnabled: true } },
+      typebot: { id: "typebot-id", publicId: "public-id" },
+    });
+    mocks.sendChatReplyToWhatsApp
+      .mockResolvedValueOnce({ type: "replyToSend", replyToSend: undefined })
+      .mockResolvedValueOnce(undefined);
+
+    await resumeWhatsAppFlow({
+      ...productionProps,
+      receivedMessages: [textMessage("wamid.first")],
+    });
+
+    expect(mocks.startWhatsAppSession).toHaveBeenCalledTimes(1);
+    expect(mocks.continueBotFlow).toHaveBeenCalledTimes(1);
     expect(mocks.sendWhatsAppTypingIndicator).toHaveBeenCalledTimes(1);
   });
 

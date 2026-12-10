@@ -8,13 +8,13 @@ import type { Prisma } from "@typebot.io/prisma/types";
 import type { SessionStore } from "@typebot.io/runtime-session-store";
 import { defaultSessionExpiryTimeout } from "@typebot.io/settings/constants";
 import type { SetVariableHistoryItem } from "@typebot.io/variables/schemas";
-import type { findWhatsAppTypebotToStart } from "./findWhatsAppTypebotToStart";
+import type { findPublicTypebotToStart } from "./findPublicTypebotToStart";
 import type { WhatsAppMessageReferral } from "./schemas";
 
 type Props = {
   incomingMessage?: Message;
   convertIncomingMessage?: (typebotId: string) => Promise<Message | undefined>;
-  publicTypebot: Awaited<ReturnType<typeof findWhatsAppTypebotToStart>>;
+  publicTypebot: Awaited<ReturnType<typeof findPublicTypebotToStart>>;
   contact: NonNullable<SessionState["whatsApp"]>["contact"];
   referral?: WhatsAppMessageReferral;
   sessionStore: SessionStore;

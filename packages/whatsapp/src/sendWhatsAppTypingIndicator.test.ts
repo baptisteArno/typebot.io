@@ -137,6 +137,34 @@ describe("sendWhatsAppTypingIndicator", () => {
     );
   });
 
+  it("still reports the status when the error body can't be read", async () => {
+    mocks.fetch.mockResolvedValue(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(new Error("connection reset"));
+          },
+        }),
+        { status: 400, statusText: "Bad Request" },
+      ),
+    );
+
+    await sendWhatsAppTypingIndicator({
+      messageId: "wamid.incoming",
+      credentials: metaCredentials,
+    });
+
+    expect(mocks.captureException).not.toHaveBeenCalled();
+    expect(mocks.captureMessage).toHaveBeenCalledTimes(1);
+    expect(mocks.captureMessage).toHaveBeenCalledWith(
+      expect.stringContaining("400 Bad Request"),
+      expect.objectContaining({
+        level: "warning",
+        fingerprint: ["whatsapp-typing-indicator", "400"],
+      }),
+    );
+  });
+
   it("reports network failures without rejecting", async () => {
     mocks.fetch.mockRejectedValue(new TypeError("fetch failed"));
 

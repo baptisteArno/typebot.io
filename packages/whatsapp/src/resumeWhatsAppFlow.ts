@@ -16,7 +16,7 @@ import {
   withSessionStore,
 } from "@typebot.io/runtime-session-store";
 import { convertWhatsAppMessageToTypebotMessage } from "./convertWhatsAppMessageToTypebotMessage";
-import { findWhatsAppTypebotToStart } from "./findWhatsAppTypebotToStart";
+import { findPublicTypebotToStart } from "./findPublicTypebotToStart";
 import type {
   WhatsAppIncomingMessage,
   WhatsAppMessageReferral,
@@ -27,7 +27,7 @@ import { startWhatsAppSession } from "./startWhatsAppSession";
 import { WhatsAppError } from "./WhatsAppError";
 
 type PublicTypebotToStart = Awaited<
-  ReturnType<typeof findWhatsAppTypebotToStart>
+  ReturnType<typeof findPublicTypebotToStart>
 >;
 
 const MESSAGE_TOO_OLD_ELAPSED_MS = 3 * 60 * 1000; // 3 minutes
@@ -159,8 +159,7 @@ export const resumeWhatsAppFlow = async ({
       : await findPublicTypebotToStart({
           workspaceId,
           credentialsId,
-          contact,
-          reply,
+          incomingMessage: reply,
         });
 
   // Marking the latest message as read also marks the earlier ones.
@@ -257,28 +256,6 @@ const getWhatsAppCredentials = async ({
     credentials.iv,
   )) as WhatsAppCredentials["data"];
   return data;
-};
-
-const findPublicTypebotToStart = ({
-  workspaceId,
-  credentialsId,
-  contact,
-  reply,
-}: {
-  workspaceId?: string;
-  credentialsId?: string;
-  contact?: NonNullable<SessionState["whatsApp"]>["contact"];
-  reply: Message | undefined;
-}) => {
-  if (!workspaceId || !credentialsId || !contact)
-    throw new WhatsAppError(
-      "Can't start WhatsApp session without workspaceId, credentialsId or contact",
-    );
-  return findWhatsAppTypebotToStart({
-    workspaceId,
-    credentialsId,
-    incomingMessage: reply,
-  });
 };
 
 /**
@@ -396,6 +373,8 @@ const resumeFlowAndSendWhatsAppMessages = async (props: {
     return resumeFlowAndSendWhatsAppMessages({
       ...props,
       state: newSessionState,
+      // The first pass already (re)started the session, so the rest continues it.
+      isSessionExpired: false,
       reply: result.replyToSend
         ? {
             type: "text",

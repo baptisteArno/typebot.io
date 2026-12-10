@@ -2,9 +2,8 @@ import * as Sentry from "@sentry/nextjs";
 import type { WhatsAppCredentials } from "@typebot.io/credentials/schemas";
 import { env } from "@typebot.io/env";
 import { ky } from "@typebot.io/lib/ky";
-import { parseUnknownError } from "@typebot.io/lib/parseUnknownError";
 import { HTTPError } from "ky";
-import { z } from "zod";
+import { whatsAppCloudApiErrorResponseSchema } from "./schemas";
 
 type Props = {
   messageId: string;
@@ -12,6 +11,8 @@ type Props = {
 };
 
 const SENTRY_CONTEXT = "whatsapp-typing-indicator";
+// Callers wait for the indicator before replying, so this bounds the delay.
+const TYPING_INDICATOR_TIMEOUT_MS = 5_000;
 
 /**
  * Marks the message as read and shows "typing..." to the contact.
@@ -39,7 +40,9 @@ export const sendWhatsAppTypingIndicator = async ({
             type: "text",
           },
         },
-        timeout: 5_000,
+        // Unlike ky's `timeout`, a signal also bounds reading an error body.
+        timeout: false,
+        signal: AbortSignal.timeout(TYPING_INDICATOR_TIMEOUT_MS),
       },
     );
   } catch (err) {
@@ -60,16 +63,18 @@ const reportTypingIndicatorFailure = async ({
   messageId: string;
   phoneNumberId: string;
 }) => {
-  const parsedError = await parseUnknownError({ err });
-  const metaError = parseMetaGraphError(parsedError.details);
+  const responseBody =
+    err instanceof HTTPError
+      ? await err.response.text().catch(() => undefined)
+      : undefined;
+  const metaError = parseMetaError(responseBody);
   const httpStatusCode =
     err instanceof HTTPError ? err.response.status : undefined;
   const errorName = err instanceof Error ? err.name : "UnknownError";
+  const errorMessage = err instanceof Error ? err.message : String(err);
   Sentry.captureMessage(
     `WhatsApp typing indicator failed: ${
-      metaError
-        ? `${metaError.code} ${metaError.message}`
-        : parsedError.description
+      metaError ? `${metaError.code} ${metaError.message}` : errorMessage
     }`,
     {
       level: "warning",
@@ -98,27 +103,16 @@ const reportTypingIndicatorFailure = async ({
       extra: {
         messageId,
         phoneNumberId,
-        responseBody: metaError ? undefined : parsedError.details,
+        responseBody: metaError ? undefined : responseBody,
       },
     },
   );
 };
 
-const metaGraphErrorResponseSchema = z.object({
-  error: z.object({
-    code: z.number(),
-    message: z.string(),
-    type: z.string().optional(),
-    error_subcode: z.number().optional(),
-    error_data: z.object({ details: z.string().optional() }).optional(),
-    fbtrace_id: z.string().optional(),
-  }),
-});
-
-const parseMetaGraphError = (responseBody: string | undefined) => {
+const parseMetaError = (responseBody: string | undefined) => {
   if (!responseBody) return;
   try {
-    const parsedResponse = metaGraphErrorResponseSchema.safeParse(
+    const parsedResponse = whatsAppCloudApiErrorResponseSchema.safeParse(
       JSON.parse(responseBody),
     );
     return parsedResponse.success ? parsedResponse.data.error : undefined;

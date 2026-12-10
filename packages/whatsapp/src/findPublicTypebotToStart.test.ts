@@ -1,6 +1,6 @@
 import { ComparisonOperators } from "@typebot.io/conditions/constants";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { findWhatsAppTypebotToStart } from "./findWhatsAppTypebotToStart";
+import { findPublicTypebotToStart } from "./findPublicTypebotToStart";
 import { WhatsAppError } from "./WhatsAppError";
 
 const mocks = vi.hoisted(() => ({
@@ -39,15 +39,15 @@ const botStartingOnHello = {
   typebot: { id: "hello-bot", publicId: "hello-public-id" },
 };
 
-describe("findWhatsAppTypebotToStart", () => {
+describe("findPublicTypebotToStart", () => {
   beforeEach(() => {
     mocks.findMany.mockReset();
   });
 
-  it("only looks up bots published with these credentials", async () => {
+  it("only looks up available bots published with these credentials", async () => {
     mocks.findMany.mockResolvedValue([botWithoutCondition]);
 
-    await findWhatsAppTypebotToStart({
+    await findPublicTypebotToStart({
       ...baseProps,
       incomingMessage: { type: "text", text: "hi" },
     });
@@ -56,14 +56,28 @@ describe("findWhatsAppTypebotToStart", () => {
       typebot: {
         workspaceId: "workspace-id",
         whatsAppCredentialsId: "credentials-id",
+        isArchived: false,
+        isClosed: false,
+        workspace: { isQuarantined: false, isSuspended: false },
       },
     });
+  });
+
+  it("refuses to look up bots without workspace or credentials", async () => {
+    await expect(
+      findPublicTypebotToStart({
+        workspaceId: undefined,
+        credentialsId: "credentials-id",
+        incomingMessage: { type: "text", text: "hi" },
+      }),
+    ).rejects.toThrowError(WhatsAppError);
+    expect(mocks.findMany).not.toHaveBeenCalled();
   });
 
   it("prefers the bot whose start condition matches the message", async () => {
     mocks.findMany.mockResolvedValue([botWithoutCondition, botStartingOnHello]);
 
-    const publicTypebot = await findWhatsAppTypebotToStart({
+    const publicTypebot = await findPublicTypebotToStart({
       ...baseProps,
       incomingMessage: { type: "text", text: "hello" },
     });
@@ -74,7 +88,7 @@ describe("findWhatsAppTypebotToStart", () => {
   it("falls back to the bot without start condition", async () => {
     mocks.findMany.mockResolvedValue([botStartingOnHello, botWithoutCondition]);
 
-    const publicTypebot = await findWhatsAppTypebotToStart({
+    const publicTypebot = await findPublicTypebotToStart({
       ...baseProps,
       incomingMessage: { type: "text", text: "something else" },
     });
@@ -95,7 +109,7 @@ describe("findWhatsAppTypebotToStart", () => {
     ]);
 
     await expect(
-      findWhatsAppTypebotToStart({
+      findPublicTypebotToStart({
         ...baseProps,
         incomingMessage: { type: "text", text: "hi" },
       }),
@@ -108,7 +122,7 @@ describe("findWhatsAppTypebotToStart", () => {
     mocks.findMany.mockResolvedValue([botStartingOnHello]);
 
     await expect(
-      findWhatsAppTypebotToStart({
+      findPublicTypebotToStart({
         ...baseProps,
         incomingMessage: { type: "text", text: "bye" },
       }),
