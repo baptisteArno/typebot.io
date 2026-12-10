@@ -328,6 +328,28 @@ describe("computeResultTranscript", () => {
     expect(divergences).toEqual([]);
   });
 
+  it.each([
+    "http://localhost:3000/api/typebots/typebot-1/whatsapp/media/media-id.ogg",
+    "https://s3.example.com/workspaces/workspace-1/typebots/typebot-1/results/result-1/media-id",
+  ])("replays a WhatsApp voice reply stored as %s", (whatsAppAudioUrl) => {
+    const { transcript, divergences } = computeResultTranscript({
+      typebot: buildTypebotBranchingOnAudioClip(),
+      answers: [
+        { blockId: "note-input", content: whatsAppAudioUrl },
+        { blockId: "voice-note-comment-input", content: "Synthetic comment" },
+      ],
+      setVariableHistory: [],
+      visitedEdges: ["edge-voice-note"],
+      sessionStore: new SessionStore(),
+    });
+
+    expect(transcript.map((message) => message.id)).toEqual([
+      "note-input-0",
+      "voice-note-comment-input-1",
+    ]);
+    expect(divergences).toEqual([]);
+  });
+
   it("replays a typed reply on an audio clip input on the default path", () => {
     const { transcript, divergences } = computeResultTranscript({
       typebot: buildTypebotBranchingOnAudioClip(),
@@ -602,7 +624,30 @@ describe("computeResultTranscript", () => {
 
     expect(transcript).toEqual([]);
     expect(divergences.map((divergence) => divergence.reason)).toEqual([
-      "replayLoopDetected",
+      "replayAborted",
+    ]);
+  });
+
+  it("reports answers when the published flow has no start edge", () => {
+    const typebot = buildSingleGroupTypebot([
+      { id: "text-input", type: InputBlockType.TEXT },
+    ]);
+    const { transcript, divergences } = computeResultTranscript({
+      typebot: { ...typebot, edges: [] },
+      answers: [{ blockId: "text-input", content: "Synthetic answer" }],
+      setVariableHistory: [],
+      visitedEdges: [],
+      sessionStore: new SessionStore(),
+    });
+
+    expect(transcript).toEqual([]);
+    expect(divergences).toEqual([
+      {
+        reason: "answersNotReplayed",
+        answerBlockId: "text-input",
+        answerIndex: 0,
+        remainingAnswersCount: 1,
+      },
     ]);
   });
 });

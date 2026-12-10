@@ -80,7 +80,7 @@ type TranscriptReplayDivergence = {
     | "answerBlockMismatch"
     | "answerParseFailed"
     | "answersNotReplayed"
-    | "replayLoopDetected";
+    | "replayAborted";
   blockId?: string;
   blockType?: string;
   answerBlockId?: string;
@@ -90,11 +90,8 @@ type TranscriptReplayDivergence = {
 
 type ReplayProgress = {
   userMessageIndex: number;
-  groupsVisitedSinceLastAnswer: number;
   divergences: TranscriptReplayDivergence[];
 };
-
-const maxGroupsVisitedWithoutAnswer = 1000;
 
 export const parseTranscriptMessageText = (
   message: TranscriptMessage,
@@ -132,13 +129,6 @@ export const computeResultTranscript = ({
   sessionStore: SessionStore;
   debug?: boolean;
 }) => {
-  const firstEdgeId = getFirstEdgeId(typebot);
-  if (!firstEdgeId) return { transcript: [], divergences: [] };
-  const firstEdge = typebot.edges.find((edge) => edge.id === firstEdgeId);
-  if (!firstEdge) return { transcript: [], divergences: [] };
-  const firstGroup = getNextGroup(typebot, firstEdgeId);
-  if (!firstGroup) return { transcript: [], divergences: [] };
-
   const queues = {
     answers: iterator(
       answers.filter((answer) =>
@@ -154,26 +144,37 @@ export const computeResultTranscript = ({
   } as const;
   const replayProgress: ReplayProgress = {
     userMessageIndex: 0,
-    groupsVisitedSinceLastAnswer: 0,
     divergences: [],
   };
+  const transcript: TranscriptMessage[] = [];
+  const firstEdgeId = getFirstEdgeId(typebot);
 
-  const transcript = executeGroup({
-    typebotsQueue: [{ typebot }],
-    nextGroup: firstGroup,
-    currentTranscript: [],
-    queues,
-    currentBlockId,
-    sessionStore,
-    replayProgress,
-    returnEdgeId: undefined,
-    debug,
-  });
+  try {
+    executeGroup({
+      typebotsQueue: [{ typebot }],
+      nextGroup: firstEdgeId ? getNextGroup(typebot, firstEdgeId) : undefined,
+      currentTranscript: transcript,
+      queues,
+      currentBlockId,
+      sessionStore,
+      replayProgress,
+      returnEdgeId: undefined,
+      debug,
+    });
+  } catch {
+    // Keep what was replayed so far, e.g. when a republished flow loops
+    // without asking anything and overflows the stack.
+    replayProgress.divergences.push({
+      reason: "replayAborted",
+      answerIndex: replayProgress.userMessageIndex,
+      remainingAnswersCount: queues.answers.remainingCount(),
+    });
+  }
 
   const firstAnswerNotReplayed = queues.answers.peek();
   const hasStoppedEarly = replayProgress.divergences.some(
     ({ reason }) =>
-      reason === "answerBlockMismatch" || reason === "replayLoopDetected",
+      reason === "answerBlockMismatch" || reason === "replayAborted",
   );
   if (firstAnswerNotReplayed && !hasStoppedEarly)
     replayProgress.divergences.push({
@@ -251,20 +252,6 @@ const executeGroup = ({
 
   const { answers, setVariableHistory, visitedEdges } = queues;
 
-  // A flow republished with a loop that asks nothing would recurse forever.
-  replayProgress.groupsVisitedSinceLastAnswer += 1;
-  if (
-    replayProgress.groupsVisitedSinceLastAnswer > maxGroupsVisitedWithoutAnswer
-  ) {
-    replayProgress.divergences.push({
-      reason: "replayLoopDetected",
-      blockId: nextGroup.group.blocks.at(nextGroup.blockIndex ?? 0)?.id,
-      answerIndex: replayProgress.userMessageIndex,
-      remainingAnswersCount: answers.remainingCount(),
-    });
-    return currentTranscript;
-  }
-
   for (const block of nextGroup.group.blocks.slice(nextGroup.blockIndex ?? 0)) {
     if (currentBlockId && block.id === currentBlockId && !answers.peek())
       return currentTranscript;
@@ -330,7 +317,6 @@ const executeGroup = ({
       answers.next();
       const answerIndex = replayProgress.userMessageIndex;
       replayProgress.userMessageIndex += 1;
-      replayProgress.groupsVisitedSinceLastAnswer = 0;
 
       const inputMessage = isAudioClipAnswer(answer, {
         block,
@@ -763,7 +749,8 @@ const isSkippedOptionalFileInput = (
 
 // Answers don't store whether they were an audio clip. The runtime saves a clip
 // as its upload URL: a web recording under the block's upload folder, a
-// WhatsApp audio under the typebot's WhatsApp media route or results folder.
+// WhatsApp audio under the typebot's WhatsApp media route or results folder
+// (with no extension when its MIME type has none).
 const isAudioClipAnswer = (
   answer: Answer,
   { block, typebotId }: { block: InputBlock; typebotId: string },
@@ -789,6 +776,6 @@ const isAudioClipAnswer = (
   return (
     pathname.includes(`/blocks/${block.id}/`) ||
     pathAfterTypebot.startsWith("whatsapp/media/") ||
-    /^results\/[^/]+\/[^/]+\.[a-z0-9]+$/i.test(pathAfterTypebot)
+    /^results\/[^/]+\/[^/]+$/.test(pathAfterTypebot)
   );
 };
