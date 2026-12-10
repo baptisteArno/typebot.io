@@ -120,6 +120,9 @@ mock.module("../../packages/whatsapp/src/sendWhatsAppTypingIndicator", () => ({
 mock.module("../../packages/whatsapp/src/startWhatsAppSession", () => ({
   startWhatsAppSession: startSession,
 }));
+mock.module("../../packages/whatsapp/src/findWhatsAppTypebotToStart", () => ({
+  findWhatsAppTypebotToStart: startSession,
+}));
 
 mock.module("../../packages/bot-engine/src/parseDynamicTheme", () => ({
   parseDynamicTheme: () => undefined,

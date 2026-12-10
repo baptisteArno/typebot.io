@@ -2,12 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { startWhatsAppSession } from "./startWhatsAppSession";
 
 const mocks = vi.hoisted(() => ({
-  findMany: vi.fn(),
   startSession: vi.fn(),
-}));
-
-vi.mock("@typebot.io/prisma", () => ({
-  default: { publicTypebot: { findMany: mocks.findMany } },
 }));
 
 vi.mock("@typebot.io/bot-engine/startSession", () => ({
@@ -15,12 +10,9 @@ vi.mock("@typebot.io/bot-engine/startSession", () => ({
 }));
 
 const baseProps = {
-  workspaceId: "workspace-id",
-  credentials: {
-    id: "credentials-id",
-    provider: "meta" as const,
-    systemUserAccessToken: "token",
-    phoneNumberId: "phone-number-id",
+  publicTypebot: {
+    settings: { whatsApp: { isEnabled: true } },
+    typebot: { id: "typebot-id", publicId: "public-id" },
   },
   contact: { name: "Jane", phoneNumber: "+15555550100" },
   sessionStore: {} as never,
@@ -29,12 +21,6 @@ const baseProps = {
 describe("startWhatsAppSession", () => {
   beforeEach(() => {
     mocks.startSession.mockReset();
-    mocks.findMany.mockResolvedValue([
-      {
-        settings: { whatsApp: { isEnabled: true } },
-        typebot: { id: "typebot-id", publicId: "public-id" },
-      },
-    ]);
   });
 
   it("rebuilds the incoming message with the typebot id that gets started", async () => {

@@ -1,0 +1,119 @@
+import { ComparisonOperators } from "@typebot.io/conditions/constants";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { findWhatsAppTypebotToStart } from "./findWhatsAppTypebotToStart";
+import { WhatsAppError } from "./WhatsAppError";
+
+const mocks = vi.hoisted(() => ({
+  findMany: vi.fn(),
+}));
+
+vi.mock("@typebot.io/prisma", () => ({
+  default: { publicTypebot: { findMany: mocks.findMany } },
+}));
+
+const baseProps = {
+  workspaceId: "workspace-id",
+  credentialsId: "credentials-id",
+};
+
+const botWithoutCondition = {
+  settings: { whatsApp: { isEnabled: true } },
+  typebot: { id: "default-bot", publicId: "default-public-id" },
+};
+
+const botStartingOnHello = {
+  settings: {
+    whatsApp: {
+      isEnabled: true,
+      startCondition: {
+        comparisons: [
+          {
+            id: "comparison-id",
+            comparisonOperator: ComparisonOperators.EQUAL,
+            value: "hello",
+          },
+        ],
+      },
+    },
+  },
+  typebot: { id: "hello-bot", publicId: "hello-public-id" },
+};
+
+describe("findWhatsAppTypebotToStart", () => {
+  beforeEach(() => {
+    mocks.findMany.mockReset();
+  });
+
+  it("only looks up bots published with these credentials", async () => {
+    mocks.findMany.mockResolvedValue([botWithoutCondition]);
+
+    await findWhatsAppTypebotToStart({
+      ...baseProps,
+      incomingMessage: { type: "text", text: "hi" },
+    });
+
+    expect(mocks.findMany.mock.calls[0]?.[0].where).toEqual({
+      typebot: {
+        workspaceId: "workspace-id",
+        whatsAppCredentialsId: "credentials-id",
+      },
+    });
+  });
+
+  it("prefers the bot whose start condition matches the message", async () => {
+    mocks.findMany.mockResolvedValue([botWithoutCondition, botStartingOnHello]);
+
+    const publicTypebot = await findWhatsAppTypebotToStart({
+      ...baseProps,
+      incomingMessage: { type: "text", text: "hello" },
+    });
+
+    expect(publicTypebot.typebot.id).toBe("hello-bot");
+  });
+
+  it("falls back to the bot without start condition", async () => {
+    mocks.findMany.mockResolvedValue([botStartingOnHello, botWithoutCondition]);
+
+    const publicTypebot = await findWhatsAppTypebotToStart({
+      ...baseProps,
+      incomingMessage: { type: "text", text: "something else" },
+    });
+
+    expect(publicTypebot.typebot.id).toBe("default-bot");
+  });
+
+  it("throws when no published bot has WhatsApp enabled", async () => {
+    mocks.findMany.mockResolvedValue([
+      {
+        settings: { whatsApp: { isEnabled: false } },
+        typebot: { id: "disabled-bot", publicId: "disabled-public-id" },
+      },
+      {
+        settings: { whatsApp: { isEnabled: true } },
+        typebot: { id: "unpublished-bot", publicId: null },
+      },
+    ]);
+
+    await expect(
+      findWhatsAppTypebotToStart({
+        ...baseProps,
+        incomingMessage: { type: "text", text: "hi" },
+      }),
+    ).rejects.toThrowError(
+      new WhatsAppError("No public typebot with WhatsApp integration found"),
+    );
+  });
+
+  it("throws when the message matches no start condition", async () => {
+    mocks.findMany.mockResolvedValue([botStartingOnHello]);
+
+    await expect(
+      findWhatsAppTypebotToStart({
+        ...baseProps,
+        incomingMessage: { type: "text", text: "bye" },
+      }),
+    ).rejects.toThrowError(
+      new WhatsAppError("Message did not matched any condition"),
+    );
+  });
+});
