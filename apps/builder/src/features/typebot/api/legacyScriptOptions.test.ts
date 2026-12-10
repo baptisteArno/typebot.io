@@ -49,7 +49,7 @@ const stored = typebotV6Schema.parse({
 mock.module("@typebot.io/prisma", () => ({
   default: {
     workspace: { findUnique: async () => workspace },
-    typebot: { create, update, findFirst },
+    typebot: { create, update, findFirst, findUnique: async () => null },
     webhook: { findMany: findWebhooks },
   },
 }));
@@ -175,7 +175,10 @@ it("import ignores the retired safety opt-out", async () => {
   });
   expect(input).not.toHaveProperty("enableSafetyFlags");
   await expect(
-    handleImportTypebot({ input, context: { user: { id: "owner" } } }),
+    handleImportTypebot({
+      input,
+      context: { user: { id: "owner", email: "owner@example.com" } },
+    }),
   ).rejects.toThrow("persist");
   expectLegacyFlagsRemoved(create.mock.calls[0][0].data.groups);
 });

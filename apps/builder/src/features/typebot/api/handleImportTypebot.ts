@@ -18,6 +18,7 @@ import {
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
 import { getUserModeInWorkspace } from "@/features/workspace/helpers/getUserRoleInWorkspace";
+import { getReadableUploadsSource } from "../helpers/getReadableUploadsSource";
 import {
   sanitizeFolderId,
   sanitizeGroups,
@@ -117,7 +118,7 @@ export const handleImportTypebot = async ({
   context: { user },
 }: {
   input: z.infer<typeof importTypebotInputSchema>;
-  context: { user: Pick<User, "id"> };
+  context: { user: Pick<User, "id" | "email"> };
 }) => {
   const workspace = await prisma.workspace.findUnique({
     where: { id: workspaceId },
@@ -146,8 +147,10 @@ export const handleImportTypebot = async ({
 
   const newUploadUrlsResponse = await replaceTypebotUploadUrlsWithNewIds({
     typebot: typebotToImport,
-    newTypebotId: newBotId,
-    newWorkspaceId: workspaceId,
+    source: typebot
+      ? await getReadableUploadsSource({ typebotId: typebot.id, user })
+      : undefined,
+    target: { workspaceId, typebotId: newBotId },
   });
 
   const duplicatingBot = await migrateImportingTypebot(
