@@ -29,15 +29,7 @@ export const findPublicTypebotToStart = async ({
   const publicTypebotsWithWhatsAppEnabled =
     (await prisma.publicTypebot.findMany({
       where: {
-        // Bots startSession would refuse are skipped, so no typing indicator
-        // is sent for them.
-        typebot: {
-          workspaceId,
-          whatsAppCredentialsId: credentialsId,
-          isArchived: false,
-          isClosed: false,
-          workspace: { isQuarantined: false, isSuspended: false },
-        },
+        typebot: { workspaceId, whatsAppCredentialsId: credentialsId },
       },
       select: {
         settings: true,
@@ -45,11 +37,16 @@ export const findPublicTypebotToStart = async ({
           select: {
             id: true,
             publicId: true,
+            isArchived: true,
+            isClosed: true,
+            workspace: { select: { isQuarantined: true, isSuspended: true } },
           },
         },
       },
     })) as (Pick<PublicTypebot, "settings"> & {
-      typebot: Pick<Typebot, "id" | "publicId">;
+      typebot: Pick<Typebot, "id" | "publicId" | "isArchived" | "isClosed"> & {
+        workspace: { isQuarantined: boolean; isSuspended: boolean };
+      };
     })[];
 
   const botsWithWhatsAppEnabled = publicTypebotsWithWhatsAppEnabled.filter(
@@ -82,7 +79,26 @@ export const findPublicTypebotToStart = async ({
     );
   }
 
-  return publicTypebot;
+  // Same refusals as startSession, checked after routing so a closed bot
+  // still owns the messages that match its start condition.
+  const { isArchived, isClosed, workspace } = publicTypebot.typebot;
+  if (
+    isArchived ||
+    isClosed ||
+    workspace.isQuarantined ||
+    workspace.isSuspended
+  )
+    throw new WhatsAppError("Typebot to start is unavailable", {
+      typebotId: publicTypebot.typebot.id,
+    });
+
+  return {
+    settings: publicTypebot.settings,
+    typebot: {
+      id: publicTypebot.typebot.id,
+      publicId: publicTypebot.typebot.publicId,
+    },
+  };
 };
 
 const messageMatchStartCondition = (

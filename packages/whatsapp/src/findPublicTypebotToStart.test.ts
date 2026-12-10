@@ -16,9 +16,19 @@ const baseProps = {
   credentialsId: "credentials-id",
 };
 
+const availability = {
+  isArchived: false,
+  isClosed: false,
+  workspace: { isQuarantined: false, isSuspended: false },
+};
+
 const botWithoutCondition = {
   settings: { whatsApp: { isEnabled: true } },
-  typebot: { id: "default-bot", publicId: "default-public-id" },
+  typebot: {
+    id: "default-bot",
+    publicId: "default-public-id",
+    ...availability,
+  },
 };
 
 const botStartingOnHello = {
@@ -36,7 +46,7 @@ const botStartingOnHello = {
       },
     },
   },
-  typebot: { id: "hello-bot", publicId: "hello-public-id" },
+  typebot: { id: "hello-bot", publicId: "hello-public-id", ...availability },
 };
 
 describe("findPublicTypebotToStart", () => {
@@ -44,7 +54,7 @@ describe("findPublicTypebotToStart", () => {
     mocks.findMany.mockReset();
   });
 
-  it("only looks up available bots published with these credentials", async () => {
+  it("only looks up bots published with these credentials", async () => {
     mocks.findMany.mockResolvedValue([botWithoutCondition]);
 
     await findPublicTypebotToStart({
@@ -56,9 +66,6 @@ describe("findPublicTypebotToStart", () => {
       typebot: {
         workspaceId: "workspace-id",
         whatsAppCredentialsId: "credentials-id",
-        isArchived: false,
-        isClosed: false,
-        workspace: { isQuarantined: false, isSuspended: false },
       },
     });
   });
@@ -94,6 +101,42 @@ describe("findPublicTypebotToStart", () => {
     });
 
     expect(publicTypebot.typebot.id).toBe("default-bot");
+  });
+
+  it("refuses a closed bot matching the message instead of routing to another bot", async () => {
+    mocks.findMany.mockResolvedValue([
+      botWithoutCondition,
+      {
+        ...botStartingOnHello,
+        typebot: { ...botStartingOnHello.typebot, isClosed: true },
+      },
+    ]);
+
+    await expect(
+      findPublicTypebotToStart({
+        ...baseProps,
+        incomingMessage: { type: "text", text: "hello" },
+      }),
+    ).rejects.toThrowError("Typebot to start is unavailable");
+  });
+
+  it("refuses a bot of a suspended workspace", async () => {
+    mocks.findMany.mockResolvedValue([
+      {
+        ...botWithoutCondition,
+        typebot: {
+          ...botWithoutCondition.typebot,
+          workspace: { isQuarantined: false, isSuspended: true },
+        },
+      },
+    ]);
+
+    await expect(
+      findPublicTypebotToStart({
+        ...baseProps,
+        incomingMessage: { type: "text", text: "hi" },
+      }),
+    ).rejects.toThrowError("Typebot to start is unavailable");
   });
 
   it("throws when no published bot has WhatsApp enabled", async () => {
