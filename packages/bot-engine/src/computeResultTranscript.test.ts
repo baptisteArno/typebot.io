@@ -379,13 +379,16 @@ describe("computeResultTranscript", () => {
     expect(divergences).toEqual([]);
   });
 
-  it("treats a typed URL on an audio clip input as text", () => {
+  it.each([
+    "https://app.example.com/typebots/typebot-1/edit",
+    "https://app.example.com/api/v1/typebots/typebot-1/results/result-1/transcript",
+  ])("treats a typed URL on an audio clip input as text: %s", (typedUrl) => {
     const { transcript, divergences } = computeResultTranscript({
       typebot: buildTypebotBranchingOnAudioClip(),
       answers: [
         {
           blockId: "note-input",
-          content: "https://app.example.com/typebots/typebot-1/edit",
+          content: typedUrl,
         },
         { blockId: "typed-note-confirmation-input", content: "Confirm" },
       ],

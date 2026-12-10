@@ -768,14 +768,20 @@ const isAudioClipAnswer = (
   } catch {
     return false;
   }
-  const typebotPath = `/typebots/${typebotId}/`;
-  if (!pathname.includes(typebotPath)) return false;
-  const pathAfterTypebot = pathname.slice(
-    pathname.indexOf(typebotPath) + typebotPath.length,
+  const segments = pathname.split("/");
+  const typebotsSegmentIndex = segments.findIndex(
+    (segment, index) =>
+      segment === "typebots" && segments[index + 1] === typebotId,
   );
-  return (
-    pathname.includes(`/blocks/${block.id}/`) ||
-    pathAfterTypebot.startsWith("whatsapp/media/") ||
-    /^results\/[^/]+\/[^/]+$/.test(pathAfterTypebot)
-  );
+  if (typebotsSegmentIndex === -1) return false;
+  const segmentsAfterTypebot = segments.slice(typebotsSegmentIndex + 2);
+  const isWebRecording = pathname.includes(`/blocks/${block.id}/`);
+  const isWhatsAppMediaRoute =
+    segmentsAfterTypebot[0] === "whatsapp" &&
+    segmentsAfterTypebot[1] === "media";
+  const isWhatsAppBucketUpload =
+    segments[typebotsSegmentIndex - 2] === "workspaces" &&
+    segmentsAfterTypebot[0] === "results" &&
+    segmentsAfterTypebot.length === 3;
+  return isWebRecording || isWhatsAppMediaRoute || isWhatsAppBucketUpload;
 };
