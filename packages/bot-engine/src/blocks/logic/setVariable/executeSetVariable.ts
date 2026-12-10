@@ -367,7 +367,7 @@ return detectDeviceType()`,
           value: undefined,
         })),
       };
-      const transcript = computeResultTranscript({
+      const { transcript } = computeResultTranscript({
         typebot: typebotWithEmptyVariables,
         currentBlockId: blockId,
         ...props,

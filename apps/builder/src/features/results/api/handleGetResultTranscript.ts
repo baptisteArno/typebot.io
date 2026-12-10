@@ -1,4 +1,5 @@
 import { ORPCError } from "@orpc/server";
+import * as Sentry from "@sentry/nextjs";
 import { computeResultTranscript } from "@typebot.io/bot-engine/computeResultTranscript";
 import { typebotInSessionStateSchema } from "@typebot.io/chat-session/schemas";
 import prisma from "@typebot.io/prisma";
@@ -137,7 +138,7 @@ export const handleGetResultTranscript = async ({
       blockIndex,
     }));
 
-  const transcript = computeResultTranscript({
+  const { transcript, divergences } = computeResultTranscript({
     typebot: typebotInSessionStateSchema.parse({
       ...typebot.publishedTypebot,
       id: input.typebotId,
@@ -147,6 +148,20 @@ export const handleGetResultTranscript = async ({
     visitedEdges,
     sessionStore: new SessionStore(),
   });
+
+  if (divergences.length > 0)
+    Sentry.captureMessage("Result transcript replay diverged", {
+      level: "warning",
+      tags: {
+        typebotId: input.typebotId,
+        reason: divergences[0]?.reason,
+      },
+      extra: {
+        resultId: input.resultId,
+        publishedTypebotVersion: typebot.publishedTypebot.version,
+        divergences,
+      },
+    });
 
   return { transcript };
 };
