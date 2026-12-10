@@ -1,4 +1,3 @@
-import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
 import type { SmtpCredentials } from "@typebot.io/credentials/schemas";
 import { isNotDefined } from "@typebot.io/lib/utils";
@@ -59,15 +58,7 @@ export const SmtpCredentialsCreateDialogBody = ({
 
   const { mutateAsync: testSmtpConfig, isPending: isTesting } = useMutation(
     orpc.email.testSmtpConfig.mutationOptions({
-      onError: (err) => {
-        if (err instanceof ORPCError && err.code === "INTERNAL_SERVER_ERROR") {
-          toast({
-            description:
-              "We couldn't send the test email with your configuration",
-            details: err.data?.message,
-          });
-        }
-      },
+      meta: { errorContext: "SMTP test failed" },
     }),
   );
 

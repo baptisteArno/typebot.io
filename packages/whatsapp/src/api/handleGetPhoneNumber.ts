@@ -2,13 +2,13 @@ import { ORPCError } from "@orpc/server";
 import { decrypt } from "@typebot.io/credentials/decrypt";
 import { whatsAppCredentialsDataSchema } from "@typebot.io/credentials/schemas";
 import { env } from "@typebot.io/env";
-import { createToastORPCError } from "@typebot.io/lib/createToastORPCError";
 import { ky } from "@typebot.io/lib/ky";
 import prisma from "@typebot.io/prisma";
 import type { User } from "@typebot.io/user/schemas";
 import { isReadWorkspaceFobidden } from "@typebot.io/workspaces/isReadWorkspaceFobidden";
 import { z } from "zod";
 import { formatPhoneNumberDisplayName } from "../formatPhoneNumberDisplayName";
+import { createMetaUserTokenORPCError } from "./createMetaUserTokenORPCError";
 
 export const getPhoneNumberInputSchema = z.object({
   credentialsId: z.string().optional(),
@@ -51,7 +51,7 @@ export const handleGetPhoneNumber = async ({
       return {
         name: credentials.phoneNumber,
       };
-    throw await createToastORPCError(err);
+    throw await createMetaUserTokenORPCError(err);
   }
 };
 

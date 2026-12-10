@@ -1,11 +1,11 @@
 import { ORPCError } from "@orpc/server";
 import { decrypt } from "@typebot.io/credentials/decrypt";
 import type { WhatsAppCredentials } from "@typebot.io/credentials/schemas";
-import { createToastORPCError } from "@typebot.io/lib/createToastORPCError";
 import prisma from "@typebot.io/prisma";
 import type { User } from "@typebot.io/user/schemas";
 import { isReadWorkspaceFobidden } from "@typebot.io/workspaces/isReadWorkspaceFobidden";
 import { z } from "zod";
+import { createMetaUserTokenORPCError } from "./createMetaUserTokenORPCError";
 import { getMetaSystemTokenInfo } from "./getMetaSystemTokenInfo";
 
 export const getSystemTokenInfoInputSchema = z.object({
@@ -52,7 +52,7 @@ export const handleGetSystemTokenInfo = async ({
           "Could not validate the app secret with this System User Token. Make sure the app secret belongs to the Meta app used to generate the token.",
       });
 
-    throw await createToastORPCError(err);
+    throw await createMetaUserTokenORPCError(err);
   }
 };
 

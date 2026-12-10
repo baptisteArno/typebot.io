@@ -1,4 +1,5 @@
 import { ORPCError } from "@orpc/server";
+import { RejectedRequestORPCError } from "@typebot.io/config/orpc/RejectedRequestORPCError";
 import { encrypt } from "@typebot.io/credentials/encrypt";
 import {
   googleSheetsCredentialsSchema,
@@ -51,7 +52,7 @@ export const handleUpdateCredentials = async ({
 }) => {
   if (input.scope === "user") {
     const { encryptedData, iv } = await encrypt(input.credentials.data);
-    const updatedCredentials = await prisma.userCredentials.update({
+    const { count } = await prisma.userCredentials.updateMany({
       where: {
         id: input.credentialsId,
         userId: user.id,
@@ -62,7 +63,11 @@ export const handleUpdateCredentials = async ({
         iv,
       },
     });
-    return { credentialsId: updatedCredentials.id };
+    if (count === 0)
+      throw new RejectedRequestORPCError("NOT_FOUND", {
+        message: "Credentials not found",
+      });
+    return { credentialsId: input.credentialsId };
   }
   const workspace = await prisma.workspace.findFirst({
     where: {
@@ -77,7 +82,7 @@ export const handleUpdateCredentials = async ({
     throw new ORPCError("NOT_FOUND", { message: "Workspace not found" });
 
   const { encryptedData, iv } = await encrypt(input.credentials.data);
-  const updatedCredentials = await prisma.credentials.update({
+  const { count } = await prisma.credentials.updateMany({
     where: {
       id: input.credentialsId,
       workspaceId: input.workspaceId,
@@ -88,5 +93,9 @@ export const handleUpdateCredentials = async ({
       iv,
     },
   });
-  return { credentialsId: updatedCredentials.id };
+  if (count === 0)
+    throw new RejectedRequestORPCError("NOT_FOUND", {
+      message: "Credentials not found",
+    });
+  return { credentialsId: input.credentialsId };
 };
