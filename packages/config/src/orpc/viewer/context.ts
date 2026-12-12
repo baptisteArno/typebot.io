@@ -10,6 +10,10 @@ export function createContext({
     origin: req.headers.get("origin") ?? undefined,
     iframeReferrerOrigin:
       req.headers.get("x-typebot-iframe-referrer-origin") ?? undefined,
+    requestHost: {
+      host: req.headers.get("host") ?? undefined,
+      forwardedHost: req.headers.get("x-forwarded-host") ?? undefined,
+    },
     authenticate,
   };
 }

@@ -59,6 +59,8 @@ import { transformPrefilledVariablesToVariables } from "@typebot.io/variables/tr
 import { after } from "next/server";
 import { NodeType, parse } from "node-html-parser";
 import { getStartingPoint } from "./getStartingPoint";
+import { isPublicTypebotAllowedOnRequestHost } from "./helpers/isPublicTypebotAllowedOnRequestHost";
+import type { RequestHost } from "./helpers/isRequestOnViewerHost";
 import { isTypebotInSessionAtLeastV6 } from "./helpers/isTypebotInSessionAtLeastV6";
 import { parseDynamicTheme } from "./parseDynamicTheme";
 import { findPublicTypebot } from "./queries/findPublicTypebot";
@@ -79,6 +81,7 @@ type StartParams =
     } & Omit<StartPreviewChatInput, "typebotId" | "isProgressBarEnabled">)
   | ({
       type: "live";
+      requestHost?: RequestHost;
     } & StartChatInput);
 
 type Props = {
@@ -377,7 +380,17 @@ const getTypebot = async (startParams: StartParams) => {
 
     return startTypebotSchema.parse(template.typebot);
   } else {
-    typebotQuery = await findPublicTypebot({ publicId: startParams.publicId });
+    const publicTypebot = await findPublicTypebot({
+      publicId: startParams.publicId,
+    });
+    typebotQuery =
+      publicTypebot &&
+      (await isPublicTypebotAllowedOnRequestHost({
+        requestHost: startParams.requestHost,
+        typebotCustomDomain: publicTypebot.typebot.customDomain,
+      }))
+        ? publicTypebot
+        : null;
   }
 
   if (
@@ -399,7 +412,7 @@ const getTypebot = async (startParams: StartParams) => {
       ? {
           publicTypebotId: typebotQuery.id,
           id: typebotQuery.typebotId,
-          ...omit(typebotQuery.typebot, "workspace"),
+          ...omit(typebotQuery.typebot, "workspace", "customDomain"),
           ...omit(typebotQuery, "typebot", "typebotId", "id"),
         }
       : typebotQuery;

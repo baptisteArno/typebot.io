@@ -6,6 +6,7 @@ import { withSessionStore } from "@typebot.io/runtime-session-store";
 import { z } from "zod";
 import { computeCurrentProgress } from "../computeCurrentProgress";
 import { assertOriginIsAllowed } from "../helpers/assertOriginIsAllowed";
+import type { RequestHost } from "../helpers/isRequestOnViewerHost";
 import { filterPotentiallySensitiveLogs } from "../logs/filterPotentiallySensitiveLogs";
 import { saveStateToDatabase } from "../saveStateToDatabase";
 import { startSession } from "../startSession";
@@ -51,6 +52,7 @@ export const startChatInputSchema = z.object({
 type Context = {
   origin?: string;
   iframeReferrerOrigin?: string;
+  requestHost?: RequestHost;
 };
 
 export const handleStartChat = async ({
@@ -63,7 +65,7 @@ export const handleStartChat = async ({
     resultId: startResultId,
     textBubbleContentFormat,
   },
-  context: { origin, iframeReferrerOrigin },
+  context: { origin, iframeReferrerOrigin, requestHost },
 }: {
   input: z.infer<typeof startChatInputSchema>;
   context: Context;
@@ -86,6 +88,7 @@ export const handleStartChat = async ({
       sessionStore,
       startParams: {
         type: "live",
+        requestHost,
         isOnlyRegistering,
         isStreamEnabled,
         publicId,
