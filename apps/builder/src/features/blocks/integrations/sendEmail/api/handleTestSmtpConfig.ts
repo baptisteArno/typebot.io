@@ -1,4 +1,5 @@
-import { ORPCError } from "@orpc/server";
+import { RejectedRequestORPCError } from "@typebot.io/config/orpc/RejectedRequestORPCError";
+import type { ToastErrorData } from "@typebot.io/lib/toastErrorData";
 import { createTransport } from "nodemailer";
 import { z } from "zod";
 import { resolveSmtpHost } from "./resolveSmtpHost";
@@ -22,10 +23,16 @@ export const handleTestSmtpConfig = async ({
   input: z.infer<typeof testSmtpConfigInputSchema>;
 }) => {
   const { from, port, isTlsEnabled, username, password, host, to } = input;
+  // A numeric host prevents Nodemailer DNS/cache/fallback and reconnect paths
+  // from selecting a different address. STARTTLS upgrades the same socket.
+  const destination = await resolveSmtpHost(host).catch((err) => {
+    if (!isCallerSmtpHostError(err)) throw err;
+    throw new RejectedRequestORPCError("BAD_REQUEST", {
+      message: "This SMTP host is invalid or not allowed",
+      cause: err,
+    });
+  });
   try {
-    // A numeric host prevents Nodemailer DNS/cache/fallback and reconnect paths
-    // from selecting a different address. STARTTLS upgrades the same socket.
-    const destination = await resolveSmtpHost(host);
     const transporter = createTransport({
       ...destination,
       port,
@@ -43,10 +50,49 @@ export const handleTestSmtpConfig = async ({
     });
     return { message: "Email sent!", info };
   } catch (err) {
-    console.error(err);
-    throw new ORPCError("INTERNAL_SERVER_ERROR", {
-      message: "Failed to send email",
+    if (!isSmtpServerError(err)) throw err;
+    throw new RejectedRequestORPCError("BAD_REQUEST", {
+      message: "We couldn't send the test email with your configuration",
+      data: {
+        // Nodemailer keeps the SMTP server's own reply, such as
+        // "501 Bad recipient address syntax", on `response`.
+        details:
+          "response" in err && typeof err.response === "string"
+            ? err.response
+            : err.message,
+      } satisfies ToastErrorData,
       cause: err,
     });
   }
 };
+
+// The destination policy throws plain errors; a malformed or unknown host is
+// the caller's typo, while other resolver failures, such as EAI_AGAIN, are ours.
+const callerSmtpHostErrorCodes = ["ERR_INVALID_URL", "ENOTFOUND", "ENODATA"];
+
+const isCallerSmtpHostError = (err: unknown) =>
+  err instanceof Error &&
+  (!("code" in err) ||
+    (typeof err.code === "string" &&
+      callerSmtpHostErrorCodes.includes(err.code)));
+
+// Nodemailer codes for failures of the caller's SMTP server: refused
+// credentials or recipients, broken connections, TLS or protocol errors.
+const smtpServerErrorCodes = [
+  "EAUTH",
+  "ENOAUTH",
+  "EENVELOPE",
+  "EMESSAGE",
+  "ECONNECTION",
+  "ETIMEDOUT",
+  "ESOCKET",
+  "ETLS",
+  "EREQUIRETLS",
+  "EPROTOCOL",
+];
+
+const isSmtpServerError = (err: unknown): err is Error & { code: string } =>
+  err instanceof Error &&
+  "code" in err &&
+  typeof err.code === "string" &&
+  smtpServerErrorCodes.includes(err.code);

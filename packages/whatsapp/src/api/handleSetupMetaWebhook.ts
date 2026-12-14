@@ -1,9 +1,9 @@
 import { ORPCError } from "@orpc/server";
 import { env } from "@typebot.io/env";
-import { createToastORPCError } from "@typebot.io/lib/createToastORPCError";
 import { ky } from "@typebot.io/lib/ky";
 import { z } from "zod";
 import { formatPhoneNumberDisplayName } from "../formatPhoneNumberDisplayName";
+import { createMetaUserTokenORPCError } from "./createMetaUserTokenORPCError";
 import {
   createMetaAppSecretProof,
   getMetaSystemTokenInfo,
@@ -76,7 +76,7 @@ export const handleSetupMetaWebhook = async ({
           "Could not validate the app secret with this System User Token. Make sure the app secret belongs to the Meta app used to generate the token.",
       });
 
-    throw await createToastORPCError(err);
+    throw await createMetaUserTokenORPCError(err);
   }
 };
 

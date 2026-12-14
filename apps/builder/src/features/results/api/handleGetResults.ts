@@ -11,6 +11,7 @@ import {
 import { isReadTypebotForbidden } from "@typebot.io/typebot/helpers/isReadTypebotForbidden";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
+import { assertValidTimeZone } from "@/features/results/helpers/assertValidTimeZone";
 
 const MAX_LIMIT = 500;
 
@@ -33,6 +34,7 @@ export const handleGetResults = async ({
   input: z.infer<typeof getResultsInputSchema>;
   context: { user: Pick<User, "id" | "email"> };
 }) => {
+  assertValidTimeZone(input.timeZone);
   const limit = Number(input.limit);
   if (limit < 1 || limit > MAX_LIMIT)
     throw new ORPCError("BAD_REQUEST", {

@@ -2,6 +2,7 @@ import { oo } from "@orpc/openapi";
 import { os as baseOs, ORPCError } from "@orpc/server";
 import * as Sentry from "@sentry/nextjs";
 import { env } from "@typebot.io/env";
+import { RejectedRequestORPCError } from "../RejectedRequestORPCError";
 import type { Context } from "./context";
 
 export const os = baseOs.$context<Context>().errors({
@@ -23,7 +24,8 @@ const sentryMiddleware = os.middleware(async ({ next, path }) => {
     return await next();
   } catch (error) {
     if (env.NODE_ENV !== "production") console.error(error);
-    if (isUnknownError(error, path.join("/"))) {
+    const sentryLevel = getSentryLevel(error, path.join("/"));
+    if (sentryLevel) {
       if (error instanceof ORPCError && error.code?.includes("BAD_REQUEST")) {
         const orpcErrorData = JSON.stringify(error.data);
         Sentry.addBreadcrumb({
@@ -33,21 +35,21 @@ const sentryMiddleware = os.middleware(async ({ next, path }) => {
         });
         console.log("orpcErrorData", orpcErrorData);
       }
-      Sentry.captureException(error);
+      Sentry.captureException(error, { level: sentryLevel });
     }
     throw error;
   }
 });
 
-const isUnknownError = (error: unknown, path: string) => {
+const getSentryLevel = (error: unknown, path: string) => {
+  if (error instanceof RejectedRequestORPCError) return "warning";
   if (
     error instanceof ORPCError &&
     !error.code?.includes("INTERNAL_SERVER_ERROR") &&
     !webhookUrlPaths.includes(path)
-  ) {
-    return false;
-  }
-  return true;
+  )
+    return;
+  return "error";
 };
 
 const requireAuth = oo.spec(

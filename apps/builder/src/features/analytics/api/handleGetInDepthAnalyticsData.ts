@@ -11,6 +11,7 @@ import {
 import { edgeSchema } from "@typebot.io/typebot/schemas/edge";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
+import { assertValidTimeZone } from "@/features/results/helpers/assertValidTimeZone";
 import { canReadTypebots } from "@/helpers/databaseRules";
 import { getVisitedEdgeToPropFromId } from "../helpers/getVisitedEdgeToPropFromId";
 
@@ -27,6 +28,7 @@ export const handleGetInDepthAnalyticsData = async ({
   input: z.infer<typeof getInDepthAnalyticsDataInputSchema>;
   context: { user: Pick<User, "id" | "email"> };
 }) => {
+  assertValidTimeZone(timeZone);
   const typebot = await prisma.typebot.findFirst({
     where: canReadTypebots(typebotId, user),
     select: {
