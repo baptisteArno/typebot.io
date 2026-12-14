@@ -88,6 +88,7 @@ const CROSS_ORIGIN_SENSITIVE_HEADERS = [
   "proxy-authorization",
   "cookie",
   "host",
+  "x-pplx-integration",
 ];
 
 export const createPinnedDispatcher = (
