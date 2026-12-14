@@ -177,7 +177,7 @@ const inspectResult = async () => {
       blockIndex,
     }));
 
-  const transcript = computeResultTranscript({
+  const { transcript, divergences } = computeResultTranscript({
     typebot: typebotInSessionStateSchema.parse({
       ...typebot.publishedTypebot,
       id: result.typebotId,
@@ -188,6 +188,8 @@ const inspectResult = async () => {
     debug: true,
     sessionStore: new SessionStore(),
   });
+
+  if (divergences.length > 0) console.log("Replay divergences:", divergences);
 
   writeFileSync(
     ensureDirectoryExistence(`logs/results/${resultId}/transcript.txt`),
