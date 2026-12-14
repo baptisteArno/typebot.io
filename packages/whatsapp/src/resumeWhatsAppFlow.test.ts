@@ -2,22 +2,55 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resumeWhatsAppFlow } from "./resumeWhatsAppFlow";
 import { WhatsAppError } from "./WhatsAppError";
 
-const mocks = vi.hoisted(() => ({
-  getSession: vi.fn(),
-  continueBotFlow: vi.fn(),
-  startWhatsAppSession: vi.fn(),
-  findPublicTypebotToStart: vi.fn(),
-  sendChatReplyToWhatsApp: vi.fn(),
-  sendWhatsAppTypingIndicator: vi.fn(),
-}));
+type StoredSession = {
+  state: unknown;
+  updatedAt: Date;
+  isReplying: boolean | null;
+};
+
+const mocks = vi.hoisted(() => {
+  const sessions = new Map<string, StoredSession>();
+  const redisLists = new Map<string, string[]>();
+  return {
+    sessions,
+    redisLists,
+    getSession: vi.fn(async (id: string) => sessions.get(id) ?? null),
+    upsertSession: vi.fn(
+      async (id: string, data: Partial<Omit<StoredSession, "updatedAt">>) => {
+        // Like Prisma's @updatedAt, every write refreshes updatedAt.
+        sessions.set(id, {
+          state: null,
+          isReplying: null,
+          ...sessions.get(id),
+          ...data,
+          updatedAt: new Date(),
+        });
+      },
+    ),
+    redis: {
+      rpush: async (key: string, value: string) => {
+        const list = [...(redisLists.get(key) ?? []), value];
+        redisLists.set(key, list);
+        return list.length;
+      },
+      lrange: async (key: string) => redisLists.get(key) ?? [],
+      del: async (key: string) => redisLists.delete(key),
+    },
+    continueBotFlow: vi.fn(),
+    startWhatsAppSession: vi.fn(),
+    findPublicTypebotToStart: vi.fn(),
+    sendChatReplyToWhatsApp: vi.fn(),
+    sendWhatsAppTypingIndicator: vi.fn(),
+  };
+});
 
 vi.mock("@typebot.io/env", () => ({ env: {} }));
-vi.mock("@typebot.io/lib/redis", () => ({ default: undefined }));
+vi.mock("@typebot.io/lib/redis", () => ({ default: mocks.redis }));
 vi.mock("@typebot.io/chat-session/queries/getSession", () => ({
   getSession: mocks.getSession,
 }));
 vi.mock("@typebot.io/chat-session/queries/upsertSession", () => ({
-  upsertSession: vi.fn(),
+  upsertSession: mocks.upsertSession,
 }));
 vi.mock("@typebot.io/runtime-session-store", () => ({
   withSessionStore: async (
@@ -70,6 +103,12 @@ const flowResponse = {
   newSessionState: sessionState,
 };
 
+const expiredSession = () => ({
+  updatedAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
+  isReplying: false,
+  state: { ...sessionState, expiryTimeout: 60 * 60 * 1000 },
+});
+
 const credentialsData = {
   provider: "meta" as const,
   systemUserAccessToken: "system-user-token",
@@ -86,6 +125,19 @@ const textMessage = (id: string) => ({
   text: { body: "hello" },
 });
 
+const imageMessage = (id: string) => ({
+  from: "33612345678",
+  id,
+  timestamp: String(Math.floor(Date.now() / 1000)),
+  type: "image" as const,
+  image: { id: "media-id", mime_type: "image/jpeg" },
+});
+
+const publicTypebot = {
+  settings: { whatsApp: { isEnabled: true } },
+  typebot: { id: "typebot-id", publicId: "public-id" },
+};
+
 const productionProps = {
   sessionId: "wa-phone-number-id-33612345678",
   phoneNumberId: "phone-number-id",
@@ -98,7 +150,9 @@ const productionProps = {
 describe("resumeWhatsAppFlow", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.getSession.mockResolvedValue({
+    mocks.sessions.clear();
+    mocks.redisLists.clear();
+    mocks.sessions.set(productionProps.sessionId, {
       updatedAt: new Date(),
       isReplying: false,
       state: sessionState,
@@ -128,7 +182,7 @@ describe("resumeWhatsAppFlow", () => {
   });
 
   it("skips the typing indicator when no bot would answer", async () => {
-    mocks.getSession.mockResolvedValue(null);
+    mocks.sessions.clear();
     mocks.findPublicTypebotToStart.mockRejectedValue(
       new WhatsAppError("No public typebot with WhatsApp integration found"),
     );
@@ -145,11 +199,7 @@ describe("resumeWhatsAppFlow", () => {
   });
 
   it("starts the bot it found and shows it typing", async () => {
-    const publicTypebot = {
-      settings: { whatsApp: { isEnabled: true } },
-      typebot: { id: "typebot-id", publicId: "public-id" },
-    };
-    mocks.getSession.mockResolvedValue(null);
+    mocks.sessions.clear();
     mocks.findPublicTypebotToStart.mockResolvedValue(publicTypebot);
 
     await resumeWhatsAppFlow({
@@ -169,15 +219,8 @@ describe("resumeWhatsAppFlow", () => {
   });
 
   it("continues an expired session it restarted instead of restarting it again", async () => {
-    mocks.getSession.mockResolvedValue({
-      updatedAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
-      isReplying: false,
-      state: { ...sessionState, expiryTimeout: 60 * 60 * 1000 },
-    });
-    mocks.findPublicTypebotToStart.mockResolvedValue({
-      settings: { whatsApp: { isEnabled: true } },
-      typebot: { id: "typebot-id", publicId: "public-id" },
-    });
+    mocks.sessions.set(productionProps.sessionId, expiredSession());
+    mocks.findPublicTypebotToStart.mockResolvedValue(publicTypebot);
     mocks.sendChatReplyToWhatsApp
       .mockResolvedValueOnce({ type: "replyToSend", replyToSend: undefined })
       .mockResolvedValueOnce(undefined);
@@ -262,5 +305,126 @@ describe("resumeWhatsAppFlow", () => {
 
     acknowledge();
     await expect(resuming).rejects.toThrowError("Engine failure");
+  });
+
+  describe("when no bot answers a message", () => {
+    it.each([
+      "No public typebot with WhatsApp integration found",
+      "Message did not matched any condition",
+      "Typebot to start is unavailable",
+    ])("starts the bot available on the contact's next message (%s)", async (noBotError) => {
+      mocks.sessions.clear();
+      mocks.findPublicTypebotToStart
+        .mockRejectedValueOnce(new WhatsAppError(noBotError))
+        .mockResolvedValueOnce(publicTypebot);
+
+      await expect(
+        resumeWhatsAppFlow({
+          ...productionProps,
+          receivedMessages: [textMessage("wamid.first")],
+        }),
+      ).rejects.toThrowError(noBotError);
+      expect(mocks.sessions.has(productionProps.sessionId)).toBe(false);
+
+      await resumeWhatsAppFlow({
+        ...productionProps,
+        receivedMessages: [textMessage("wamid.second")],
+      });
+
+      expect(mocks.startWhatsAppSession).toHaveBeenCalledWith(
+        expect.objectContaining({ publicTypebot, contact }),
+      );
+    });
+
+    it("restarts an expired session on the contact's next message", async () => {
+      mocks.sessions.set(productionProps.sessionId, expiredSession());
+      mocks.findPublicTypebotToStart
+        .mockRejectedValueOnce(
+          new WhatsAppError(
+            "No public typebot with WhatsApp integration found",
+          ),
+        )
+        .mockResolvedValueOnce(publicTypebot);
+
+      await expect(
+        resumeWhatsAppFlow({
+          ...productionProps,
+          receivedMessages: [textMessage("wamid.first")],
+        }),
+      ).rejects.toThrowError(WhatsAppError);
+
+      await resumeWhatsAppFlow({
+        ...productionProps,
+        receivedMessages: [textMessage("wamid.second")],
+      });
+
+      expect(mocks.startWhatsAppSession).toHaveBeenCalledWith(
+        expect.objectContaining({ publicTypebot, contact }),
+      );
+      expect(mocks.continueBotFlow).not.toHaveBeenCalled();
+    });
+
+    it("starts the bot on the next message after an unanswered media message", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout"] });
+      try {
+        mocks.sessions.clear();
+        mocks.findPublicTypebotToStart
+          .mockRejectedValueOnce(
+            new WhatsAppError(
+              "No public typebot with WhatsApp integration found",
+            ),
+          )
+          .mockResolvedValueOnce(publicTypebot);
+
+        const unansweredImage = expect(
+          resumeWhatsAppFlow({
+            ...productionProps,
+            receivedMessages: [imageMessage("wamid.first")],
+          }),
+        ).rejects.toThrowError(WhatsAppError);
+        await vi.advanceTimersByTimeAsync(3_000);
+        await unansweredImage;
+
+        await resumeWhatsAppFlow({
+          ...productionProps,
+          receivedMessages: [textMessage("wamid.second")],
+        });
+
+        expect(mocks.startWhatsAppSession).toHaveBeenCalledWith(
+          expect.objectContaining({ publicTypebot, contact }),
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe("when a bot starts for a new contact", () => {
+    it("ignores a parallel first message while the bot is starting", async () => {
+      mocks.sessions.clear();
+      mocks.findPublicTypebotToStart.mockResolvedValue(publicTypebot);
+      const { promise: startedFlow, resolve: finishStart } =
+        Promise.withResolvers<typeof flowResponse>();
+      mocks.startWhatsAppSession.mockReturnValue(startedFlow);
+
+      const firstMessage = resumeWhatsAppFlow({
+        ...productionProps,
+        receivedMessages: [textMessage("wamid.first")],
+      });
+      await vi.waitFor(() =>
+        expect(mocks.startWhatsAppSession).toHaveBeenCalled(),
+      );
+
+      await expect(
+        resumeWhatsAppFlow({
+          ...productionProps,
+          receivedMessages: [textMessage("wamid.second")],
+        }),
+      ).rejects.toThrowError("Session is empty");
+
+      finishStart(flowResponse);
+      await firstMessage;
+      expect(mocks.startWhatsAppSession).toHaveBeenCalledTimes(1);
+    });
   });
 });
