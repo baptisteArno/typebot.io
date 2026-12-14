@@ -16,6 +16,7 @@ import {
   withSessionStore,
 } from "@typebot.io/runtime-session-store";
 import { convertWhatsAppMessageToTypebotMessage } from "./convertWhatsAppMessageToTypebotMessage";
+import { findPublicTypebotToStart } from "./findPublicTypebotToStart";
 import type {
   WhatsAppIncomingMessage,
   WhatsAppMessageReferral,
@@ -24,6 +25,10 @@ import { sendChatReplyToWhatsApp } from "./sendChatReplyToWhatsApp";
 import { sendWhatsAppTypingIndicator } from "./sendWhatsAppTypingIndicator";
 import { startWhatsAppSession } from "./startWhatsAppSession";
 import { WhatsAppError } from "./WhatsAppError";
+
+type PublicTypebotToStart = Awaited<
+  ReturnType<typeof findPublicTypebotToStart>
+>;
 
 const MESSAGE_TOO_OLD_ELAPSED_MS = 3 * 60 * 1000; // 3 minutes
 const RESET_EMPTY_SESSION_AFTER_MS = 10 * 60 * 1000; // 10 minutes
@@ -146,52 +151,78 @@ export const resumeWhatsAppFlow = async ({
   const convertReply =
     !session?.state || isSessionExpired ? convertMessages : undefined;
 
-  await withSessionStore(sessionId, async (sessionStore) => {
-    const {
-      input,
-      logs,
-      visitedEdges,
-      setVariableHistory,
-      newSessionState,
-      isWaitingForWebhook,
-    } = await resumeFlowAndSendWhatsAppMessages({
-      sessionId,
-      to: receivedMessages[0].from || receivedMessages[0].from_user_id || "",
-      messageId: receivedMessages[0].id,
-      credentials,
-      isSessionExpired,
-      reply,
-      convertReply,
-      state: session?.state,
-      sessionStore,
-      contact,
-      workspaceId,
-      credentialsId,
-      referral,
-    });
+  // Throws when no bot would answer, so the typing indicator below is only
+  // sent when a reply is coming, as Meta recommends.
+  const publicTypebotToStart =
+    isDefined(session?.state) && !isSessionExpired
+      ? undefined
+      : await findPublicTypebotToStart({
+          workspaceId,
+          credentialsId,
+          incomingMessage: reply,
+        });
 
-    await saveStateToDatabase({
-      clientSideActions: [],
-      input,
-      logs,
-      sessionId: {
-        type: "existing",
-        id: sessionId,
-      },
-      session: {
-        state: {
-          ...newSessionState,
-          currentBlockId:
-            !input && !isWaitingForWebhook
-              ? undefined
-              : newSessionState.currentBlockId,
+  // Marking the latest message as read also marks the earlier ones.
+  const latestIncomingMessageId = aggregationResponse.incomingMessages.findLast(
+    (message) => message.id,
+  )?.id;
+  const typingIndicatorSending = latestIncomingMessageId
+    ? sendWhatsAppTypingIndicator({
+        messageId: latestIncomingMessageId,
+        credentials,
+      })
+    : undefined;
+
+  try {
+    await withSessionStore(sessionId, async (sessionStore) => {
+      const {
+        input,
+        logs,
+        visitedEdges,
+        setVariableHistory,
+        newSessionState,
+        isWaitingForWebhook,
+      } = await resumeFlowAndSendWhatsAppMessages({
+        sessionId,
+        to: receivedMessages[0].from || receivedMessages[0].from_user_id || "",
+        typingIndicatorSending,
+        credentials,
+        isSessionExpired,
+        reply,
+        convertReply,
+        state: session?.state,
+        sessionStore,
+        contact,
+        publicTypebotToStart,
+        referral,
+      });
+
+      await saveStateToDatabase({
+        clientSideActions: [],
+        input,
+        logs,
+        sessionId: {
+          type: "existing",
+          id: sessionId,
         },
-      },
-      isWaitingForExternalEvent: isWaitingForWebhook,
-      visitedEdges,
-      setVariableHistory,
+        session: {
+          state: {
+            ...newSessionState,
+            currentBlockId:
+              !input && !isWaitingForWebhook
+                ? undefined
+                : newSessionState.currentBlockId,
+          },
+        },
+        isWaitingForExternalEvent: isWaitingForWebhook,
+        visitedEdges,
+        setVariableHistory,
+      });
     });
-  });
+  } finally {
+    // Keeps the request alive until Meta answered, even when the flow failed.
+    await typingIndicatorSending;
+  }
 };
 
 const getWhatsAppCredentials = async ({
@@ -302,7 +333,7 @@ const aggregateParallelMediaMessagesIfRedisEnabled = async ({
 const resumeFlowAndSendWhatsAppMessages = async (props: {
   sessionId: string;
   to: string;
-  messageId: string | undefined;
+  typingIndicatorSending: Promise<void> | undefined;
   state: SessionState | null | undefined;
   sessionStore: SessionStore;
   reply: Message | undefined;
@@ -311,16 +342,8 @@ const resumeFlowAndSendWhatsAppMessages = async (props: {
   referral?: WhatsAppMessageReferral;
   credentials: WhatsAppCredentials["data"];
   isSessionExpired: boolean | null;
-  credentialsId?: string;
-  workspaceId?: string;
+  publicTypebotToStart: PublicTypebotToStart | undefined;
 }) => {
-  if (props.messageId) {
-    sendWhatsAppTypingIndicator({
-      messageId: props.messageId,
-      credentials: props.credentials,
-    });
-  }
-
   const resumeResponse = await resumeFlow(props);
 
   const {
@@ -334,6 +357,9 @@ const resumeFlowAndSendWhatsAppMessages = async (props: {
   } = resumeResponse;
 
   const isFirstChatChunk = (!props.state || props.isSessionExpired) ?? false;
+  // A typing indicator reaching Meta after the reply would show "typing..."
+  // under the answer.
+  await props.typingIndicatorSending;
   const result = await sendChatReplyToWhatsApp({
     to: props.to,
     messages,
@@ -347,6 +373,8 @@ const resumeFlowAndSendWhatsAppMessages = async (props: {
     return resumeFlowAndSendWhatsAppMessages({
       ...props,
       state: newSessionState,
+      // The first pass already (re)started the session, so the rest continues it.
+      isSessionExpired: false,
       reply: result.replyToSend
         ? {
             type: "text",
@@ -373,9 +401,7 @@ const resumeFlow = ({
   convertReply,
   contact,
   referral,
-  credentials,
-  credentialsId,
-  workspaceId,
+  publicTypebotToStart,
   sessionStore,
 }: {
   convertReply?: (typebotId: string) => Promise<Message | undefined>;
@@ -384,10 +410,8 @@ const resumeFlow = ({
   contact?: NonNullable<SessionState["whatsApp"]>["contact"];
   referral?: WhatsAppMessageReferral;
   state: SessionState | null | undefined;
-  credentials: WhatsAppCredentials["data"];
   isSessionExpired: boolean | null;
-  credentialsId?: string;
-  workspaceId?: string;
+  publicTypebotToStart: PublicTypebotToStart | undefined;
   sessionStore: SessionStore;
 }) => {
   if (state && !isSessionExpired)
@@ -411,15 +435,14 @@ const resumeFlow = ({
         : state,
       textBubbleContentFormat: "richText",
     });
-  if (!workspaceId || !contact)
+  if (!publicTypebotToStart || !contact)
     throw new WhatsAppError(
-      "Can't start WhatsApp session without workspaceId or contact",
+      "Can't start WhatsApp session without a typebot to start or contact",
     );
   return startWhatsAppSession({
     incomingMessage: reply,
     convertIncomingMessage: convertReply,
-    workspaceId,
-    credentials: { ...credentials, id: credentialsId as string },
+    publicTypebot: publicTypebotToStart,
     contact,
     referral,
     sessionStore,

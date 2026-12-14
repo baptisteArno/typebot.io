@@ -33,6 +33,9 @@ const saveLogs = mock(async () => {});
 const startSession = mock(async () => {
   throw new Error("Unexpected session creation");
 });
+const findTypebotToStart = mock(async () => {
+  throw new Error("Unexpected typebot lookup");
+});
 const stream = mock(
   async () =>
     new ReadableStream({
@@ -120,6 +123,9 @@ mock.module("../../packages/whatsapp/src/sendWhatsAppTypingIndicator", () => ({
 mock.module("../../packages/whatsapp/src/startWhatsAppSession", () => ({
   startWhatsAppSession: startSession,
 }));
+mock.module("../../packages/whatsapp/src/findPublicTypebotToStart", () => ({
+  findPublicTypebotToStart: findTypebotToStart,
+}));
 
 mock.module("../../packages/bot-engine/src/parseDynamicTheme", () => ({
   parseDynamicTheme: () => undefined,
@@ -198,6 +204,7 @@ beforeEach(() => {
     saveState,
     saveLogs,
     startSession,
+    findTypebotToStart,
     stream,
     sendReply,
   ])
@@ -221,6 +228,7 @@ for (const origin of [
         saveState,
         saveLogs,
         startSession,
+        findTypebotToStart,
         stream,
       ])
         expect(effect).not.toHaveBeenCalled();
