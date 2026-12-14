@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { call } from "@orpc/server";
 import { WorkspaceRole } from "@typebot.io/prisma/enum";
+import { Effect } from "effect";
 
 process.env.SKIP_ENV_CHECK = "true";
 process.env.ENCRYPTION_SECRET = "12345678901234567890123456789012";
@@ -100,8 +101,16 @@ const { fetchSelectItems } = await import("../../forge/api/fetchSelectItems");
 const { handleGetWhatsAppMedia } = await import(
   "@typebot.io/whatsapp/api/handleGetWhatsAppMedia"
 );
-const { handleGetWhatsAppMediaPreview } = await import(
-  "@typebot.io/whatsapp/api/handleGetWhatsAppMediaPreview"
+const { getWhatsAppMediaPreviewInputSchema, handleGetWhatsAppMediaPreview } =
+  await import("@typebot.io/whatsapp/api/handleGetWhatsAppMediaPreview");
+const {
+  InvalidWhatsAppMediaIdError,
+  InvalidWhatsAppMediaResponseError,
+  WhatsAppMediaNotFoundError,
+  WhatsAppMediaRequestError,
+} = await import("@typebot.io/whatsapp/whatsAppMediaErrors");
+const { signWhatsAppPreviewMedia } = await import(
+  "@typebot.io/whatsapp/signWhatsAppPreviewMedia"
 );
 const { handleGetPhoneNumber } = await import(
   "@typebot.io/whatsapp/api/handleGetPhoneNumber"
@@ -367,7 +376,14 @@ describe.each([
   ["media", handleGetWhatsAppMedia],
   ["preview", handleGetWhatsAppMediaPreview],
 ])("WhatsApp %s", (_name, handle) => {
-  const mediaInput = { typebotId: "shared-bot-id", mediaId: "media-id.png" };
+  const mediaInput = {
+    typebotId: "shared-bot-id",
+    mediaId: "1234567890.png",
+    signature: signWhatsAppPreviewMedia({
+      typebotId: "shared-bot-id",
+      mediaId: "1234567890",
+    }),
+  };
   beforeEach(() => {
     typebotFindFirst.mockResolvedValue({
       whatsAppCredentialsId: "credential-id",
@@ -379,10 +395,12 @@ describe.each([
       systemUserAccessToken: "test",
       phoneNumberId: "test",
     });
-    downloadMedia.mockResolvedValue({
-      file: new Uint8Array([1, 2]),
-      mimeType: "image/png",
-    });
+    downloadMedia.mockReturnValue(
+      Effect.succeed({
+        file: new Uint8Array([1, 2]),
+        mimeType: "image/png",
+      }),
+    );
   });
   it("denies a guest on an unshared bot before decrypting or downloading", async () => {
     await expect(handle({ input: mediaInput, context })).rejects.toMatchObject({
@@ -446,6 +464,79 @@ describe.each([
       }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(typebotFindFirst.mock.calls[0]?.[0].select.settings).toBeUndefined();
+  });
+  it.each([
+    ["unknown media", new WhatsAppMediaNotFoundError(), "NOT_FOUND"],
+    [
+      "a response that is not a trusted media object",
+      new InvalidWhatsAppMediaResponseError({ message: "test" }),
+      "NOT_FOUND",
+    ],
+    ["an invalid media ID", new InvalidWhatsAppMediaIdError(), "BAD_REQUEST"],
+  ])("answers %s with a client error", async (_case, error, code) => {
+    typebotFindFirst.mockResolvedValue({
+      whatsAppCredentialsId: "credential-id",
+      collaborators: [{ userId: user.id, type: "READ" }],
+      workspace,
+    });
+    downloadMedia.mockReturnValue(Effect.fail(error));
+    await expect(handle({ input: mediaInput, context })).rejects.toMatchObject({
+      code,
+    });
+  });
+  it("keeps unexpected download failures as server errors", async () => {
+    typebotFindFirst.mockResolvedValue({
+      whatsAppCredentialsId: "credential-id",
+      collaborators: [{ userId: user.id, type: "READ" }],
+      workspace,
+    });
+    const unexpectedError = new WhatsAppMediaRequestError({
+      cause: new Error("Meta is down"),
+    });
+    downloadMedia.mockReturnValue(Effect.fail(unexpectedError));
+    await expect(handle({ input: mediaInput, context })).rejects.toBe(
+      unexpectedError,
+    );
+  });
+});
+
+describe("WhatsApp preview media signature", () => {
+  it("requires a signature in the link", () => {
+    expect(
+      getWhatsAppMediaPreviewInputSchema.safeParse({
+        typebotId: "shared-bot-id",
+        mediaId: "1234567890",
+      }).success,
+    ).toBe(false);
+  });
+  it.each([
+    ["that is empty", "1234567890", ""],
+    ["forged", "1234567890", "forged-signature"],
+    [
+      "issued for another media",
+      "1234567890",
+      signWhatsAppPreviewMedia({
+        typebotId: "shared-bot-id",
+        mediaId: "1111111111",
+      }),
+    ],
+    [
+      "issued for another typebot",
+      "1234567890",
+      signWhatsAppPreviewMedia({
+        typebotId: "other-bot-id",
+        mediaId: "1234567890",
+      }),
+    ],
+  ])("rejects a signature %s before any lookup or download", async (_case, mediaId, signature) => {
+    await expect(
+      handleGetWhatsAppMediaPreview({
+        input: { typebotId: "shared-bot-id", mediaId, signature },
+        context,
+      }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(typebotFindFirst).not.toHaveBeenCalled();
+    expect(downloadMedia).not.toHaveBeenCalled();
   });
 });
 
