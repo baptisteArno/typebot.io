@@ -312,10 +312,10 @@ describe("resumeWhatsAppFlow", () => {
       "No public typebot with WhatsApp integration found",
       "Message did not matched any condition",
       "Typebot to start is unavailable",
-    ])("starts the bot available on the contact's next message (%s)", async (noBotError) => {
+    ])("starts the bot available on the contact's next message (%s)", async (noBotErrorMessage) => {
       mocks.sessions.clear();
       mocks.findPublicTypebotToStart
-        .mockRejectedValueOnce(new WhatsAppError(noBotError))
+        .mockRejectedValueOnce(new WhatsAppError(noBotErrorMessage))
         .mockResolvedValueOnce(publicTypebot);
 
       await expect(
@@ -323,7 +323,7 @@ describe("resumeWhatsAppFlow", () => {
           ...productionProps,
           receivedMessages: [textMessage("wamid.first")],
         }),
-      ).rejects.toThrowError(noBotError);
+      ).rejects.toThrowError(noBotErrorMessage);
       expect(mocks.sessions.has(productionProps.sessionId)).toBe(false);
 
       await resumeWhatsAppFlow({

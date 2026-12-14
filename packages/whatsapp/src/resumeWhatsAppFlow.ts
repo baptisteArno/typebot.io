@@ -115,9 +115,9 @@ export const resumeWhatsAppFlow = async ({
     session?.updatedAt.getTime() + session.state.expiryTimeout < Date.now();
 
   // Throws when no bot would answer, before anything marks the session as
-  // replying: a leftover mark would make the contact's next message dropped.
-  // It also keeps the typing indicator below for messages a bot answers, as
-  // Meta recommends.
+  // replying: a leftover mark would drop the contact's next message. It also
+  // keeps the typing indicator below for messages a bot answers, as Meta
+  // recommends.
   const publicTypebotToStart =
     isDefined(session?.state) && !isSessionExpired
       ? undefined
