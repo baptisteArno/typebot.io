@@ -31,6 +31,9 @@
       "path": "./packages/forge/blocks/mistral"
     },
     {
+      "path": "./packages/forge/blocks/foxapis"
+    },
+    {
       "path": "./packages/forge/blocks/posthog"
     },
     {
