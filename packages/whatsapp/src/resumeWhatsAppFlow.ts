@@ -109,6 +109,28 @@ export const resumeWhatsAppFlow = async ({
     }
   }
 
+  const isSessionExpired =
+    isDefined(session?.state) &&
+    isDefined(session.state.expiryTimeout) &&
+    session?.updatedAt.getTime() + session.state.expiryTimeout < Date.now();
+
+  // Throws when no bot would answer, before anything marks the session as
+  // replying: a leftover mark would drop the contact's next message. It also
+  // keeps the typing indicator below for messages a bot answers, as Meta
+  // recommends.
+  const publicTypebotToStart =
+    isDefined(session?.state) && !isSessionExpired
+      ? undefined
+      : await findPublicTypebotToStart({
+          workspaceId,
+          credentialsId,
+          incomingMessage: await convertWhatsAppMessageToTypebotMessage({
+            messages: receivedMessages,
+            workspaceId,
+            credentials,
+          }),
+        });
+
   const aggregationResponse =
     await aggregateParallelMediaMessagesIfRedisEnabled({
       receivedMessages,
@@ -117,11 +139,6 @@ export const resumeWhatsAppFlow = async ({
 
   if (aggregationResponse.status === "found newer message")
     throw new WhatsAppError("Found newer message, skipping this one");
-
-  const isSessionExpired =
-    isDefined(session?.state) &&
-    isDefined(session.state.expiryTimeout) &&
-    session?.updatedAt.getTime() + session.state.expiryTimeout < Date.now();
 
   if (!isSessionExpired && session?.isReplying && callFrom !== "webhook")
     throw new WhatsAppError("Is in reply state");
@@ -150,17 +167,6 @@ export const resumeWhatsAppFlow = async ({
   // the typebot to start is known.
   const convertReply =
     !session?.state || isSessionExpired ? convertMessages : undefined;
-
-  // Throws when no bot would answer, so the typing indicator below is only
-  // sent when a reply is coming, as Meta recommends.
-  const publicTypebotToStart =
-    isDefined(session?.state) && !isSessionExpired
-      ? undefined
-      : await findPublicTypebotToStart({
-          workspaceId,
-          credentialsId,
-          incomingMessage: reply,
-        });
 
   // Marking the latest message as read also marks the earlier ones.
   const latestIncomingMessageId = aggregationResponse.incomingMessages.findLast(
