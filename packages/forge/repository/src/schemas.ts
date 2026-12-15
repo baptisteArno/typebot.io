@@ -17,6 +17,8 @@ import { gmailBlock } from "@typebot.io/gmail-block";
 import { gmailBlockSchema } from "@typebot.io/gmail-block/schemas";
 import { groqBlock } from "@typebot.io/groq-block";
 import { groqBlockSchema } from "@typebot.io/groq-block/schemas";
+import { mentionfoxBlock } from "@typebot.io/mentionfox-block";
+import { mentionfoxBlockSchema } from "@typebot.io/mentionfox-block/schemas";
 import { mistralBlock } from "@typebot.io/mistral-block";
 import { mistralBlockSchema } from "@typebot.io/mistral-block/schemas";
 import { nocodbBlock } from "@typebot.io/nocodb-block";
@@ -55,6 +57,7 @@ export const forgedBlockSchemas = {
   [groqBlock.id]: groqBlockSchema,
   [zendeskBlock.id]: zendeskBlockSchema,
   [posthogBlock.id]: posthogBlockSchema,
+  [mentionfoxBlock.id]: mentionfoxBlockSchema,
   [perplexityBlock.id]: perplexityBlockSchema,
   [deepSeekBlock.id]: deepSeekBlockSchema,
   [blinkBlock.id]: blinkBlockSchema,
@@ -77,6 +80,7 @@ export const forgedBlockSchema = z.discriminatedUnion("type", [
   groqBlockSchema,
   zendeskBlockSchema,
   posthogBlockSchema,
+  mentionfoxBlockSchema,
   perplexityBlockSchema,
   deepSeekBlockSchema,
   blinkBlockSchema,

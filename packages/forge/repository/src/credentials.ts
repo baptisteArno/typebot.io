@@ -15,6 +15,8 @@ import { gmailBlock } from "@typebot.io/gmail-block";
 import { gmailCredentialsSchema } from "@typebot.io/gmail-block/schemas";
 import { groqBlock } from "@typebot.io/groq-block";
 import { groqCredentialsSchema } from "@typebot.io/groq-block/schemas";
+import { mentionfoxBlock } from "@typebot.io/mentionfox-block";
+import { mentionfoxCredentialsSchema } from "@typebot.io/mentionfox-block/schemas";
 import { mistralBlock } from "@typebot.io/mistral-block";
 import { mistralCredentialsSchema } from "@typebot.io/mistral-block/schemas";
 import { nocodbBlock } from "@typebot.io/nocodb-block";
@@ -48,6 +50,7 @@ export const forgedCredentialsSchemas = {
   [groqBlock.id]: groqCredentialsSchema,
   [zendeskBlock.id]: zendeskCredentialsSchema,
   [posthogBlock.id]: posthogCredentialsSchema,
+  [mentionfoxBlock.id]: mentionfoxCredentialsSchema,
   [perplexityBlock.id]: perplexityCredentialsSchema,
   [deepSeekBlock.id]: deepSeekCredentialsSchema,
   [blinkBlock.id]: blinkCredentialsSchema,

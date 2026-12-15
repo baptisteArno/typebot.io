@@ -107,6 +107,8 @@
 !packages/forge/blocks/openRouter/**
 !packages/forge/blocks/perplexity
 !packages/forge/blocks/perplexity/**
+!packages/forge/blocks/mentionfox
+!packages/forge/blocks/mentionfox/**
 !packages/forge/blocks/posthog
 !packages/forge/blocks/posthog/**
 !packages/forge/blocks/qrcode
