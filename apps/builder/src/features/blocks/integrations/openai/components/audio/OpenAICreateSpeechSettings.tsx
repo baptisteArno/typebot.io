@@ -1,4 +1,4 @@
-import { openAIVoices } from "@typebot.io/blocks-integrations/openai/constants";
+import { realtimeVoices } from "@typebot.io/blocks-integrations/openai/constants";
 import type { CreateSpeechOpenAIOptions } from "@typebot.io/blocks-integrations/openai/schema";
 import { Field } from "@typebot.io/ui/components/Field";
 import type { Variable } from "@typebot.io/variables/schemas";
@@ -61,14 +61,20 @@ export const OpenAICreateSpeechSettings = ({
       </p>
       {options.credentialsId && (
         <>
-          <ModelsDropdown
-            credentialsId={options.credentialsId}
-            defaultValue={options.model}
-            baseUrl={options.baseUrl}
-            apiVersion={options.apiVersion}
-            type="tts"
-            onChange={updateModel}
-          />
+          <Field.Root>
+            <ModelsDropdown
+              credentialsId={options.credentialsId}
+              defaultValue={options.model}
+              baseUrl={options.baseUrl}
+              apiVersion={options.apiVersion}
+              type="tts"
+              onChange={updateModel}
+            />
+            <Field.Description>
+              tts-1, tts-1-hd and gpt-4o-mini-tts run as gpt-realtime-2.1-mini,
+              since OpenAI shuts them down on January 6, 2027.
+            </Field.Description>
+          </Field.Root>
           <Field.Root>
             <Field.Label>Input:</Field.Label>
             <Field.Control
@@ -89,7 +95,7 @@ export const OpenAICreateSpeechSettings = ({
             >
               value={options.voice}
               onChange={updateVoice}
-              items={openAIVoices}
+              items={realtimeVoices}
               placeholder="Select a voice"
               className="w-full"
             />

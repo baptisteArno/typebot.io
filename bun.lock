@@ -481,6 +481,7 @@
         "@typebot.io/legacy": "workspace:*",
         "@typebot.io/lib": "workspace:*",
         "@typebot.io/logs": "workspace:*",
+        "@typebot.io/openai-block": "workspace:*",
         "@typebot.io/prisma": "workspace:*",
         "@typebot.io/results": "workspace:*",
         "@typebot.io/rich-text": "workspace:*",
@@ -493,6 +494,7 @@
         "chrono-node": "2.7.6",
         "date-fns": "^2.30.0",
         "date-fns-tz": "^2.0.0",
+        "effect": "4.0.0-beta.38",
         "google-spreadsheet": "^4.1.4",
         "ky": "^1.2.4",
         "libphonenumber-js": "1.10.37",
@@ -854,12 +856,14 @@
       "dependencies": {
         "@ai-sdk/openai": "^2.0.106",
         "@ai-sdk/ui-utils": "^1.2.11",
+        "@breezystack/lamejs": "^1.2.7",
         "@sentry/nextjs": "^10.43.0",
         "@typebot.io/ai": "workspace:*",
         "@typebot.io/forge": "workspace:*",
         "@typebot.io/lib": "workspace:*",
         "@typebot.io/runtime-session-store": "workspace:*",
         "@typebot.io/variables": "workspace:*",
+        "effect": "4.0.0-beta.38",
         "ky": "^1.2.4",
         "openai": "^6.9.1",
       },
@@ -1688,6 +1692,8 @@
     "@braintree/sanitize-url": ["@braintree/sanitize-url@7.0.1", "", {}, "sha512-URg8UM6lfC9ZYqFipItRSxYJdgpU5d2Z4KnjsJ+rj6tgAmGme7E+PQNCiud8g0HDaZKMovu2qjfa0f5Ge0Vlsg=="],
 
     "@bramus/specificity": ["@bramus/specificity@2.4.2", "", { "dependencies": { "css-tree": "^3.0.0" }, "bin": { "specificity": "bin/cli.js" } }, "sha512-ctxtJ/eA+t+6q2++vj5j7FYX3nRu311q1wfYH3xjlLOsczhlhxAg2FWNUXhpGvAw3BWo1xBcvOV6/YLc2r5FJw=="],
+
+    "@breezystack/lamejs": ["@breezystack/lamejs@1.2.7", "", {}, "sha512-6wc7ck65ctA75Hq7FYHTtTvGnYs6msgdxiSUICQ+A01nVOWg6rqouZB8IdyteRlfpYYiFovkf67dIeOgWIUzTA=="],
 
     "@bufbuild/protobuf": ["@bufbuild/protobuf@2.11.0", "", {}, "sha512-sBXGT13cpmPR5BMgHE6UEEfEaShh5Ror6rfN3yEK5si7QVrtZg8LEPQb0VVhiLRUslD2yLnXtnRzG035J/mZXQ=="],
 

@@ -34,23 +34,19 @@ export const defaultOpenAIResponseMappingItem = {
   valueToExtract: "Message content",
 } as const;
 
-export const openAIVoices = [
+export const realtimeVoices = [
   "alloy",
-  "echo",
-  "fable",
-  "onyx",
-  "nova",
-  "shimmer",
-] as const;
-
-// Accepted before the builder offers them, so that a bot saved with one of
-// them still runs on a viewer deployed before that builder.
-export const upcomingOpenAIVoices = [
   "ash",
   "ballad",
   "coral",
+  "echo",
   "sage",
+  "shimmer",
   "verse",
   "marin",
   "cedar",
 ] as const;
+
+export const retiredVoices = ["fable", "nova", "onyx"] as const;
+
+export const openAIVoices = [...realtimeVoices, ...retiredVoices] as const;

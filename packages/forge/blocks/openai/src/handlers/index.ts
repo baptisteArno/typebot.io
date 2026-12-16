@@ -5,10 +5,7 @@ import {
 } from "./askAssistantHandler";
 import { askModelHandler } from "./askModelHandler";
 import { createChatCompletionHandler } from "./createChatCompletionHandler";
-import {
-  createSpeechHandler,
-  fetchSpeechModelsHandler,
-} from "./createSpeechHandler";
+import { createSpeechHandler } from "./createSpeechHandler";
 import { createTranscriptionHandler } from "./createTranscriptionHandler";
 import { generateVariablesHandler } from "./generateVariablesHandler";
 
@@ -19,7 +16,6 @@ export default [
   askModelHandler,
   createChatCompletionHandler,
   createSpeechHandler,
-  fetchSpeechModelsHandler,
   createTranscriptionHandler,
   generateVariablesHandler,
 ];
