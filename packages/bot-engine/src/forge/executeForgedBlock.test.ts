@@ -3,16 +3,12 @@ import { sessionStateSchema } from "@typebot.io/chat-session/schemas";
 import { forgedBlockSchema } from "@typebot.io/forge-repository/schemas";
 import { SessionStore } from "@typebot.io/runtime-session-store";
 
-let workspaceOpenAIAccount: {
-  workspaceId: string;
-  data: string;
-  iv: string;
-} | null = null;
+const credentialsFindUnique = mock();
 
 mock.module("@typebot.io/prisma", () => ({
   default: {
     credentials: {
-      findUnique: async () => workspaceOpenAIAccount,
+      findUnique: credentialsFindUnique,
     },
   },
 }));
@@ -23,10 +19,10 @@ mock.module("@typebot.io/credentials/decrypt", () => ({
 const { executeForgedBlock } = await import("./executeForgedBlock");
 
 const previousRunAudioUrl = "https://files.example.com/previous-run.mp3";
-const previousRunAnswer = "Answer to the previous question";
+const previousRunAssistantMessage = "Reply to the previous question";
 
 afterEach(() => {
-  workspaceOpenAIAccount = null;
+  credentialsFindUnique.mockReset();
 });
 
 describe("executeForgedBlock", () => {
@@ -82,27 +78,29 @@ describe("executeForgedBlock", () => {
       ]);
     });
 
-    it(`clears the streamed answer of a previous run instead of streaming when ${whyCredentialsAreMissing}`, async () => {
-      const chatCompletionBlock = buildStreamedChatCompletionBlock({
+    it(`clears the assistant message of a previous run instead of streaming when ${whyCredentialsAreMissing}`, async () => {
+      const chatCompletionBlock = buildChatCompletionBlock({
         credentialsId,
       });
 
       const response = await executeForgedBlock(chatCompletionBlock, {
-        state: buildStreamingStateAfterPreviousAnswer(chatCompletionBlock),
+        state: buildStreamingStateAfterPreviousRun(chatCompletionBlock),
         sessionStore: new SessionStore(),
       });
 
       expect(response.clientSideActions).toBeUndefined();
       expect(
         response.newSessionState?.typebotsQueue[0].typebot.variables,
-      ).toEqual([{ id: "answer", name: "Answer", value: null }]);
+      ).toEqual([
+        { id: "assistant-message", name: "Assistant message", value: null },
+      ]);
       expect(response.newSetVariableHistory).toEqual([
         {
           resultId: "result",
           index: 0,
           blockIndex: 0,
           blockId: "chat",
-          variableId: "answer",
+          variableId: "assistant-message",
           value: null,
         },
       ]);
@@ -116,18 +114,18 @@ describe("executeForgedBlock", () => {
     });
   }
 
-  it("streams the answer when the selected OpenAI account is usable", async () => {
-    workspaceOpenAIAccount = {
+  it("streams the assistant message when the selected OpenAI account belongs to the workspace", async () => {
+    credentialsFindUnique.mockResolvedValueOnce({
       workspaceId: "workspace",
       data: "encrypted",
       iv: "iv",
-    };
-    const chatCompletionBlock = buildStreamedChatCompletionBlock({
+    });
+    const chatCompletionBlock = buildChatCompletionBlock({
       credentialsId: "openai-account",
     });
 
     const response = await executeForgedBlock(chatCompletionBlock, {
-      state: buildStreamingStateAfterPreviousAnswer(chatCompletionBlock),
+      state: buildStreamingStateAfterPreviousRun(chatCompletionBlock),
       sessionStore: new SessionStore(),
     });
 
@@ -162,7 +160,7 @@ const buildStateAfterPreviousRun = () =>
     ],
   });
 
-const buildStreamedChatCompletionBlock = ({
+const buildChatCompletionBlock = ({
   credentialsId,
 }: {
   credentialsId: string | undefined;
@@ -176,18 +174,20 @@ const buildStreamedChatCompletionBlock = ({
       credentialsId,
       model: "gpt-4o-mini",
       messages: [{ role: "user", content: "Bonjour" }],
-      responseMapping: [{ item: "Message content", variableId: "answer" }],
+      responseMapping: [
+        { item: "Message content", variableId: "assistant-message" },
+      ],
     },
   });
 
-const buildStreamingStateAfterPreviousAnswer = (
-  chatCompletionBlock: ReturnType<typeof buildStreamedChatCompletionBlock>,
+const buildStreamingStateAfterPreviousRun = (
+  chatCompletionBlock: ReturnType<typeof buildChatCompletionBlock>,
 ) =>
   sessionStateSchema.parse({
     version: "3",
     workspaceId: "workspace",
     isStreamEnabled: true,
-    setVariableIdsForHistory: ["answer"],
+    setVariableIdsForHistory: ["assistant-message"],
     typebotsQueue: [
       {
         resultId: "result",
@@ -197,17 +197,20 @@ const buildStreamingStateAfterPreviousAnswer = (
           version: "6.1",
           groups: [
             {
-              id: "answer-group",
-              title: "Answer",
+              id: "assistant-message-group",
+              title: "Assistant message",
               graphCoordinates: { x: 0, y: 0 },
               blocks: [
                 chatCompletionBlock,
                 {
-                  id: "answer-bubble",
+                  id: "assistant-message-bubble",
                   type: "text",
                   content: {
                     richText: [
-                      { type: "p", children: [{ text: "{{Answer}}" }] },
+                      {
+                        type: "p",
+                        children: [{ text: "{{Assistant message}}" }],
+                      },
                     ],
                   },
                 },
@@ -219,7 +222,11 @@ const buildStreamingStateAfterPreviousAnswer = (
           ],
           edges: [],
           variables: [
-            { id: "answer", name: "Answer", value: previousRunAnswer },
+            {
+              id: "assistant-message",
+              name: "Assistant message",
+              value: previousRunAssistantMessage,
+            },
           ],
         },
       },
