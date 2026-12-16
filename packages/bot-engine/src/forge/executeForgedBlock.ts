@@ -126,50 +126,44 @@ export const executeForgedBlock = async (
 
   let credentialsData: any;
   if (blockDef.auth) {
-    const noCredsErrorLog = [
-      {
-        status: "error",
-        description: `Could not find credentials for block ${block.type}`,
-      },
-    ];
-
-    if (!block.options.credentialsId)
-      return {
-        outgoingEdgeId: block.outgoingEdgeId,
-        logs: noCredsErrorLog,
-      };
-
-    const defaultClientEnvKeys =
-      "defaultClientEnvKeys" in blockDef.auth
-        ? blockDef.auth.defaultClientEnvKeys
+    const { credentialsId } = block.options;
+    const credentials = credentialsId
+      ? await getCredentials(credentialsId, state.workspaceId)
+      : null;
+    credentialsData =
+      credentialsId && credentials
+        ? await decryptAndRefreshCredentialsData(
+            {
+              id: credentialsId,
+              type: blockDef.id as Credentials["type"],
+              data: credentials.data,
+              iv: credentials.iv,
+            },
+            "defaultClientEnvKeys" in blockDef.auth
+              ? blockDef.auth.defaultClientEnvKeys
+              : undefined,
+          )
         : undefined;
 
-    const credentials = await getCredentials(
-      block.options.credentialsId,
-      state.workspaceId,
-    );
-
-    if (!credentials)
+    if (!credentialsData) {
+      variables.set(
+        (action.getSetVariableIds?.(block.options) ?? []).map((id) => ({
+          id,
+          value: null,
+        })),
+      );
       return {
+        newSessionState,
         outgoingEdgeId: block.outgoingEdgeId,
-        logs: noCredsErrorLog,
+        logs: [
+          {
+            status: "error",
+            description: `Could not find credentials for block ${block.type}`,
+          },
+        ],
+        newSetVariableHistory: setVariableHistory,
       };
-
-    credentialsData = await decryptAndRefreshCredentialsData(
-      {
-        id: block.options.credentialsId,
-        type: blockDef.id as Credentials["type"],
-        data: credentials.data,
-        iv: credentials.iv,
-      },
-      defaultClientEnvKeys,
-    );
-
-    if (!credentialsData)
-      return {
-        outgoingEdgeId: block.outgoingEdgeId,
-        logs: noCredsErrorLog,
-      };
+    }
   }
 
   const parsedOptions = deepParseVariables(block.options, {
