@@ -76,11 +76,9 @@ const autoContinueChatIfStartingWithInput = async ({
 }): Promise<ContinueBotFlowResponse> => {
   if (
     !message ||
+    !chatReply.input ||
     chatReply.messages.length > 0 ||
-    (chatReply.input &&
-      inputBlocksWithDisplayedContent.includes(chatReply.input?.type)) ||
-    (chatReply.clientSideActions?.filter((c) => c.expectsDedicatedReply)
-      .length ?? 0) > 0
+    inputBlocksWithDisplayedContent.includes(chatReply.input.type)
   )
     return chatReply;
 

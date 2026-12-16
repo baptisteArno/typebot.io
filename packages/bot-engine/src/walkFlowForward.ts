@@ -219,6 +219,7 @@ const executeGroup = async (
         textBubbleContentFormat,
         sessionStore,
       });
+      if (!message) continue;
       messages.push(message);
       if (
         message.type === BubbleBlockType.EMBED &&

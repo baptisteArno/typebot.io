@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { BubbleBlockType } from "@typebot.io/blocks-bubbles/constants";
 import { InputBlockType } from "@typebot.io/blocks-inputs/constants";
 import { LogicBlockType } from "@typebot.io/blocks-logic/constants";
 import type { TypebotInSessionV6 } from "@typebot.io/chat-session/schemas";
@@ -652,5 +653,54 @@ describe("computeResultTranscript", () => {
         remainingAnswersCount: 1,
       },
     ]);
+  });
+
+  it("leaves out a text bubble whose only variable is empty and follows its edge", () => {
+    const typebot = buildSingleGroupTypebot([
+      {
+        id: "assistant-message-bubble",
+        type: BubbleBlockType.TEXT,
+        content: {
+          richText: [{ type: "p", children: [{ text: "{{Réponse}}" }] }],
+        },
+        outgoingEdgeId: "edge-next-question",
+      },
+    ]);
+    const { transcript, divergences } = computeResultTranscript({
+      typebot: {
+        ...typebot,
+        variables: [{ id: "assistant-message", name: "Réponse" }],
+        edges: typebot.edges.concat({
+          id: "edge-next-question",
+          from: { blockId: "assistant-message-bubble" },
+          to: { groupId: "group-next-question" },
+        }),
+        groups: typebot.groups.concat({
+          id: "group-next-question",
+          title: "Next question",
+          graphCoordinates: { x: 0, y: 0 },
+          blocks: [
+            {
+              id: "next-question",
+              type: BubbleBlockType.TEXT,
+              content: {
+                richText: [
+                  { type: "p", children: [{ text: "Autre chose ?" }] },
+                ],
+              },
+            },
+          ],
+        }),
+      },
+      answers: [],
+      setVariableHistory: [],
+      visitedEdges: [],
+      sessionStore: new SessionStore(),
+    });
+
+    expect(transcript).toEqual([
+      { id: "next-question", role: "bot", type: "text", text: "Autre chose ?" },
+    ]);
+    expect(divergences).toEqual([]);
   });
 });
