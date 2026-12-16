@@ -16,17 +16,17 @@ const { executeForgedBlock } = await import("./executeForgedBlock");
 const previousRunAudioUrl = "https://files.example.com/previous-run.mp3";
 
 describe("executeForgedBlock", () => {
-  for (const { missingCredentials, credentialsId } of [
+  for (const { whyCredentialsAreMissing, credentialsId } of [
     {
-      missingCredentials: "the selected OpenAI account was deleted",
+      whyCredentialsAreMissing: "the selected OpenAI account was deleted",
       credentialsId: "deleted-openai-account",
     },
     {
-      missingCredentials: "no OpenAI account is selected",
+      whyCredentialsAreMissing: "no OpenAI account is selected",
       credentialsId: undefined,
     },
   ])
-    it(`clears the speech URL of a previous run when ${missingCredentials}`, async () => {
+    it(`clears the speech URL of a previous run when ${whyCredentialsAreMissing}`, async () => {
       const response = await executeForgedBlock(
         forgedBlockSchema.parse({
           id: "speech",
