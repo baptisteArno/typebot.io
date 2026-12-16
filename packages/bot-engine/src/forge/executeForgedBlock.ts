@@ -47,28 +47,6 @@ export const executeForgedBlock = async (
       ],
     };
 
-  const typebot = state.typebotsQueue[0].typebot;
-  if (
-    handler?.stream &&
-    isNextBubbleTextWithStreamingVar(typebot)(
-      block.id,
-      action.getStreamVariableId?.(block.options),
-    ) &&
-    state.isStreamEnabled &&
-    !state.whatsApp
-  ) {
-    return {
-      outgoingEdgeId: block.outgoingEdgeId,
-      clientSideActions: [
-        {
-          type: "stream",
-          expectsDedicatedReply: true,
-          stream: true,
-        },
-      ],
-    };
-  }
-
   let newSessionState = state;
   const setVariableHistory: SetVariableHistoryItem[] = [];
 
@@ -164,6 +142,27 @@ export const executeForgedBlock = async (
         newSetVariableHistory: setVariableHistory,
       };
     }
+  }
+
+  if (
+    handler.stream &&
+    isNextBubbleTextWithStreamingVar(state.typebotsQueue[0].typebot)(
+      block.id,
+      action.getStreamVariableId?.(block.options),
+    ) &&
+    state.isStreamEnabled &&
+    !state.whatsApp
+  ) {
+    return {
+      outgoingEdgeId: block.outgoingEdgeId,
+      clientSideActions: [
+        {
+          type: "stream",
+          expectsDedicatedReply: true,
+          stream: true,
+        },
+      ],
+    };
   }
 
   const parsedOptions = deepParseVariables(block.options, {
