@@ -31,7 +31,7 @@ export const parseBubbleBlock = (
     textBubbleContentFormat,
     sessionStore,
   }: Params,
-): ContinueChatResponse["messages"][0] => {
+): ContinueChatResponse["messages"][0] | undefined => {
   switch (block.type) {
     case BubbleBlockType.TEXT: {
       if (version === 1)
@@ -47,21 +47,14 @@ export const parseBubbleBlock = (
             ),
           },
         };
-      if (!block.content.richText) {
-        return {
-          ...block,
-          content: {
-            type: "richText",
-            richText: [],
-          },
-        };
-      }
+      if (!block.content.richText) return undefined;
 
       const richText = parseVariablesInRichText(block.content.richText, {
         variables,
         sessionStore,
         takeLatestIfList: !isTypebotVersionAtLeastV6(typebotVersion),
       }).parsedElements;
+      if (richText.length === 0) return undefined;
 
       return {
         ...block,

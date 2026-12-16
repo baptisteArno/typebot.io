@@ -283,8 +283,9 @@ const executeGroup = ({
           sessionStore,
         },
       );
-      const newMessage =
-        convertChatMessageToTranscriptMessage(parsedBubbleBlock);
+      const newMessage = parsedBubbleBlock
+        ? convertChatMessageToTranscriptMessage(parsedBubbleBlock)
+        : null;
       if (newMessage) {
         currentTranscript.push(newMessage);
         if (debug) console.log("[bot]", parseTranscriptMessageText(newMessage));
