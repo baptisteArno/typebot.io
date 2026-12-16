@@ -42,3 +42,15 @@ export const openAIVoices = [
   "nova",
   "shimmer",
 ] as const;
+
+// Accepted before the builder offers them, so that a bot saved with one of
+// them still runs on a viewer deployed before that builder.
+export const upcomingOpenAIVoices = [
+  "ash",
+  "ballad",
+  "coral",
+  "sage",
+  "verse",
+  "marin",
+  "cedar",
+] as const;

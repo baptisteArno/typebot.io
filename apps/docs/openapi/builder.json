@@ -644,7 +644,14 @@
                                           "fable",
                                           "onyx",
                                           "nova",
-                                          "shimmer"
+                                          "shimmer",
+                                          "ash",
+                                          "ballad",
+                                          "coral",
+                                          "sage",
+                                          "verse",
+                                          "marin",
+                                          "cedar"
                                         ],
                                         "type": "string"
                                       },
@@ -2305,7 +2312,14 @@
                                           "fable",
                                           "onyx",
                                           "nova",
-                                          "shimmer"
+                                          "shimmer",
+                                          "ash",
+                                          "ballad",
+                                          "coral",
+                                          "sage",
+                                          "verse",
+                                          "marin",
+                                          "cedar"
                                         ],
                                         "type": "string"
                                       },
@@ -6275,7 +6289,14 @@
               "fable",
               "onyx",
               "nova",
-              "shimmer"
+              "shimmer",
+              "ash",
+              "ballad",
+              "coral",
+              "sage",
+              "verse",
+              "marin",
+              "cedar"
             ],
             "type": "string"
           },
@@ -22000,7 +22021,14 @@
                                           "fable",
                                           "onyx",
                                           "nova",
-                                          "shimmer"
+                                          "shimmer",
+                                          "ash",
+                                          "ballad",
+                                          "coral",
+                                          "sage",
+                                          "verse",
+                                          "marin",
+                                          "cedar"
                                         ],
                                         "type": "string"
                                       },
@@ -29514,7 +29542,14 @@
                                                       "fable",
                                                       "onyx",
                                                       "nova",
-                                                      "shimmer"
+                                                      "shimmer",
+                                                      "ash",
+                                                      "ballad",
+                                                      "coral",
+                                                      "sage",
+                                                      "verse",
+                                                      "marin",
+                                                      "cedar"
                                                     ],
                                                     "type": "string"
                                                   },
@@ -31803,7 +31838,14 @@
                                                         "fable",
                                                         "onyx",
                                                         "nova",
-                                                        "shimmer"
+                                                        "shimmer",
+                                                        "ash",
+                                                        "ballad",
+                                                        "coral",
+                                                        "sage",
+                                                        "verse",
+                                                        "marin",
+                                                        "cedar"
                                                       ],
                                                       "type": "string"
                                                     },
@@ -43273,7 +43315,14 @@
                                                         "fable",
                                                         "onyx",
                                                         "nova",
-                                                        "shimmer"
+                                                        "shimmer",
+                                                        "ash",
+                                                        "ballad",
+                                                        "coral",
+                                                        "sage",
+                                                        "verse",
+                                                        "marin",
+                                                        "cedar"
                                                       ],
                                                       "type": "string"
                                                     },
@@ -55075,7 +55124,14 @@
                                                         "fable",
                                                         "onyx",
                                                         "nova",
-                                                        "shimmer"
+                                                        "shimmer",
+                                                        "ash",
+                                                        "ballad",
+                                                        "coral",
+                                                        "sage",
+                                                        "verse",
+                                                        "marin",
+                                                        "cedar"
                                                       ],
                                                       "type": "string"
                                                     },

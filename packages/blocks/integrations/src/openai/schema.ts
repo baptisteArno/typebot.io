@@ -7,6 +7,7 @@ import {
   chatCompletionResponseValues,
   openAITasks,
   openAIVoices,
+  upcomingOpenAIVoices,
 } from "./constants";
 
 const openAIBaseOptionsSchema = z.object({
@@ -104,7 +105,7 @@ const createSpeechOptionsSchema = openAIBaseOptionsSchema.extend({
   task: z.literal(openAITasks[1]),
   model: z.string().optional(),
   input: z.string().optional(),
-  voice: z.enum(openAIVoices).optional(),
+  voice: z.enum([...openAIVoices, ...upcomingOpenAIVoices]).optional(),
   saveUrlInVariableId: z.string().optional(),
 });
 export type CreateSpeechOpenAIOptions = z.infer<

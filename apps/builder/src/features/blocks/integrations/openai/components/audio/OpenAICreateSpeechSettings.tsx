@@ -34,7 +34,7 @@ export const OpenAICreateSpeechSettings = ({
     });
   };
 
-  const updateVoice = (voice: (typeof openAIVoices)[number] | undefined) => {
+  const updateVoice = (voice: CreateSpeechOpenAIOptions["voice"]) => {
     onOptionsChange({
       ...options,
       voice,
@@ -83,7 +83,10 @@ export const OpenAICreateSpeechSettings = ({
           </Field.Root>
           <Field.Root>
             <Field.Label>Voice:</Field.Label>
-            <BasicSelect
+            <BasicSelect<
+              NonNullable<CreateSpeechOpenAIOptions["voice"]>,
+              CreateSpeechOpenAIOptions["voice"]
+            >
               value={options.voice}
               onChange={updateVoice}
               items={openAIVoices}
