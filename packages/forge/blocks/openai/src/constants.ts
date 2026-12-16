@@ -1,4 +1,15 @@
-export const ttsModels = ["gpt-4o-mini-tts", "tts-1", "tts-1-hd"];
+export const speechModels = ["gpt-realtime-2.1-mini"];
+
+// OpenAI shuts these down on January 6, 2027, so speech requests to OpenAI
+// that name one of them use gpt-realtime-2.1-mini instead.
+export const retiredSpeechModels = [
+  "tts-1",
+  "tts-1-hd",
+  "gpt-4o-mini-tts",
+  "gpt-4o-mini-tts-2025-03-20",
+  "gpt-4o-mini-tts-2025-12-15",
+];
+
 export const transcriptionModels = [
   "gpt-transcribe",
   "gpt-4o-transcribe",
@@ -7,27 +18,22 @@ export const transcriptionModels = [
   "whisper-1",
 ];
 
-// Accepted before the builder offers them, so that a bot saved with one of
-// them still runs on a viewer deployed before that builder.
-export const upcomingOpenAIVoices = [
+export const realtimeVoices = [
+  "alloy",
   "ash",
   "ballad",
   "coral",
+  "echo",
   "sage",
+  "shimmer",
   "verse",
   "marin",
   "cedar",
 ] as const;
 
-export const openAIVoices = [
-  "alloy",
-  "echo",
-  "fable",
-  "onyx",
-  "nova",
-  "shimmer",
-  ...upcomingOpenAIVoices,
-] as const;
+export const retiredVoices = ["fable", "nova", "onyx"] as const;
+
+export const openAIVoices = [...realtimeVoices, ...retiredVoices] as const;
 
 export const models = [
   "gpt-6-astra",
@@ -73,7 +79,10 @@ export const excludedModelsFromImageUrlSupport = ["gpt-4-turbo-preview"];
 
 export const defaultOpenAIOptions = {
   model: "gpt-4o-mini",
-  voiceModel: "tts-1",
+  speechModel: "gpt-realtime-2.1-mini",
+  // What OpenAI-compatible speech servers behind a custom base URL received
+  // before the Realtime migration.
+  speechModelOnCustomBaseUrl: "tts-1",
 } as const;
 
 export const maxToolCalls = 10;

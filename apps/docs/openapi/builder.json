@@ -640,18 +640,18 @@
                                       "voice": {
                                         "enum": [
                                           "alloy",
-                                          "echo",
-                                          "fable",
-                                          "onyx",
-                                          "nova",
-                                          "shimmer",
                                           "ash",
                                           "ballad",
                                           "coral",
+                                          "echo",
                                           "sage",
+                                          "shimmer",
                                           "verse",
                                           "marin",
-                                          "cedar"
+                                          "cedar",
+                                          "fable",
+                                          "nova",
+                                          "onyx"
                                         ],
                                         "type": "string"
                                       },
@@ -2308,18 +2308,18 @@
                                       "voice": {
                                         "enum": [
                                           "alloy",
-                                          "echo",
-                                          "fable",
-                                          "onyx",
-                                          "nova",
-                                          "shimmer",
                                           "ash",
                                           "ballad",
                                           "coral",
+                                          "echo",
                                           "sage",
+                                          "shimmer",
                                           "verse",
                                           "marin",
-                                          "cedar"
+                                          "cedar",
+                                          "fable",
+                                          "nova",
+                                          "onyx"
                                         ],
                                         "type": "string"
                                       },
@@ -6285,18 +6285,18 @@
           "voice": {
             "enum": [
               "alloy",
-              "echo",
-              "fable",
-              "onyx",
-              "nova",
-              "shimmer",
               "ash",
               "ballad",
               "coral",
+              "echo",
               "sage",
+              "shimmer",
               "verse",
               "marin",
-              "cedar"
+              "cedar",
+              "fable",
+              "nova",
+              "onyx"
             ],
             "type": "string"
           },
@@ -22017,18 +22017,18 @@
                                       "voice": {
                                         "enum": [
                                           "alloy",
-                                          "echo",
-                                          "fable",
-                                          "onyx",
-                                          "nova",
-                                          "shimmer",
                                           "ash",
                                           "ballad",
                                           "coral",
+                                          "echo",
                                           "sage",
+                                          "shimmer",
                                           "verse",
                                           "marin",
-                                          "cedar"
+                                          "cedar",
+                                          "fable",
+                                          "nova",
+                                          "onyx"
                                         ],
                                         "type": "string"
                                       },
@@ -29538,18 +29538,18 @@
                                                   "voice": {
                                                     "enum": [
                                                       "alloy",
-                                                      "echo",
-                                                      "fable",
-                                                      "onyx",
-                                                      "nova",
-                                                      "shimmer",
                                                       "ash",
                                                       "ballad",
                                                       "coral",
+                                                      "echo",
                                                       "sage",
+                                                      "shimmer",
                                                       "verse",
                                                       "marin",
-                                                      "cedar"
+                                                      "cedar",
+                                                      "fable",
+                                                      "nova",
+                                                      "onyx"
                                                     ],
                                                     "type": "string"
                                                   },
@@ -31834,18 +31834,18 @@
                                                     "voice": {
                                                       "enum": [
                                                         "alloy",
-                                                        "echo",
-                                                        "fable",
-                                                        "onyx",
-                                                        "nova",
-                                                        "shimmer",
                                                         "ash",
                                                         "ballad",
                                                         "coral",
+                                                        "echo",
                                                         "sage",
+                                                        "shimmer",
                                                         "verse",
                                                         "marin",
-                                                        "cedar"
+                                                        "cedar",
+                                                        "fable",
+                                                        "nova",
+                                                        "onyx"
                                                       ],
                                                       "type": "string"
                                                     },
@@ -43311,18 +43311,18 @@
                                                     "voice": {
                                                       "enum": [
                                                         "alloy",
-                                                        "echo",
-                                                        "fable",
-                                                        "onyx",
-                                                        "nova",
-                                                        "shimmer",
                                                         "ash",
                                                         "ballad",
                                                         "coral",
+                                                        "echo",
                                                         "sage",
+                                                        "shimmer",
                                                         "verse",
                                                         "marin",
-                                                        "cedar"
+                                                        "cedar",
+                                                        "fable",
+                                                        "nova",
+                                                        "onyx"
                                                       ],
                                                       "type": "string"
                                                     },
@@ -55120,18 +55120,18 @@
                                                     "voice": {
                                                       "enum": [
                                                         "alloy",
-                                                        "echo",
-                                                        "fable",
-                                                        "onyx",
-                                                        "nova",
-                                                        "shimmer",
                                                         "ash",
                                                         "ballad",
                                                         "coral",
+                                                        "echo",
                                                         "sage",
+                                                        "shimmer",
                                                         "verse",
                                                         "marin",
-                                                        "cedar"
+                                                        "cedar",
+                                                        "fable",
+                                                        "nova",
+                                                        "onyx"
                                                       ],
                                                       "type": "string"
                                                     },
