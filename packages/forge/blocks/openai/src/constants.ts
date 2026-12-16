@@ -7,6 +7,18 @@ export const transcriptionModels = [
   "whisper-1",
 ];
 
+// Accepted before the builder offers them, so that a bot saved with one of
+// them still runs on a viewer deployed before that builder.
+export const upcomingOpenAIVoices = [
+  "ash",
+  "ballad",
+  "coral",
+  "sage",
+  "verse",
+  "marin",
+  "cedar",
+] as const;
+
 export const openAIVoices = [
   "alloy",
   "echo",
@@ -14,6 +26,7 @@ export const openAIVoices = [
   "onyx",
   "nova",
   "shimmer",
+  ...upcomingOpenAIVoices,
 ] as const;
 
 export const models = [

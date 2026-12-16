@@ -86,4 +86,19 @@ describe("stored typebot compatibility", () => {
   ])("still rejects invalid block values: %j", (block) => {
     expect(blockSchemaV6.safeParse(block).success).toBe(false);
   });
+
+  it.each([
+    {
+      id: "legacy-speech",
+      type: "OpenAI",
+      options: { task: "Create speech", voice: "marin" },
+    },
+    {
+      id: "forged-speech",
+      type: "openai",
+      options: { action: "Create speech", voice: "marin" },
+    },
+  ])("loads speech blocks saved with a voice the builder doesn't offer yet: %j", (block) => {
+    expect(blockSchemaV6.safeParse(block).success).toBe(true);
+  });
 });

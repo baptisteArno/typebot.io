@@ -1,7 +1,7 @@
 import { createAction, option } from "@typebot.io/forge";
 import { auth } from "../auth";
 import { baseOptions } from "../baseOptions";
-import { openAIVoices, ttsModels } from "../constants";
+import { openAIVoices, ttsModels, upcomingOpenAIVoices } from "../constants";
 
 export const speechModelsFetcher = {
   id: "fetchSpeechModels",
@@ -37,6 +37,7 @@ export const createSpeech = createAction({
       layout: {
         label: "Voice",
         placeholder: "Select a voice",
+        hiddenItems: upcomingOpenAIVoices,
       },
     }),
     saveUrlInVariableId: option.string.meta({
