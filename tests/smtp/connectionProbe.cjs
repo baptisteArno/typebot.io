@@ -1,7 +1,10 @@
 const assert = require("node:assert/strict");
 const dns = require("node:dns");
 const dnsPromises = require("node:dns/promises");
+const fs = require("node:fs");
 const net = require("node:net");
+const os = require("node:os");
+const path = require("node:path");
 const tls = require("node:tls");
 const { mock } = require("node:test");
 const { execFileSync } = require("node:child_process");
@@ -28,29 +31,8 @@ const run = async () => {
   const originalTlsConnect = tls.connect;
   const sockets = new Set();
   const servers = [];
-  // Disposable key/certificate stay in memory; no trust-store or file changes.
-  const cert = execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-keyout",
-      "/dev/stdout",
-      "-out",
-      "/dev/stdout",
-      "-days",
-      "1",
-      "-subj",
-      "/CN=smtp.example",
-      "-addext",
-      "subjectAltName=DNS:smtp.example",
-    ],
-    { stdio: ["ignore", "pipe", "ignore"] },
-  );
-  const key = cert;
+  // Only the test sockets trust this certificate; no trust-store change.
+  const { key, cert } = createDisposableCertificate();
   const secureContext = tls.createSecureContext({ key, cert });
   let fixturePort;
   let expectedServername = "smtp.example";
@@ -212,7 +194,10 @@ const run = async () => {
       for (const isTlsEnabled of [false, true])
         await assert.rejects(
           handleTestSmtpConfig({ input: { ...input, host, isTlsEnabled } }),
-          { code: "INTERNAL_SERVER_ERROR", message: "Failed to send email" },
+          {
+            code: "BAD_REQUEST",
+            message: "This SMTP host is invalid or not allowed",
+          },
         );
     }
     assert.equal(connections, 0);
@@ -338,6 +323,39 @@ const run = async () => {
       servers.map((server) => new Promise((resolve) => server.close(resolve))),
     );
     mock.restoreAll();
+  }
+};
+// OpenSSL writes to files: under Linux it cannot reopen Node's piped stdout,
+// a socket, through /dev/stdout.
+const createDisposableCertificate = () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "smtp-probe-"));
+  const keyPath = path.join(directory, "key.pem");
+  const certPath = path.join(directory, "cert.pem");
+  try {
+    execFileSync(
+      "openssl",
+      [
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-keyout",
+        keyPath,
+        "-out",
+        certPath,
+        "-days",
+        "1",
+        "-subj",
+        "/CN=smtp.example",
+        "-addext",
+        "subjectAltName=DNS:smtp.example",
+      ],
+      { stdio: ["ignore", "ignore", "pipe"] },
+    );
+    return { key: fs.readFileSync(keyPath), cert: fs.readFileSync(certPath) };
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
   }
 };
 run().catch((error) => {
