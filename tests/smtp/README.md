@@ -47,8 +47,9 @@ configuration is replaced at build time. The probe replaces OS DNS with syntheti
 answers and intercepts socket creation: it first asserts the validated numeric
 host, then maps that socket to its own ephemeral loopback SMTP fixture. No public
 IP, internal service or third-party recipient is contacted. The fixture captures
-four messages and never relays them. A disposable certificate stays in memory;
-only the test socket trusts it. No system trust store is modified.
+four messages and never relays them. A disposable certificate is generated in a
+private temporary directory, read, then deleted; only the test socket trusts it.
+No system trust store is modified.
 
 Assertions cover blocked literals in plaintext and TLS modes, encoded addresses,
 malformed hosts, empty/invalid/mixed DNS answers, exact RFC1918 allowlisting,
