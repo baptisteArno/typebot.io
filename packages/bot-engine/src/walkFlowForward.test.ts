@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from "bun:test";
+import { BubbleBlockType } from "@typebot.io/blocks-bubbles/constants";
 import { sessionStateSchema } from "@typebot.io/chat-session/schemas";
 import { SessionStore } from "@typebot.io/runtime-session-store";
 
@@ -38,7 +39,11 @@ describe("walkFlowForward", () => {
       );
 
       expect(messages).toEqual([
-        { id: "next-question", type: "text", content: nextQuestionContent },
+        {
+          id: "next-question",
+          type: BubbleBlockType.TEXT,
+          content: nextQuestionContent,
+        },
       ]);
     });
   }
@@ -75,7 +80,7 @@ describe("walkFlowForward", () => {
     expect(messages).toEqual([
       {
         id: "intro",
-        type: "text",
+        type: BubbleBlockType.TEXT,
         content: { type: "markdown", markdown: "Voici la réponse :" },
       },
     ]);
