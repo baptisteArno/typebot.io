@@ -8,6 +8,7 @@ import { PlusSignIcon } from "@typebot.io/ui/icons/PlusSignIcon";
 import { TrashIcon } from "@typebot.io/ui/icons/TrashIcon";
 import type React from "react";
 import { useCallback, useState } from "react";
+import { getGoogleSheetsConnectionLabel } from "@/features/blocks/integrations/googleSheets/helpers/getGoogleSheetsConnectionLabel";
 import { useWorkspace } from "@/features/workspace/WorkspaceProvider";
 import { orpc } from "@/lib/queryClient";
 
@@ -77,6 +78,11 @@ export const CredentialsDropdown = ({
   const defaultCredentialsLabel =
     defaultCredentialLabel ?? `${t("select")} ${credentialsName}`;
 
+  const getLabel = (connection: Pick<Credentials, "name" | "id">) =>
+    type === "google sheets"
+      ? getGoogleSheetsConnectionLabel(connection, data?.credentials ?? [])
+      : connection.name;
+
   const currentCredential = data?.credentials.find(
     (c) => c.id === currentCredentialsId,
   );
@@ -124,7 +130,9 @@ export const CredentialsDropdown = ({
         variant="outline-secondary"
         className="justify-between"
       >
-        {currentCredential ? currentCredential.name : defaultCredentialsLabel}
+        {currentCredential
+          ? getLabel(currentCredential)
+          : defaultCredentialsLabel}
         <ArrowDown01Icon />
       </Menu.TriggerButton>
       <Menu.Popup>
@@ -138,7 +146,7 @@ export const CredentialsDropdown = ({
             key={credentials.id}
             onClick={handleMenuItemClick(credentials.id)}
           >
-            {credentials.name}
+            {getLabel(credentials)}
             <Button
               variant="ghost"
               aria-label={t(

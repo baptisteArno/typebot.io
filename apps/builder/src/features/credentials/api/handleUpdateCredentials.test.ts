@@ -47,6 +47,41 @@ describe("updateCredentials", () => {
     captureException.mockReset();
   });
 
+  it("preserves the personal Sheets update API", async () => {
+    userCredentialsUpdateMany.mockResolvedValue({ count: 1 });
+    expect(
+      await call(
+        credentialsRouter.updateCredentials,
+        {
+          scope: "user",
+          credentialsId: "personal-id",
+          credentials: {
+            type: "google sheets",
+            name: user.email,
+            data: {},
+          },
+        },
+        { context },
+      ),
+    ).toEqual({ credentialsId: "personal-id" });
+  });
+
+  it("requires the Google consent flow to replace a Sheets connection", async () => {
+    await expect(
+      call(
+        credentialsRouter.updateCredentials,
+        {
+          scope: "workspace",
+          workspaceId: "workspace-id",
+          credentialsId: "sheets-id",
+          credentials: { type: "google sheets", name: user.email, data: {} },
+        },
+        { context },
+      ),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(credentialsUpdateMany).not.toHaveBeenCalled();
+  });
+
   it("answers 404 and reports a warning for user credentials the caller doesn't own", async () => {
     userCredentialsUpdateMany.mockResolvedValue({ count: 0 });
 

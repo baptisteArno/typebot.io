@@ -33,7 +33,10 @@ export const updateCredentialsInputSchema = z.discriminatedUnion("scope", [
   z.object({
     scope: z.literal("workspace"),
     credentialsId: z.string(),
-    credentials: credentialsUpdateSchema,
+    credentials: credentialsUpdateSchema.refine(
+      (credentials) => credentials.type !== "google sheets",
+      { message: "Reconnect Google Sheets in workspace settings." },
+    ),
     workspaceId: z.string(),
   }),
   z.object({

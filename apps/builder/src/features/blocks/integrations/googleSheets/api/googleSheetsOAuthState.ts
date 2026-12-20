@@ -31,6 +31,12 @@ const googleSheetsOAuthStatePayloadSchema = z
       .refine((path) => !path.startsWith("//")),
     typebotId: z.string().optional(),
     blockId: z.string().optional(),
+    reconnect: z
+      .object({
+        credentialsId: z.string().min(1),
+        snapshotHash: z.string().min(1),
+      })
+      .optional(),
     expiresAt: z.number().int().positive(),
   })
   .refine(({ typebotId, blockId }) => Boolean(typebotId) === Boolean(blockId), {
@@ -44,15 +50,18 @@ type GoogleSheetsOAuthStatePayload = z.infer<
 export const createGoogleSheetsOAuthState = ({
   input,
   userId,
+  reconnect,
 }: {
   input: z.infer<typeof googleSheetsOAuthContextSchema>;
   userId: string;
+  reconnect?: GoogleSheetsOAuthStatePayload["reconnect"];
 }) => {
   const nonce = randomBytes(32).toString("base64url");
   const encodedPayload = Buffer.from(
     JSON.stringify({
       userId,
       nonce,
+      reconnect,
       workspaceId: input.workspaceId,
       redirectPath: getSafeRedirectPath(input.redirectUrl),
       typebotId: input.typebotId,
@@ -61,8 +70,12 @@ export const createGoogleSheetsOAuthState = ({
     }),
   ).toString("base64url");
 
+  // Older callbacks must reject reconnects instead of silently creating another row.
+  const signedPayload = reconnect
+    ? `reconnect.${encodedPayload}`
+    : encodedPayload;
   return {
-    state: `${encodedPayload}.${createStateSignature(encodedPayload)}`,
+    state: `${signedPayload}.${createStateSignature(signedPayload)}`,
     cookie: createGoogleSheetsOAuthStateCookie(nonce),
   };
 };
@@ -71,20 +84,28 @@ export const parseGoogleSheetsOAuthState = (
   state: string,
 ): GoogleSheetsOAuthStatePayload => {
   try {
-    const stateParts = state.split(".");
-    const encodedPayload = stateParts[0];
-    const signature = stateParts[1];
-
-    if (stateParts.length !== 2 || !encodedPayload || !signature)
-      throwInvalidOAuthState();
-
-    if (!hasValidSignature(encodedPayload, signature)) throwInvalidOAuthState();
+    const parts = state.split(".");
+    const signature = parts.pop();
+    const signedPayload = parts.join(".");
+    if (!signature || !hasValidSignature(signedPayload, signature))
+      return throwInvalidOAuthState();
+    const encodedPayload = parts.pop();
+    if (!encodedPayload) return throwInvalidOAuthState();
 
     const payload = googleSheetsOAuthStatePayloadSchema.parse(
       JSON.parse(Buffer.from(encodedPayload, "base64url").toString()),
     );
 
-    if (payload.expiresAt < Date.now()) throwInvalidOAuthState();
+    if (payload.expiresAt <= Date.now()) throwInvalidOAuthState();
+    if (payload.reconnect) {
+      if (
+        parts.length !== 1 ||
+        parts[0] !== "reconnect" ||
+        payload.typebotId !== undefined ||
+        payload.blockId !== undefined
+      )
+        throwInvalidOAuthState();
+    } else if (parts.length !== 0) throwInvalidOAuthState();
 
     return payload;
   } catch {
