@@ -4,9 +4,12 @@ import { onError } from "@orpc/server";
 import { authenticateWithBearerToken } from "@typebot.io/auth/helpers/authenticateWithBearerToken";
 import { auth } from "@typebot.io/auth/lib/nextAuth";
 import { createContext } from "@typebot.io/config/orpc/builder/context";
+import { env } from "@typebot.io/env";
+import { getApiTokenIssuance } from "@typebot.io/lib/apiTokenPolicy";
 import { UserId } from "@typebot.io/shared-core/domain";
 import { logServerRequest } from "@typebot.io/telemetry/logServerRequest";
 import { after, type NextRequest } from "next/server";
+import { isSameOriginRequest } from "@/features/auth/helpers/isSameOriginRequest";
 import {
   openApiSchemaConverters,
   openApiSpecGenerateOptions,
@@ -92,12 +95,18 @@ async function handleRequest(
       context: createContext({
         req: resolvedRequest,
         authenticate: async () => {
+          const session = await auth();
           const user =
-            (await auth())?.user ||
+            session?.user ||
             (await authenticateWithBearerToken(resolvedRequest));
           if (!user) return null;
           return {
             id: UserId.makeUnsafe(user.id),
+            apiTokenIssuance: getApiTokenIssuance(session),
+            canIssueApiToken:
+              session?.user?.id === user.id &&
+              resolvedRequest.method === "POST" &&
+              isSameOriginRequest(resolvedRequest.headers, env.NEXTAUTH_URL),
             email: user.email,
             groupTitlesAutoGeneration: user.groupTitlesAutoGeneration,
           };

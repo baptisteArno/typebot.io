@@ -43,6 +43,7 @@ export const userRouter = {
     .output(
       z.object({
         apiTokens: z.array(listApiTokensOutputSchema),
+        issuance: z.enum(["available", "paused", "signInRequired"]),
       }),
     )
     .handler(handleListApiTokens),

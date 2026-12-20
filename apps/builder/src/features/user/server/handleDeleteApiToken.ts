@@ -11,7 +11,6 @@ export const apiTokenSchema = z.object({
   id: z.string(),
   name: z.string(),
   createdAt: z.date(),
-  token: z.string(),
   ownerId: z.string(),
 });
 
@@ -31,7 +30,8 @@ export const handleDeleteApiToken = async ({
     throw new ORPCError("NOT_FOUND", { message: "API token not found" });
 
   const apiToken = await prisma.apiToken.delete({
-    where: { id: tokenId },
+    where: { id: tokenId, ownerId: user.id },
+    select: { id: true, name: true, createdAt: true, ownerId: true },
   });
   return { apiToken };
 };

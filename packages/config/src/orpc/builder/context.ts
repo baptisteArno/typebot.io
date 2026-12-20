@@ -2,6 +2,8 @@ import type { UserId } from "@typebot.io/shared-core/domain";
 
 export type UserInOrpcContext = {
   id: UserId;
+  canIssueApiToken?: boolean;
+  apiTokenIssuance?: "available" | "paused" | "signInRequired";
   email: string;
   // TODO: review package org
   groupTitlesAutoGeneration: any;
