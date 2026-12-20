@@ -102,7 +102,11 @@ export const CredentialsSettingsForm = () => {
           </Menu.TriggerButton>
           <Menu.Popup>
             {credentialsTypes
-              .filter((type) => !isHiddenType(type))
+              .filter(
+                (type) =>
+                  !isHiddenType(type) &&
+                  (selectedScope === "workspace" || type !== "google sheets"),
+              )
               .map((type) => (
                 <Menu.Item
                   key={type}

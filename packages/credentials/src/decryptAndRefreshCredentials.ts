@@ -1,109 +1,110 @@
 import { forgedBlocks } from "@typebot.io/forge-repository/definitions";
 import { ky } from "@typebot.io/lib/ky";
+import prisma from "@typebot.io/prisma";
+import { z } from "zod";
 import { decrypt } from "./decrypt";
 import { encrypt } from "./encrypt";
-import { reserveRefresh } from "./reserveRefresh";
-import type { Credentials } from "./schemas";
+import { parseOAuthClient } from "./parseOAuthClient";
+import { RefreshConflict, reserveRefresh } from "./reserveRefresh";
 
 export const decryptAndRefreshCredentialsData = async (
-  credentials: {
-    id: string;
-    data: string;
-    iv: string;
-    type: Credentials["type"];
-    owner: { userId: string } | { workspaceId: string };
-  },
-  defaultClientEnvKeys:
-    | {
-        id: string;
-        secret: string;
-      }
-    | undefined,
+  credentials: { id: string; data: string; iv: string; type: string },
+  blockType: keyof typeof forgedBlocks,
+  scope: { userId: string } | { workspaceId: string },
 ) => {
-  if (!credentials) return;
-  const decryptedData = await decrypt(credentials.data, credentials.iv);
-  const blockDef = forgedBlocks[credentials.type as keyof typeof forgedBlocks];
-  if (blockDef.auth?.type === "oauth") {
-    const {
-      customClient,
-      client: storedClient,
-      refreshToken,
-      expiryDate,
-    } = decryptedData as {
-      client?: { id: string; secret: string };
-      customClient?: {
-        id: string;
-        secret: string;
-      };
-      refreshToken: string;
-      expiryDate: number;
+  if (credentials.type !== blockType) return;
+  const data = await decrypt(credentials.data, credentials.iv);
+  const auth = forgedBlocks[blockType].auth;
+  if (auth?.type !== "oauth") return data;
+
+  const keys = auth.defaultClientEnvKeys;
+  const defaultId = keys && process.env[keys.id];
+  const parsedClient = parseOAuthClient(data, defaultId);
+  if (!parsedClient) return;
+  const { customClient } = parsedClient;
+  const stored = storedTokens.safeParse(
+    "credentials" in data ? data.credentials : data,
+  );
+  if (!stored.success) return;
+  const { accessToken, refreshToken, expiryDate } = stored.data;
+  if (accessToken && expiryDate && expiryDate > Date.now())
+    return { accessToken };
+  if (!refreshToken) return;
+
+  const client = customClient ?? {
+    id: defaultId,
+    secret: keys && process.env[keys.secret],
+  };
+  if (!client.id || !client.secret) return;
+
+  const commit = await reserveRefresh({ ...credentials, owner: scope }).catch(
+    (error: unknown) => {
+      if (error instanceof RefreshConflict) return;
+      throw error;
+    },
+  );
+  if (!commit) {
+    // Only reuse a concurrent renewal of this grant, never a reconnected account.
+    const current = {
+      where: { id: credentials.id, type: blockType, ...scope },
+      select: { data: true, iv: true, refreshReservationId: true },
     };
-    const client =
-      customClient ||
-      storedClient ||
-      (defaultClientEnvKeys
-        ? {
-            id: process.env[defaultClientEnvKeys.id],
-            secret: process.env[defaultClientEnvKeys.secret],
-          }
-        : undefined);
-
-    if (!client?.id || !client.secret)
-      throw new Error("No client found for oauth block");
-
-    if (expiryDate && expiryDate > Date.now())
-      return {
-        ...decryptedData,
-        client,
-      };
-
-    if (!refreshToken) throw new Error("Missing OAuth refresh token");
-    try {
-      const commit = await reserveRefresh(credentials);
-      const tokens = await ky
-        .post(blockDef.auth.tokenUrl, {
-          json: {
-            grant_type: "refresh_token",
-            refresh_token: refreshToken,
-            client_id: client.id,
-            client_secret: client.secret,
-          },
-        })
-        .json();
-
+    for (const delay of [50, 150, 300, 500]) {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      const winner =
+        "userId" in scope
+          ? await prisma.userCredentials.findFirst(current)
+          : await prisma.credentials.findFirst(current);
+      if (!winner) return;
+      if (winner.refreshReservationId) continue;
+      const currentData = await decrypt(winner.data, winner.iv);
+      const currentClient = parseOAuthClient(currentData, defaultId);
+      if (!currentClient || currentClient.customClient?.id !== customClient?.id)
+        return;
+      const latest = storedTokens.safeParse(currentData);
       if (
-        !tokens ||
-        typeof tokens !== "object" ||
-        !("access_token" in tokens) ||
-        !("expires_in" in tokens) ||
-        typeof tokens.access_token !== "string" ||
-        typeof tokens.expires_in !== "number" ||
-        !tokens.access_token ||
-        !Number.isFinite(tokens.expires_in) ||
-        tokens.expires_in <= 0
+        latest.success &&
+        latest.data.refreshToken === refreshToken &&
+        latest.data.accessToken &&
+        latest.data.expiryDate &&
+        latest.data.expiryDate > Date.now()
       )
-        throw new Error("Invalid tokens returned from the auth provider");
-
-      const rotated =
-        "refresh_token" in tokens ? tokens.refresh_token : undefined;
-      if (rotated !== undefined && (typeof rotated !== "string" || !rotated))
-        throw new Error("Invalid refresh token");
-      const newTokens = {
-        accessToken: tokens.access_token,
-        refreshToken: rotated ?? refreshToken,
-        expiryDate: Date.now() + (tokens.expires_in ?? 0) * 1000,
-      };
-
-      await commit(await encrypt({ ...decryptedData, ...newTokens }));
-      return {
-        ...newTokens,
-        client,
-      };
-    } catch {
-      throw new Error(
-        "OAuth refresh failed. Check the connection before retrying.",
-      );
+        return { accessToken: latest.data.accessToken };
+      return;
     }
+    return;
   }
-  return decryptedData;
+  const response = await ky
+    .post(auth.tokenUrl, {
+      json: {
+        grant_type: "refresh_token",
+        refresh_token: refreshToken,
+        client_id: client.id,
+        client_secret: client.secret,
+      },
+    })
+    .json()
+    .catch(() => undefined);
+  const tokens = refreshedTokens.safeParse(response);
+  if (!tokens.success) return;
+
+  const { encryptedData, iv } = await encrypt({
+    accessToken: tokens.data.access_token,
+    refreshToken: tokens.data.refresh_token ?? refreshToken,
+    expiryDate: Date.now() + tokens.data.expires_in * 1000,
+    customClient,
+  });
+  await commit({ encryptedData, iv });
+  return { accessToken: tokens.data.access_token };
 };
+
+const storedTokens = z.object({
+  accessToken: z.string().optional(),
+  refreshToken: z.string().optional(),
+  expiryDate: z.number().optional(),
+});
+const refreshedTokens = z.object({
+  access_token: z.string().min(1),
+  refresh_token: z.string().min(1).optional(),
+  expires_in: z.number().positive(),
+});

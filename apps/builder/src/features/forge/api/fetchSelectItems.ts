@@ -1,10 +1,8 @@
 import { ORPCError } from "@orpc/server";
 import { authenticatedProcedure } from "@typebot.io/config/orpc/builder/middlewares";
 import { decryptAndRefreshCredentialsData } from "@typebot.io/credentials/decryptAndRefreshCredentials";
-import type { Credentials } from "@typebot.io/credentials/schemas";
 import type { FetcherHandler } from "@typebot.io/forge/types";
 import { forgedBlockIds } from "@typebot.io/forge-repository/constants";
-import { forgedBlocks } from "@typebot.io/forge-repository/definitions";
 import { forgedBlockHandlers } from "@typebot.io/forge-repository/handlers";
 import type { ToastErrorData } from "@typebot.io/lib/toastErrorData";
 import prisma from "@typebot.io/prisma";
@@ -91,23 +89,19 @@ export const fetchSelectItems = authenticatedProcedure
 
     if (credentials && credentials.type !== input.integrationId)
       return { items: [] };
-    const blockDef = forgedBlocks[input.integrationId];
-
     const credentialsData = credentials
       ? await decryptAndRefreshCredentialsData(
-          {
-            ...credentials,
-            owner:
-              input.scope === "user"
-                ? { userId: user.id }
-                : { workspaceId: input.workspaceId },
-            type: input.integrationId as Credentials["type"],
-          },
-          blockDef.auth && "defaultClientEnvKeys" in blockDef.auth
-            ? blockDef.auth.defaultClientEnvKeys
-            : undefined,
+          credentials,
+          input.integrationId,
+          input.scope === "user"
+            ? { userId: user.id }
+            : { workspaceId: input.workspaceId },
         )
       : undefined;
+    if (credentials && !credentialsData)
+      throw new ORPCError("BAD_REQUEST", {
+        message: "Check the selected credentials and reconnect the account.",
+      });
 
     const handler = forgedBlockHandlers[input.integrationId]?.find(
       (handler) => handler.type === "fetcher" && handler.id === input.fetcherId,

@@ -128,7 +128,7 @@ export const ForgedOAuthCredentialsCreateDialogBody = ({
 
   const { openOAuthPopup, isAuthorizing } = useOAuthPopup({
     blockId: blockDef.id,
-    clientId,
+    clientId: tab === "your-app" ? clientId.trim() : undefined,
     workspace: workspace ?? null,
     onSuccess: handleOAuthSuccess,
   });
