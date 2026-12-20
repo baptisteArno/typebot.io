@@ -78,7 +78,7 @@ const CredentialsUpdateDialogPopup = ({
 
   if (editingCredentials.type === "http proxy") return null;
 
-  if (forgedBlocks[editingCredentials.type].auth?.type === "oauth")
+  if (editingCredentials.type === "gmail")
     return (
       <ForgedOAuthCredentialsUpdateDialogBody
         credentialsId={editingCredentials.id}

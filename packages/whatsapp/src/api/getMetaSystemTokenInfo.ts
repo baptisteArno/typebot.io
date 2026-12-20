@@ -30,6 +30,7 @@ export const getMetaSystemTokenInfo = ({
 
   return ky
     .get(debugTokenUrl, {
+      redirect: "error",
       headers: {
         Authorization: `Bearer ${systemUserAccessToken}`,
       },
@@ -37,6 +38,7 @@ export const getMetaSystemTokenInfo = ({
     .json<{
       data: {
         app_id: string;
+        is_valid: boolean;
         application: string;
         expires_at: number;
         scopes: string[];

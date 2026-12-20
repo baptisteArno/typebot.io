@@ -19,15 +19,19 @@ const inputShape = {
   type: true,
 } as const;
 
-const credentialsUpdateSchema = z.discriminatedUnion("type", [
-  stripeCredentialsSchema.pick(inputShape),
-  smtpCredentialsSchema.pick(inputShape),
-  googleSheetsCredentialsSchema.pick(inputShape),
-  whatsAppCredentialsSchema.pick(inputShape),
-  ...Object.values(forgedCredentialsSchemas).map((schema) =>
-    schema.pick(inputShape),
-  ),
-]);
+const credentialsUpdateSchema = z
+  .discriminatedUnion("type", [
+    stripeCredentialsSchema.pick(inputShape),
+    smtpCredentialsSchema.pick(inputShape),
+    googleSheetsCredentialsSchema.pick(inputShape),
+    whatsAppCredentialsSchema.pick(inputShape),
+    ...Object.values(forgedCredentialsSchemas).map((schema) =>
+      schema.pick(inputShape),
+    ),
+  ])
+  .refine(({ type }) => type !== "gmail" && type !== "whatsApp", {
+    message: "Reopen this connection in settings to update it.",
+  });
 
 export const updateCredentialsInputSchema = z.discriminatedUnion("scope", [
   z.object({

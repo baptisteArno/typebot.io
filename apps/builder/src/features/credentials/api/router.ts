@@ -36,6 +36,10 @@ import {
   handleUpdateOAuthCredentials,
   updateOAuthCredentialsInputSchema,
 } from "./handleUpdateOAuthCredentials";
+import {
+  handleUpdateWhatsAppCredentials,
+  updateWhatsAppCredentialsInputSchema,
+} from "./handleUpdateWhatsAppCredentials";
 
 export const credentialsRouter = {
   authorizeOAuth: publicProcedure
@@ -104,6 +108,10 @@ export const credentialsRouter = {
     )
     .handler(handleDeleteCredentials),
 
+  updateWhatsAppCredentials: authenticatedProcedure
+    .input(updateWhatsAppCredentialsInputSchema)
+    .output(z.object({ credentialsId: z.string() }))
+    .handler(handleUpdateWhatsAppCredentials),
   updateCredentials: authenticatedProcedure
     .input(updateCredentialsInputSchema)
     .output(

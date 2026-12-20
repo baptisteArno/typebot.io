@@ -162,7 +162,11 @@ export const CredentialsSettingsForm = () => {
                         : undefined
                     }
                     onEditClick={
-                      isNonEditableType(cred.type) || isHiddenType(cred.type)
+                      isNonEditableType(cred.type) ||
+                      isHiddenType(cred.type) ||
+                      (selectedScope === "workspace" &&
+                        currentUserMode !== "write" &&
+                        (cred.type === "whatsApp" || cred.type === "gmail"))
                         ? undefined
                         : () => {
                             setEditingCredentials({
@@ -242,7 +246,10 @@ export const CredentialsSettingsForm = () => {
           setIsUpdateDialogOpened(false);
         }}
         isOpen={isUpdateDialogOpened}
-        onClose={() => setIsUpdateDialogOpened(false)}
+        onClose={() => {
+          setEditingCredentials(undefined);
+          setIsUpdateDialogOpened(false);
+        }}
       />
     </div>
   );
