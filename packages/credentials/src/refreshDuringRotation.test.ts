@@ -87,6 +87,7 @@ it("renews an expired token once, preserving custom clients for both owners", as
     const key = owner === "user" ? "customClient" : "client";
     const original = {
       [key]: { id: "test", secret: randomBytes(16).toString("hex") },
+      googleAccount: { sub: "subject", email: "owner@example.com" },
       refreshToken: "previous",
       expiryDate: 1,
     };
@@ -103,6 +104,7 @@ it("renews an expired token once, preserving custom clients for both owners", as
     expect(post).toHaveBeenCalledTimes(1);
     expect(await readReplacement(owner)).toMatchObject({
       customClient: original[key],
+      googleAccount: original.googleAccount,
       accessToken: "new",
       refreshToken: "replacement",
     });
