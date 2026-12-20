@@ -55,11 +55,13 @@ export const updateCredentials = authenticatedProcedure
       const updatedCredentials = await prisma.userCredentials.update({
         where: {
           id: input.credentialsId,
+          type: input.credentials.type,
           userId: user.id,
         },
         data: {
           name: input.credentials.name,
           data: encryptedData,
+          refreshReservationId: null,
           iv,
         },
       });
@@ -84,11 +86,13 @@ export const updateCredentials = authenticatedProcedure
     const updatedCredentials = await prisma.credentials.update({
       where: {
         id: input.credentialsId,
+        type: input.credentials.type,
         workspaceId: input.workspaceId,
       },
       data: {
         name: input.credentials.name,
         data: encryptedData,
+        refreshReservationId: null,
         iv,
       },
     });

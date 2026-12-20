@@ -1,17 +1,8 @@
-import {
-  Input,
-  InputGroup,
-  InputRightElement,
-  ModalBody,
-  ModalCloseButton,
-  ModalContent,
-  ModalFooter,
-  ModalHeader,
-  Stack,
-} from "@chakra-ui/react";
+import { Input, InputGroup, InputRightElement } from "@chakra-ui/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { ForgedBlockDefinition } from "@typebot.io/forge-repository/definitions";
 import { Button } from "@typebot.io/ui/components/Button";
+import { Dialog } from "@typebot.io/ui/components/Dialog";
 import { useEffect, useState } from "react";
 import { CopyButton } from "@/components/CopyButton";
 import { TextInput } from "@/components/inputs/TextInput";
@@ -66,16 +57,15 @@ export const ForgedOAuthCredentialsUpdateDialogBody = ({
     if (!existingCredentials) return;
     if (name !== "" || clientId !== "" || clientSecret !== "") return;
     setName(existingCredentials.name);
+    const data = existingCredentials.data;
     if (
-      "client" in existingCredentials.data &&
-      existingCredentials.data.client
+      "client" in data &&
+      data.client &&
+      typeof data.client === "object" &&
+      "id" in data.client &&
+      typeof data.client.id === "string"
     ) {
-      const client = existingCredentials.data.client as {
-        id: string;
-        secret: string;
-      };
-      setClientId(client.id);
-      setClientSecret(client.secret);
+      setClientId(data.client.id);
       setTab("your-app");
     }
   }, [existingCredentials, clientId, clientSecret, name]);
@@ -101,14 +91,15 @@ export const ForgedOAuthCredentialsUpdateDialogBody = ({
     mutate({
       name,
       blockType: blockDef.id,
+      scope,
       workspaceId: workspace.id,
       credentialsId,
       code,
       customClient:
         tab === "your-app"
           ? {
-              id: clientId,
-              secret: clientSecret,
+              id: clientId.trim(),
+              secret: clientSecret.trim(),
             }
           : undefined,
     });
@@ -116,69 +107,65 @@ export const ForgedOAuthCredentialsUpdateDialogBody = ({
 
   const { openOAuthPopup, isAuthorizing } = useOAuthPopup({
     blockId: blockDef.id,
-    clientId,
+    clientId: tab === "your-app" ? clientId.trim() : undefined,
     workspace: workspace ?? null,
     onSuccess: handleOAuthSuccess,
   });
 
   if (!blockDef.auth) return null;
   return (
-    <ModalContent>
-      <ModalHeader>Add {blockDef.auth.name}</ModalHeader>
-      <ModalCloseButton />
-      <ModalBody as={Stack} spacing="4">
-        <TextInput
-          label="Label"
-          moreInfoTooltip={`Choose a name to identify this ${blockDef.auth.name}`}
-          onChange={setName}
-          defaultValue={name}
-          placeholder="My account"
-          withVariableButton={false}
-          debounceTimeout={0}
-        />
-        {"defaultClientEnvKeys" in blockDef.auth ? (
-          <div className="flex gap-4 w-full items-center">
-            <p>OAuth app</p>
-            <div className="flex gap-2">
-              <Button
-                variant={tab === "default" ? "outline" : "ghost"}
-                onClick={() => setTab("default")}
-              >
-                Default
-              </Button>
-              <Button
-                variant={tab === "your-app" ? "outline" : "ghost"}
-                onClick={() => setTab("your-app")}
-              >
-                Yours
-              </Button>
-            </div>
+    <Dialog.Popup>
+      <Dialog.Title>Reconnect {blockDef.auth.name}</Dialog.Title>
+      <Dialog.CloseButton />
+      <TextInput
+        label="Label"
+        moreInfoTooltip={`Choose a name to identify this ${blockDef.auth.name}`}
+        onChange={setName}
+        defaultValue={name}
+        placeholder="My account"
+        withVariableButton={false}
+        debounceTimeout={0}
+      />
+      {"defaultClientEnvKeys" in blockDef.auth ? (
+        <div className="flex gap-4 w-full items-center">
+          <p>OAuth app</p>
+          <div className="flex gap-2">
+            <Button
+              variant={tab === "default" ? "outline" : "ghost"}
+              onClick={() => setTab("default")}
+            >
+              Default
+            </Button>
+            <Button
+              variant={tab === "your-app" ? "outline" : "ghost"}
+              onClick={() => setTab("your-app")}
+            >
+              Yours
+            </Button>
           </div>
-        ) : null}
-        {tab === "your-app" ? (
-          <div className="flex flex-col gap-2">
-            <span>Redirect URL</span>
-            <ReadOnlyInput
-              value={`${document.location.origin}/oauth/redirect`}
-            />
-            <TextInput
-              label="Client ID"
-              onChange={setClientId}
-              defaultValue={clientId}
-              withVariableButton={false}
-            />
-            <TextInput
-              type="password"
-              label="Client secret"
-              onChange={setClientSecret}
-              defaultValue={clientSecret}
-              withVariableButton={false}
-            />
-          </div>
-        ) : null}
-      </ModalBody>
+        </div>
+      ) : null}
+      {tab === "your-app" ? (
+        <div className="flex flex-col gap-2">
+          <span>Redirect URL</span>
+          <ReadOnlyInput value={`${document.location.origin}/oauth/redirect`} />
+          <TextInput
+            label="Client ID"
+            onChange={setClientId}
+            defaultValue={clientId}
+            withVariableButton={false}
+          />
+          <TextInput
+            type="password"
+            label="Client secret"
+            onChange={setClientSecret}
+            defaultValue={clientSecret}
+            withVariableButton={false}
+          />
+        </div>
+      ) : null}
 
-      <ModalFooter>
+      <Dialog.Footer>
         <Button
           variant="outline-secondary"
           onClick={openOAuthPopup}
@@ -192,8 +179,8 @@ export const ForgedOAuthCredentialsUpdateDialogBody = ({
           <blockDef.LightLogo />
           Connect
         </Button>
-      </ModalFooter>
-    </ModalContent>
+      </Dialog.Footer>
+    </Dialog.Popup>
   );
 };
 

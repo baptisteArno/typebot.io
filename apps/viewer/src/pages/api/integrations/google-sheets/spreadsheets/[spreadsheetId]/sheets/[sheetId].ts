@@ -1,9 +1,4 @@
 import { GoogleSheetsAction } from "@typebot.io/blocks-integrations/googleSheets/constants";
-import type {
-  GoogleSheetsGetOptions,
-  GoogleSheetsInsertRowOptions,
-  GoogleSheetsUpdateRowOptions,
-} from "@typebot.io/blocks-integrations/googleSheets/schema";
 import { saveErrorLog } from "@typebot.io/bot-engine/logs/saveErrorLog";
 import { saveSuccessLog } from "@typebot.io/bot-engine/logs/saveSuccessLog";
 import {
@@ -17,208 +12,125 @@ import {
   methodNotAllowed,
   notFound,
 } from "@typebot.io/lib/api/utils";
-import { hasValue, isDefined } from "@typebot.io/lib/utils";
+import { isDefined } from "@typebot.io/lib/utils";
 import Cors from "cors";
 import type { GoogleSpreadsheetRow } from "google-spreadsheet";
 import type { NextApiRequest, NextApiResponse } from "next";
+import { getPublishedSheetsOperation } from "@/features/results/getPublishedSheetsOperation";
 
 const cors = initMiddleware(Cors());
 
 const handler = async (req: NextApiRequest, res: NextApiResponse) => {
   await cors(req, res);
   if (req.method !== "POST") return methodNotAllowed(res);
-  const action = req.body.action as GoogleSheetsAction | undefined;
-  if (!action) return badRequest(res, "Missing action");
-  switch (action) {
-    case GoogleSheetsAction.GET: {
-      return await getRows(req, res);
-    }
-    case GoogleSheetsAction.INSERT_ROW: {
-      return await insertRow(req, res);
-    }
-    case GoogleSheetsAction.UPDATE_ROW: {
-      return await updateRow(req, res);
-    }
-  }
-};
-
-const getRows = async (req: NextApiRequest, res: NextApiResponse) => {
-  const sheetId = req.query.sheetId as string;
-  const spreadsheetId = req.query.spreadsheetId as string;
-  const body = req.body as GoogleSheetsGetOptions & {
-    resultId?: string;
-    columns: string[] | string;
-  };
-  const referenceCell =
-    "referenceCell" in body ? body.referenceCell : undefined;
-  const { resultId, credentialsId, filter, columns } = body;
-
-  if (!hasValue(credentialsId)) {
-    badRequest(res);
-    return;
-  }
-
-  const extractingColumns = getExtractingColumns(columns);
-
-  if (!extractingColumns) {
-    badRequest(res);
-    return;
-  }
-
-  const docResponse = await getGoogleSpreadsheet({
+  const { spreadsheetId, sheetId } = req.query;
+  if (typeof spreadsheetId !== "string" || typeof sheetId !== "string")
+    return badRequest(res);
+  const operation = await getPublishedSheetsOperation({
+    body: req.body,
+    spreadsheetId,
+    sheetId,
+  });
+  if (!operation) return notFound(res);
+  const {
+    action,
+    workspaceId,
+    credentialsId,
+    resultId,
+    values,
+    referenceCell,
+    filter,
+  } = operation;
+  const doc = await getGoogleSpreadsheet({
     credentialsId,
     spreadsheetId,
-    workspaceId: undefined,
+    workspaceId,
   });
-  if (docResponse.type === "error") {
-    notFound(res);
-    return;
-  }
-  await docResponse.spreadsheet.loadInfo();
-  const sheet = docResponse.spreadsheet.sheetsById[Number(sheetId)];
+  if (doc.type === "error") return notFound(res);
   try {
+    await doc.spreadsheet.loadInfo();
+    const sheet = doc.spreadsheet.sheetsById[Number(sheetId)];
+    if (!sheet) return notFound(res);
+    if (action === GoogleSheetsAction.INSERT_ROW && values) {
+      await sheet.addRow(values);
+      await saveSuccessLog({ resultId, message: "Successfully inserted row" });
+      return res.send({ message: "Success" });
+    }
     const rows = await sheet.getRows();
+    if (action === GoogleSheetsAction.UPDATE_ROW && referenceCell && values) {
+      const row = rows.find(
+        (row) => row.get(referenceCell.column) === referenceCell.value,
+      );
+      if (!row) return notFound(res, "Couldn't find row to update");
+      for (const [key, value] of Object.entries(values)) row.set(key, value);
+      await row.save();
+      await saveSuccessLog({ resultId, message: "Successfully updated row" });
+      return res.send({ message: "Success" });
+    }
+    const columns =
+      typeof operation.columns === "string"
+        ? [operation.columns]
+        : operation.columns;
+    if (action !== GoogleSheetsAction.GET || !columns) return badRequest(res);
     const filteredRows = rows.filter((row) =>
       referenceCell
-        ? row.get(referenceCell.column as string) === referenceCell.value
-        : matchFilter(row, filter as NonNullable<typeof filter>),
+        ? row.get(referenceCell.column) === referenceCell.value
+        : filter && matchFilter(row, filter),
     );
-    if (filteredRows.length === 0) {
-      await saveErrorLog({
-        resultId,
-        message: "Couldn't find reference cell",
-      });
-      notFound(res, "Couldn't find reference cell");
-      return;
+    if (!filteredRows.length) {
+      await saveErrorLog({ resultId, message: "Couldn't find reference cell" });
+      return notFound(res, "Couldn't find reference cell");
     }
+    const selectedRows = selectRows(filteredRows, operation.totalRowsToExtract);
     const response = {
-      rows: filteredRows.map((row) =>
-        extractingColumns.reduce<{ [key: string]: string }>(
-          (obj, column) => ({ ...obj, [column]: row.get(column) }),
-          {},
-        ),
+      rows: selectedRows.map((row) =>
+        Object.fromEntries(columns.map((column) => [column, row.get(column)])),
       ),
     };
     await saveSuccessLog({
       resultId,
-      message: "Succesfully fetched spreadsheet data",
+      message: "Successfully fetched spreadsheet data",
     });
-    res.status(200).send(response);
-    return;
-  } catch (err) {
-    await saveErrorLog({
-      resultId,
-      message: "Couldn't fetch spreadsheet data",
-      details: err,
-    });
-    res.status(500).send(err);
-    return;
+    return res.status(200).send(response);
+  } catch {
+    await saveErrorLog({ resultId, message: "Google Sheets request failed" });
+    return res.status(500).send({ message: "Google Sheets request failed" });
   }
 };
 
-const insertRow = async (req: NextApiRequest, res: NextApiResponse) => {
-  const sheetId = req.query.sheetId as string;
-  const spreadsheetId = req.query.spreadsheetId as string;
-  const { resultId, credentialsId, values } =
-    req.body as GoogleSheetsInsertRowOptions & {
-      resultId?: string;
-      values: { [key: string]: string };
-    };
-  if (!hasValue(credentialsId)) return badRequest(res);
-  const docResponse = await getGoogleSpreadsheet({
-    credentialsId,
-    spreadsheetId,
-    workspaceId: undefined,
-  });
-  if (docResponse.type === "error") {
-    notFound(res);
-    return;
-  }
-  try {
-    await docResponse.spreadsheet.loadInfo();
-    const sheet = docResponse.spreadsheet.sheetsById[Number(sheetId)];
-    await sheet.addRow(values);
-    await saveSuccessLog({ resultId, message: "Succesfully inserted row" });
-    return res.send({ message: "Success" });
-  } catch (err) {
-    await saveErrorLog({
-      resultId,
-      message: "Couldn't fetch spreadsheet data",
-      details: err,
-    });
-    return res.status(500).send(err);
-  }
-};
-
-const updateRow = async (req: NextApiRequest, res: NextApiResponse) => {
-  const sheetId = req.query.sheetId as string;
-  const spreadsheetId = req.query.spreadsheetId as string;
-  const body = req.body as GoogleSheetsUpdateRowOptions & {
-    resultId?: string;
-    values: { [key: string]: string };
-  };
-  const referenceCell =
-    "referenceCell" in body ? body.referenceCell : undefined;
-  const { resultId, credentialsId, values } = body;
-
-  if (!hasValue(credentialsId) || !referenceCell) return badRequest(res);
-  const docResponse = await getGoogleSpreadsheet({
-    credentialsId,
-    spreadsheetId,
-    workspaceId: undefined,
-  });
-  if (docResponse.type === "error") {
-    notFound(res);
-    return;
-  }
-  try {
-    await docResponse.spreadsheet.loadInfo();
-    const sheet = docResponse.spreadsheet.sheetsById[Number(sheetId)];
-    const rows = await sheet.getRows();
-    const updatingRowIndex = rows.findIndex(
-      (row) => row.get(referenceCell.column as string) === referenceCell.value,
-    );
-    if (updatingRowIndex === -1)
-      return res.status(404).send({ message: "Couldn't find row to update" });
-    for (const key in values) {
-      rows[updatingRowIndex].set(key, values[key]);
-    }
-    await rows[updatingRowIndex].save();
-    await saveSuccessLog({ resultId, message: "Succesfully updated row" });
-    return res.send({ message: "Success" });
-  } catch (err) {
-    await saveErrorLog({
-      resultId,
-      message: "Couldn't fetch spreadsheet data",
-      details: err,
-    });
-    return res.status(500).send(err);
+const selectRows = (
+  rows: GoogleSpreadsheetRow[],
+  selection: "First" | "Last" | "Random" | "All" | undefined,
+) => {
+  switch (selection) {
+    case "First":
+      return rows.slice(0, 1);
+    case "Last":
+      return rows.slice(-1);
+    case "Random":
+      return [rows[Math.floor(Math.random() * rows.length)]];
+    default:
+      return rows;
   }
 };
 
 const matchFilter = (
   row: GoogleSpreadsheetRow,
-  filter: NonNullable<GoogleSheetsGetOptions["filter"]>,
+  filter: NonNullable<
+    NonNullable<
+      Awaited<ReturnType<typeof getPublishedSheetsOperation>>
+    >["filter"]
+  >,
 ) => {
+  const matches = (comparison: (typeof filter.comparisons)[number]) =>
+    matchComparison(
+      row.get(comparison.column),
+      comparison.comparisonOperator,
+      comparison.value,
+    ) === true;
   return filter.logicalOperator === LogicalOperator.AND
-    ? filter.comparisons?.every(
-        (comparison) =>
-          comparison.column &&
-          matchComparison(
-            row.get(comparison.column),
-            comparison.comparisonOperator,
-            comparison.value,
-          ),
-      )
-    : filter.comparisons?.some(
-        (comparison) =>
-          comparison.column &&
-          matchComparison(
-            row.get(comparison.column),
-            comparison.comparisonOperator,
-            comparison.value,
-          ),
-      );
+    ? filter.comparisons.every(matches)
+    : filter.comparisons.some(matches);
 };
 
 const matchComparison = (
@@ -247,11 +159,6 @@ const matchComparison = (
       return isDefined(inputValue) && inputValue.length > 0;
     }
   }
-};
-
-const getExtractingColumns = (columns: string | string[] | undefined) => {
-  if (typeof columns === "string") return [columns];
-  if (Array.isArray(columns)) return columns;
 };
 
 export default handler;

@@ -14,7 +14,7 @@ export const useSheets = ({
   workspaceId?: string;
   onError?: (error: Error) => void;
 }) => {
-  const queryParams = stringify({ credentialsId });
+  const queryParams = stringify({ credentialsId, workspaceId });
   const { data, error, mutate } = useSWR<{ sheets: Sheet[] }, Error>(
     !credentialsId || !spreadsheetId || !workspaceId
       ? null

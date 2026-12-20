@@ -1,4 +1,4 @@
-import { isNotDefined, isNotEmpty } from "@typebot.io/lib/utils";
+import { isNotEmpty } from "@typebot.io/lib/utils";
 import type { AnswerInput } from "@typebot.io/results/schemas/answers";
 import { defaultSettings } from "@typebot.io/settings/constants";
 import type { PublicTypebot } from "@typebot.io/typebot/schemas/publicTypebot";
@@ -25,21 +25,20 @@ export type TypebotPageProps = {
   url: string;
 };
 
-export const TypebotPageV2 = ({ publishedTypebot, url }: TypebotPageProps) => {
+export const TypebotPageV2 = (props: TypebotPageProps) => (
+  <TypebotSession key={props.publishedTypebot.typebotId} {...props} />
+);
+
+const TypebotSession = ({ publishedTypebot, url }: TypebotPageProps) => {
   const { asPath, push } = useRouter();
-  const [showTypebot, setShowTypebot] = useState(false);
   const [predefinedVariables, setPredefinedVariables] = useState<{
     [key: string]: string;
   }>();
   const [error, setError] = useState<Error | undefined>(undefined);
   const [resultId, setResultId] = useState<string | undefined>();
-  const [variableUpdateQueue, setVariableUpdateQueue] = useState<
-    VariableWithValue[][]
-  >([]);
   const [chatStarted, setChatStarted] = useState(false);
 
   useEffect(() => {
-    setShowTypebot(true);
     const urlParams = new URLSearchParams(location.search);
     clearQueryParams();
     const predefinedVariables: { [key: string]: string } = {};
@@ -47,9 +46,13 @@ export const TypebotPageV2 = ({ publishedTypebot, url }: TypebotPageProps) => {
       predefinedVariables[key] = value;
     });
     setPredefinedVariables(predefinedVariables);
-    initializeResult().then();
+    let active = true;
+    initializeResult(() => active).then();
     const gtmId = publishedTypebot.settings.metadata?.googleTagManagerId;
     if (isNotEmpty(gtmId)) document.body.prepend(gtmBodyElement(gtmId));
+    return () => {
+      active = false;
+    };
   }, []);
 
   const clearQueryParams = () => {
@@ -62,44 +65,33 @@ export const TypebotPageV2 = ({ publishedTypebot, url }: TypebotPageProps) => {
       push(asPath.split("?")[0], undefined, { shallow: true });
   };
 
-  const initializeResult = async () => {
-    const resultIdFromSession = getExistingResultFromSession();
+  const initializeResult = async (isActive: () => boolean) => {
+    const reuseResult =
+      publishedTypebot.settings.general?.isNewResultOnRefreshEnabled !== true;
+    const resultIdFromSession =
+      reuseResult && getExistingResultFromSession(publishedTypebot.typebotId);
     if (resultIdFromSession) setResultId(resultIdFromSession);
     else {
       const { error, data } = await createResultQuery(
         publishedTypebot.typebotId,
       );
+      if (!isActive()) return;
       if (error) return setError(error);
       if (data?.hasReachedLimit)
         return setError(new Error("This bot is now closed."));
       if (data?.result) {
         setResultId(data.result.id);
-        if (
-          publishedTypebot.settings.general?.isNewResultOnRefreshEnabled !==
-          true
-        )
-          setResultInSession(data.result.id);
+        if (reuseResult)
+          setResultInSession(publishedTypebot.typebotId, data.result.id);
       }
     }
   };
 
-  useEffect(() => {
-    if (!resultId || variableUpdateQueue.length === 0) return;
-    Promise.all(variableUpdateQueue.map(sendNewVariables(resultId))).then();
-    setVariableUpdateQueue([]);
-  }, [resultId]);
-
   const handleNewVariables = async (variables: VariableWithValue[]) => {
-    if (!resultId)
-      return setVariableUpdateQueue([...variableUpdateQueue, variables]);
-    await sendNewVariables(resultId)(variables);
+    if (!resultId) return;
+    const { error } = await updateResultQuery(resultId, { variables });
+    if (error) setError(error);
   };
-
-  const sendNewVariables =
-    (resultId: string) => async (variables: VariableWithValue[]) => {
-      const { error } = await updateResultQuery(resultId, { variables });
-      if (error) setError(error);
-    };
 
   const handleNewAnswer = async (
     answer: AnswerInput & { uploadedFiles: boolean },
@@ -129,7 +121,7 @@ export const TypebotPageV2 = ({ publishedTypebot, url }: TypebotPageProps) => {
         typebotName={publishedTypebot.typebot.name}
         metadata={publishedTypebot.settings.metadata}
       />
-      {showTypebot && (
+      {resultId && (
         <TypebotViewer
           typebot={publishedTypebot}
           resultId={resultId}
@@ -137,7 +129,6 @@ export const TypebotPageV2 = ({ publishedTypebot, url }: TypebotPageProps) => {
           onNewAnswer={handleNewAnswer}
           onCompleted={handleCompleted}
           onVariablesUpdated={handleNewVariables}
-          isLoading={isNotDefined(resultId)}
         />
       )}
     </div>
