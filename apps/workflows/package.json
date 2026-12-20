@@ -5,6 +5,7 @@
   "type": "module",
   "main": "src/index.ts",
   "scripts": {
+    "test": "SKIP_ENV_CHECK=true DATABASE_URL=postgresql://localhost:1/test bun test",
     "build": "bun build src/index.ts --target bun --outdir dist --external react-dom/server"
   },
   "nx": {
