@@ -4,6 +4,7 @@ import { z } from "@typebot.io/zod";
 import ky from "ky";
 import { decrypt } from "./decrypt";
 import { encrypt } from "./encrypt";
+import { googleAccountSchema } from "./googleAccountSchema";
 import { parseOAuthClient } from "./parseOAuthClient";
 
 import { RefreshConflict, reserveRefresh } from "./reserveRefresh";
@@ -23,6 +24,10 @@ export const decryptAndRefreshCredentialsData = async (
   const auth = forgedBlocks[blockType].auth;
   if (auth?.type !== "oauth") return data;
 
+  const account = googleAccountSchema
+    .optional()
+    .safeParse("googleAccount" in data ? data.googleAccount : undefined);
+  if (!account.success) return;
   const keys = auth.defaultClientEnvKeys;
   const defaultId = keys && process.env[keys.id];
   const parsedClient = parseOAuthClient(data, defaultId);
@@ -95,6 +100,7 @@ export const decryptAndRefreshCredentialsData = async (
   if (!tokens.success) return;
 
   const { encryptedData, iv } = await encrypt({
+    googleAccount: account.data,
     accessToken: tokens.data.access_token,
     refreshToken: tokens.data.refresh_token ?? refreshToken,
     expiryDate: Date.now() + tokens.data.expires_in * 1000,
