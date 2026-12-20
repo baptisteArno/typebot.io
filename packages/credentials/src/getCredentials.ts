@@ -4,9 +4,11 @@ export const getCredentials = async (
   credentialsId: string,
   workspaceId: string | undefined,
 ) => {
+  if (!workspaceId) return null;
   const credentials = await prisma.credentials.findUnique({
-    where: { id: credentialsId },
+    where: { id: credentialsId, workspaceId },
     select: {
+      id: true,
       type: true,
       refreshReservationId: true,
       iv: true,
@@ -14,7 +16,10 @@ export const getCredentials = async (
       workspaceId: true,
     },
   });
-  if (workspaceId && credentials?.workspaceId !== workspaceId) {
+  if (
+    credentials?.id !== credentialsId ||
+    credentials.workspaceId !== workspaceId
+  ) {
     return null;
   }
   return credentials;

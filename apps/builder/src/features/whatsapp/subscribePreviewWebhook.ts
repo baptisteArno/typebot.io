@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { env } from "@typebot.io/env";
+import { getSigningSecret } from "@typebot.io/env/getSigningSecret";
 import { z } from "@typebot.io/zod";
 import { publicProcedure } from "@/helpers/server/trpc";
 
@@ -23,7 +23,7 @@ export const subscribePreviewWebhook = publicProcedure
     async ({
       input: { "hub.challenge": challenge, "hub.verify_token": token },
     }) => {
-      if (token !== env.ENCRYPTION_SECRET)
+      if (token !== getSigningSecret("WHATSAPP_VERIFY_TOKEN"))
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Unauthorized" });
       return Number(challenge);
     },
