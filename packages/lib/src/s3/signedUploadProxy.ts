@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Readable, Transform } from "node:stream";
 import { env } from "@typebot.io/env";
+import { getSigningSecret } from "@typebot.io/env/getSigningSecret";
 import { z } from "zod";
 import { initClient } from "./initClient";
 import { parseS3PublicBaseUrl } from "./parseS3PublicBaseUrl";
@@ -224,6 +225,6 @@ const parseContentLength = (contentLength: string | null) => {
 };
 
 const signPayload = (encodedPayload: string) =>
-  createHmac("sha256", env.ENCRYPTION_SECRET)
+  createHmac("sha256", getSigningSecret("UPLOAD_SIGNING_SECRET"))
     .update(encodedPayload)
     .digest("base64url");

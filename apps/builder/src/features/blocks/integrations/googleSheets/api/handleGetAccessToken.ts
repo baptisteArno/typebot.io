@@ -1,11 +1,11 @@
 import { ORPCError } from "@orpc/server";
 import { RejectedRequestORPCError } from "@typebot.io/config/orpc/RejectedRequestORPCError";
-import { decrypt } from "@typebot.io/credentials/decrypt";
-import type { GoogleSheetsCredentials } from "@typebot.io/credentials/schemas";
-import { env } from "@typebot.io/env";
+import {
+  getGoogleSheetsAccessToken,
+  SheetsReconnectRequired,
+} from "@typebot.io/credentials/getGoogleSheetsAccessToken";
 import prisma from "@typebot.io/prisma";
 import type { User } from "@typebot.io/user/schemas";
-import { gaxios, OAuth2Client } from "google-auth-library";
 import { z } from "zod";
 import { isWriteWorkspaceForbidden } from "@/features/workspace/helpers/isWriteWorkspaceForbidden";
 
@@ -31,9 +31,12 @@ export const handleGetAccessToken = async ({
       credentials: {
         where: {
           id: credentialsId,
+          type: "google sheets",
         },
         select: {
           data: true,
+          type: true,
+          workspaceId: true,
           iv: true,
         },
       },
@@ -45,36 +48,16 @@ export const handleGetAccessToken = async ({
   const credentials = workspace.credentials[0];
   if (!credentials)
     throw new ORPCError("NOT_FOUND", { message: "Credentials not found" });
-  const decryptedCredentials = (await decrypt(
-    credentials.data,
-    credentials.iv,
-  )) as GoogleSheetsCredentials["data"];
-
-  const client = new OAuth2Client({
-    clientId: env.GOOGLE_SHEETS_CLIENT_ID,
-    clientSecret: env.GOOGLE_SHEETS_CLIENT_SECRET,
-    redirectUri: `${env.NEXTAUTH_URL}/api/credentials/google-sheets/callback`,
-  });
-
-  client.setCredentials(decryptedCredentials);
-
-  const { token } = await client.getAccessToken().catch((err) => {
-    if (!decryptedCredentials.refresh_token || isRevokedRefreshTokenError(err))
-      throw new RejectedRequestORPCError("BAD_REQUEST", {
-        message:
-          "Google Sheets access has expired. Reconnect your Google account.",
-        cause: err,
-      });
-    throw err;
-  });
-
-  return { accessToken: token };
+  try {
+    return {
+      accessToken: await getGoogleSheetsAccessToken(credentialsId, credentials),
+    };
+  } catch (error) {
+    throw new RejectedRequestORPCError("BAD_REQUEST", {
+      message:
+        error instanceof SheetsReconnectRequired
+          ? "Google Sheets access has expired. Reconnect your Google account."
+          : "Google Sheets is unavailable. Retry shortly or check your connection.",
+    });
+  }
 };
-
-const isRevokedRefreshTokenError = (err: unknown) =>
-  err instanceof gaxios.GaxiosError &&
-  isRecord(err.response?.data) &&
-  err.response.data.error === "invalid_grant";
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;

@@ -21,7 +21,14 @@ describe("handleGetAccessToken", () => {
     workspaceFindFirst.mockResolvedValue({
       id: "workspace-id",
       members: [{ userId: user.id, role: WorkspaceRole.ADMIN }],
-      credentials: [{ data: "data", iv: "iv" }],
+      credentials: [
+        {
+          type: "google sheets",
+          workspaceId: "workspace-id",
+          data: "data",
+          iv: "iv",
+        },
+      ],
     });
     decrypt.mockResolvedValue({
       access_token: "expired-token",

@@ -4,7 +4,7 @@ import type { ChatCompletionOpenAIOptions } from "@typebot.io/blocks-integration
 import { getSession } from "@typebot.io/chat-session/queries/getSession";
 import { updateSession } from "@typebot.io/chat-session/queries/updateSession";
 import type { SessionState } from "@typebot.io/chat-session/schemas";
-import { decryptV2 } from "@typebot.io/credentials/decryptV2";
+import { decrypt } from "@typebot.io/credentials/decrypt";
 import { getCredentials } from "@typebot.io/credentials/getCredentials";
 import type {
   ActionHandler,
@@ -82,8 +82,8 @@ export const getMessageStream = async ({
         );
         if (!stream)
           return {
-            status: 500,
-            message: "Could not create stream",
+            status: 404,
+            message: "Credentials not found",
           };
 
         return { stream };
@@ -121,9 +121,9 @@ export const getMessageStream = async ({
         block.options.credentialsId,
         sessionState.workspaceId,
       );
-      if (!credentials)
+      if (!credentials || credentials.type !== block.type)
         return { status: 404, message: "Could not find credentials" };
-      const decryptedCredentials = await decryptV2(
+      const decryptedCredentials = await decrypt(
         credentials.data,
         credentials.iv,
       );

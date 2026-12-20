@@ -66,7 +66,32 @@ const baseEnv = {
       .string()
       .url()
       .refine((url) => url.startsWith("postgres") || url.startsWith("mysql")),
-    ENCRYPTION_SECRET: z.string().length(32),
+    ENCRYPTION_SECRET: z.string().length(32).optional(),
+    CREDENTIALS_PHASE: z.enum(["prepare", "active", "retired"]).optional(),
+    CREDENTIALS_KEY_1: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
+    AUTH_SESSION_SECRET: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
+    SHEETS_STATE_SECRET: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
+    UPLOAD_SIGNING_SECRET: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
+    WHATSAPP_MEDIA_SECRET: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
+    WHATSAPP_VERIFY_TOKEN: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
     EMAIL_UNSUBSCRIBE_SECRET: z.string().min(1).optional(),
     NEXTAUTH_URL: z.preprocess(
       guessNextAuthUrlForVercelPreview,

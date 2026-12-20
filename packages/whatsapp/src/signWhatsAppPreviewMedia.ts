@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { env } from "@typebot.io/env";
+import { getSigningSecret } from "@typebot.io/env/getSigningSecret";
 
 // Proves a preview media ID came from a WhatsApp webhook received by Typebot, so the
 // preview media endpoint never queries Graph with the system token for caller-chosen IDs.
@@ -10,6 +10,6 @@ export const signWhatsAppPreviewMedia = ({
   typebotId: string;
   mediaId: string;
 }) =>
-  createHmac("sha256", env.ENCRYPTION_SECRET)
+  createHmac("sha256", getSigningSecret("WHATSAPP_MEDIA_SECRET"))
     .update(`whatsapp-preview-media:${typebotId}:${mediaId}`)
     .digest("base64url");

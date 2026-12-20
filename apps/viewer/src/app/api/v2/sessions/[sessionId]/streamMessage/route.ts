@@ -35,7 +35,7 @@ export async function POST(
   if (!stream)
     return NextResponse.json(
       { message, status, details, context },
-      { headers: responseHeaders },
+      { status: status ?? 500, headers: responseHeaders },
     );
   return new Response(stream, {
     headers: responseHeaders,

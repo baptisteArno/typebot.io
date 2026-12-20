@@ -1,4 +1,5 @@
 import { ORPCError } from "@orpc/server";
+import { IntegrationBlockType } from "@typebot.io/blocks-integrations/constants";
 import { encrypt } from "@typebot.io/credentials/encrypt";
 import { env } from "@typebot.io/env";
 import { parseGroups } from "@typebot.io/groups/helpers/parseGroups";
@@ -80,6 +81,11 @@ export const handleHandleCallback = async ({
   } satisfies Prisma.Prisma.CredentialsUncheckedCreateInput;
 
   await prisma.$transaction(async (tx) => {
+    // MySQL with Prisma relation emulation can split updateMany into a read
+    // and a write. Lock before the transaction takes its first snapshot.
+    if (oauthState.typebotId && env.DATABASE_URL?.startsWith("mysql://"))
+      await tx.$queryRaw`SELECT id FROM Typebot WHERE id = ${oauthState.typebotId} FOR UPDATE`;
+
     const createdCredentials = await tx.credentials.create({
       data: credentials,
       select: {
@@ -90,17 +96,24 @@ export const handleHandleCallback = async ({
     if (!typebot || !oauthState.typebotId || !oauthState.blockId)
       return createdCredentials;
 
+    let found = false;
     const groups = parseGroups(typebot.groups, {
       typebotVersion: typebot.version,
     }).map((group) => {
       const block = group.blocks.find(
         (block) => block.id === oauthState.blockId,
       );
-      if (!block) return group;
+      if (!block || block.type !== IntegrationBlockType.GOOGLE_SHEETS)
+        return group;
+      found = true;
       return {
         ...group,
         blocks: group.blocks.map((block) => {
-          if (block.id !== oauthState.blockId) return block;
+          if (
+            block.type !== IntegrationBlockType.GOOGLE_SHEETS ||
+            block.id !== oauthState.blockId
+          )
+            return block;
           return {
             ...block,
             options:
@@ -114,9 +127,14 @@ export const handleHandleCallback = async ({
       };
     });
 
-    await tx.typebot.updateMany({
+    if (!found)
+      throw new ORPCError("CONFLICT", {
+        message: "Sheets block changed. Restart the connection.",
+      });
+    const updated = await tx.typebot.updateMany({
       where: {
         id: oauthState.typebotId,
+        updatedAt: typebot.updatedAt,
         workspaceId: oauthState.workspaceId,
       },
       data: {
@@ -124,6 +142,10 @@ export const handleHandleCallback = async ({
       },
     });
 
+    if (updated.count !== 1)
+      throw new ORPCError("CONFLICT", {
+        message: "Typebot changed. Restart the connection.",
+      });
     return createdCredentials;
   });
 
