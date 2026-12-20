@@ -6,7 +6,6 @@ import type {
 } from "@typebot.io/chat-session/schemas";
 import { decryptAndRefreshCredentialsData } from "@typebot.io/credentials/decryptAndRefreshCredentials";
 import { getCredentials } from "@typebot.io/credentials/getCredentials";
-import type { Credentials } from "@typebot.io/credentials/schemas";
 import type {
   ActionHandler,
   LogsStore,
@@ -111,16 +110,9 @@ export const executeForgedBlock = async (
     credentialsData =
       credentialsId && credentials?.type === blockDef.id
         ? await decryptAndRefreshCredentialsData(
-            {
-              id: credentialsId,
-              type: blockDef.id as Credentials["type"],
-              owner: { workspaceId: credentials.workspaceId },
-              data: credentials.data,
-              iv: credentials.iv,
-            },
-            "defaultClientEnvKeys" in blockDef.auth
-              ? blockDef.auth.defaultClientEnvKeys
-              : undefined,
+            { ...credentials, id: credentialsId },
+            blockDef.id,
+            { workspaceId: credentials.workspaceId },
           ).catch(() => undefined)
         : undefined;
 

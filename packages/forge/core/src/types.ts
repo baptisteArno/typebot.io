@@ -233,13 +233,7 @@ export type CredentialsFromAuthDef<A extends AuthDefinition<any>> = A extends {
 }
   ? z.infer<S>
   : {
-      client: {
-        id: string;
-        secret: string;
-      };
       accessToken: string;
-      refreshToken: string;
-      expiryDate: number;
     };
 
 export type BlockDefinition<

@@ -57,16 +57,15 @@ export const ForgedOAuthCredentialsUpdateDialogBody = ({
     if (!existingCredentials) return;
     if (name !== "" || clientId !== "" || clientSecret !== "") return;
     setName(existingCredentials.name);
+    const data = existingCredentials.data;
     if (
-      "client" in existingCredentials.data &&
-      existingCredentials.data.client
+      "client" in data &&
+      data.client &&
+      typeof data.client === "object" &&
+      "id" in data.client &&
+      typeof data.client.id === "string"
     ) {
-      const client = existingCredentials.data.client as {
-        id: string;
-        secret: string;
-      };
-      setClientId(client.id);
-      setClientSecret(client.secret);
+      setClientId(data.client.id);
       setTab("your-app");
     }
   }, [existingCredentials, clientId, clientSecret, name]);
@@ -92,14 +91,15 @@ export const ForgedOAuthCredentialsUpdateDialogBody = ({
     mutate({
       name,
       blockType: blockDef.id,
+      scope,
       workspaceId: workspace.id,
       credentialsId,
       code,
       customClient:
         tab === "your-app"
           ? {
-              id: clientId,
-              secret: clientSecret,
+              id: clientId.trim(),
+              secret: clientSecret.trim(),
             }
           : undefined,
     });
@@ -107,7 +107,7 @@ export const ForgedOAuthCredentialsUpdateDialogBody = ({
 
   const { openOAuthPopup, isAuthorizing } = useOAuthPopup({
     blockId: blockDef.id,
-    clientId,
+    clientId: tab === "your-app" ? clientId.trim() : undefined,
     workspace: workspace ?? null,
     onSuccess: handleOAuthSuccess,
   });

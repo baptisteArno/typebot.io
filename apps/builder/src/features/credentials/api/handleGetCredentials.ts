@@ -1,5 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { decrypt } from "@typebot.io/credentials/decrypt";
+import { parseOAuthClient } from "@typebot.io/credentials/parseOAuthClient";
+import { forgedBlocks } from "@typebot.io/forge-repository/definitions";
 import prisma from "@typebot.io/prisma";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
@@ -33,11 +35,7 @@ export const handleGetCredentials = async ({
     });
     if (!credentials)
       throw new ORPCError("NOT_FOUND", { message: "Credentials not found" });
-    const credentialsData = await decrypt(credentials.data, credentials.iv);
-    return {
-      name: credentials.name,
-      data: credentialsData,
-    };
+    return getEditableCredentials(credentials);
   }
   const workspace = await prisma.workspace.findFirst({
     where: {
@@ -57,6 +55,7 @@ export const handleGetCredentials = async ({
       workspaceId: workspace.id,
     },
     select: {
+      type: true,
       data: true,
       iv: true,
       name: true,
@@ -66,10 +65,24 @@ export const handleGetCredentials = async ({
   if (!credentials)
     throw new ORPCError("NOT_FOUND", { message: "Credentials not found" });
 
-  const credentialsData = await decrypt(credentials.data, credentials.iv);
+  return getEditableCredentials(credentials);
+};
 
-  return {
-    name: credentials.name,
-    data: credentialsData,
-  };
+const getEditableCredentials = async (credentials: {
+  name: string;
+  type: string;
+  data: string;
+  iv: string;
+}) => {
+  const { name, type } = credentials;
+  if (type === "google sheets") return { name, data: {} };
+  const data = await decrypt(credentials.data, credentials.iv);
+  if (type !== "gmail") return { name, data };
+  const auth = forgedBlocks.gmail.auth;
+  const keys = auth?.type === "oauth" && auth.defaultClientEnvKeys;
+  const client = parseOAuthClient(
+    data,
+    keys ? process.env[keys.id] : undefined,
+  )?.customClient;
+  return { name, data: client ? { client: { id: client.id } } : {} };
 };
