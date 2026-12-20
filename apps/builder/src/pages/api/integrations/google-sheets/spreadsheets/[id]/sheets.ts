@@ -5,18 +5,36 @@ import {
   notAuthenticated,
 } from "@typebot.io/lib/api/utils";
 import { isDefined } from "@typebot.io/lib/utils";
+import prisma from "@typebot.io/prisma";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getAuthenticatedUser } from "@/features/auth/helpers/getAuthenticatedUser";
+import { isReadWorkspaceFobidden } from "@/features/workspace/helpers/isReadWorkspaceFobidden";
 
 const handler = async (req: NextApiRequest, res: NextApiResponse) => {
   const user = await getAuthenticatedUser(req, res);
   if (!user) return notAuthenticated(res);
 
   if (req.method === "GET") {
-    const credentialsId = req.query.credentialsId as string | undefined;
-    const workspaceId = req.query.workspaceId as string | undefined;
-    if (!credentialsId || workspaceId) return badRequest(res);
-    const spreadsheetId = req.query.id as string;
+    const { credentialsId, workspaceId, id: spreadsheetId } = req.query;
+    if (
+      typeof credentialsId !== "string" ||
+      !credentialsId ||
+      typeof workspaceId !== "string" ||
+      !workspaceId ||
+      typeof spreadsheetId !== "string" ||
+      !spreadsheetId
+    )
+      return badRequest(res);
+    const workspace = await prisma.workspace.findFirst({
+      where: { id: workspaceId },
+      select: { id: true, members: { select: { userId: true } } },
+    });
+    if (
+      !workspace ||
+      workspace.id !== workspaceId ||
+      isReadWorkspaceFobidden(workspace, user)
+    )
+      return res.status(404).send({ message: "Workspace not found" });
     const docResponse = await getGoogleSpreadsheet({
       credentialsId,
       spreadsheetId,
@@ -35,9 +53,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
                 const sheet = docResponse.spreadsheet.sheetsByIndex[idx];
                 try {
                   await sheet.loadHeaderRow();
-                } catch (err) {
-                  if (err && typeof err === "object" && "message" in err)
-                    console.log(err.message);
+                } catch {
                   return;
                 }
                 return {
@@ -50,8 +66,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
           )
         ).filter(isDefined),
       });
-    } catch (err) {
-      console.log(err);
+    } catch {
       return res.status(404).send({
         message:
           "Couldn't find sheet, you maybe don't have permission to read it",

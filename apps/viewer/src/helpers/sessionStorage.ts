@@ -1,16 +1,16 @@
-const sessionStorageKey = "resultId";
+const sessionStorageKey = (typebotId: string) => `resultId:${typebotId}`;
 
-export const getExistingResultFromSession = () => {
+export const getExistingResultFromSession = (typebotId: string) => {
   try {
-    return sessionStorage.getItem(sessionStorageKey);
+    return sessionStorage.getItem(sessionStorageKey(typebotId));
   } catch {
     /* empty */
   }
 };
 
-export const setResultInSession = (resultId: string) => {
+export const setResultInSession = (typebotId: string, resultId: string) => {
   try {
-    return sessionStorage.setItem(sessionStorageKey, resultId);
+    return sessionStorage.setItem(sessionStorageKey(typebotId), resultId);
   } catch {
     /* empty */
   }

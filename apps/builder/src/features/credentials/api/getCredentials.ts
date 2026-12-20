@@ -1,5 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { decrypt } from "@typebot.io/credentials/decrypt";
+import { parseOAuthClient } from "@typebot.io/credentials/parseOAuthClient";
+import { forgedBlocks } from "@typebot.io/forge-repository/definitions";
 import prisma from "@typebot.io/prisma";
 import { z } from "@typebot.io/zod";
 import { isWriteWorkspaceForbidden } from "@/features/workspace/helpers/isWriteWorkspaceForbidden";
@@ -32,11 +34,7 @@ export const getCredentials = authenticatedProcedure
           code: "NOT_FOUND",
           message: "Credentials not found",
         });
-      const credentialsData = await decrypt(credentials.data, credentials.iv);
-      return {
-        name: credentials.name,
-        data: credentialsData,
-      };
+      return getEditableCredentials(credentials);
     }
     const workspace = await prisma.workspace.findFirst({
       where: {
@@ -56,8 +54,10 @@ export const getCredentials = authenticatedProcedure
     const credentials = await prisma.credentials.findFirst({
       where: {
         id: input.credentialsId,
+        workspaceId: workspace.id,
       },
       select: {
+        type: true,
         data: true,
         iv: true,
         name: true,
@@ -70,10 +70,24 @@ export const getCredentials = authenticatedProcedure
         message: "Credentials not found",
       });
 
-    const credentialsData = await decrypt(credentials.data, credentials.iv);
-
-    return {
-      name: credentials.name,
-      data: credentialsData,
-    };
+    return getEditableCredentials(credentials);
   });
+
+const getEditableCredentials = async (credentials: {
+  name: string;
+  type: string;
+  data: string;
+  iv: string;
+}) => {
+  const { name, type } = credentials;
+  if (type === "google sheets") return { name, data: {} };
+  const data = await decrypt(credentials.data, credentials.iv);
+  if (type !== "gmail") return { name, data };
+  const auth = forgedBlocks.gmail.auth;
+  const keys = auth?.type === "oauth" && auth.defaultClientEnvKeys;
+  const client = parseOAuthClient(
+    data,
+    keys ? process.env[keys.id] : undefined,
+  )?.customClient;
+  return { name, data: client ? { client: { id: client.id } } : {} };
+};

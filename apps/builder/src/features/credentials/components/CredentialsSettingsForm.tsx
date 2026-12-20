@@ -115,7 +115,8 @@ export const CredentialsSettingsForm = () => {
             {credentialsTypes
               .filter(
                 (type) =>
-                  !hiddenTypes.includes(type as (typeof hiddenTypes)[number]),
+                  !hiddenTypes.includes(type as (typeof hiddenTypes)[number]) &&
+                  (selectedScope === "workspace" || type !== "google sheets"),
               )
               .map((type) => (
                 <Menu.Item

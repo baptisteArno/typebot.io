@@ -6,7 +6,6 @@ import type {
 } from "@typebot.io/chat-session/schemas";
 import { decryptAndRefreshCredentialsData } from "@typebot.io/credentials/decryptAndRefreshCredentials";
 import { getCredentials } from "@typebot.io/credentials/getCredentials";
-import type { Credentials } from "@typebot.io/credentials/schemas";
 import type { LogsStore, VariableStore } from "@typebot.io/forge/types";
 import { forgedBlocks } from "@typebot.io/forge-repository/definitions";
 import type { ForgedBlock } from "@typebot.io/forge-repository/schemas";
@@ -118,50 +117,40 @@ export const executeForgedBlock = async (
 
   let credentialsData: any;
   if (blockDef.auth) {
-    const noCredsErrorLog = [
-      {
-        status: "error",
-        description: `Could not find credentials for block ${block.type}`,
-      },
-    ];
-
-    if (!block.options.credentialsId)
-      return {
-        outgoingEdgeId: block.outgoingEdgeId,
-        logs: noCredsErrorLog,
-      };
-
-    const defaultClientEnvKeys =
-      "defaultClientEnvKeys" in blockDef.auth
-        ? blockDef.auth.defaultClientEnvKeys
+    const { credentialsId } = block.options;
+    const credentials = credentialsId
+      ? await getCredentials(credentialsId, state.workspaceId)
+      : null;
+    credentialsData =
+      credentialsId &&
+      credentials &&
+      (state.workspaceId || blockDef.auth.type !== "oauth")
+        ? await decryptAndRefreshCredentialsData(
+            { ...credentials, id: credentialsId },
+            blockDef.id,
+            { workspaceId: credentials.workspaceId },
+          ).catch(() => undefined)
         : undefined;
 
-    const credentials = await getCredentials(
-      block.options.credentialsId,
-      state.workspaceId,
-    );
-
-    if (!credentials)
+    if (!credentialsData) {
+      variables.set(
+        (action.getSetVariableIds?.(block.options) ?? []).map((id) => ({
+          id,
+          value: null,
+        })),
+      );
       return {
+        newSessionState,
         outgoingEdgeId: block.outgoingEdgeId,
-        logs: noCredsErrorLog,
+        logs: [
+          {
+            status: "error",
+            description: `Could not find credentials for block ${block.type}`,
+          },
+        ],
+        newSetVariableHistory: setVariableHistory,
       };
-
-    credentialsData = await decryptAndRefreshCredentialsData(
-      {
-        id: block.options.credentialsId,
-        type: blockDef.id as Credentials["type"],
-        data: credentials.data,
-        iv: credentials.iv,
-      },
-      defaultClientEnvKeys,
-    );
-
-    if (!credentialsData)
-      return {
-        outgoingEdgeId: block.outgoingEdgeId,
-        logs: noCredsErrorLog,
-      };
+    }
   }
 
   const parsedOptions = deepParseVariables(block.options, {

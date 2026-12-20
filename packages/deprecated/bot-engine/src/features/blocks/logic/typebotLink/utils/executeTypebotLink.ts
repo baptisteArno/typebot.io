@@ -24,7 +24,7 @@ export const executeTypebotLink = async (
   } = context;
   const linkedTypebot = (
     block.options?.typebotId === "current"
-      ? typebot
+      ? (linkedTypebots.find((bot) => bot.id === currentTypebotId) ?? typebot)
       : ([typebot, ...linkedTypebots].find((typebot) =>
           "typebotId" in typebot
             ? typebot.typebotId === block.options?.typebotId
@@ -45,9 +45,10 @@ export const executeTypebotLink = async (
       typebotId: currentTypebotId,
     });
   pushParentTypebotId(currentTypebotId);
-  setCurrentTypebotId(
-    "typebotId" in linkedTypebot ? linkedTypebot.typebotId : linkedTypebot.id,
-  );
+  if (block.options?.typebotId !== "current")
+    setCurrentTypebotId(
+      "typebotId" in linkedTypebot ? linkedTypebot.typebotId : linkedTypebot.id,
+    );
   const nextGroupId =
     block.options?.groupId ??
     linkedTypebot.groups.find((b) => b.blocks.some((s) => s.type === "start"))

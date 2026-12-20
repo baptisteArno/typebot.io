@@ -1,6 +1,5 @@
 import { TRPCError } from "@trpc/server";
 import { decryptAndRefreshCredentialsData } from "@typebot.io/credentials/decryptAndRefreshCredentials";
-import type { Credentials } from "@typebot.io/credentials/schemas";
 import { forgedBlockIds } from "@typebot.io/forge-repository/constants";
 import { forgedBlocks } from "@typebot.io/forge-repository/definitions";
 import prisma from "@typebot.io/prisma";
@@ -33,7 +32,14 @@ export const fetchSelectItems = authenticatedProcedure
     ]),
   )
   .query(async ({ input, ctx: { user } }) => {
+    if (
+      input.options?.credentialsId != null &&
+      typeof input.options.credentialsId !== "string"
+    )
+      return { items: [] };
     let credentials;
+    if (input.scope === "user" && !input.options?.credentialsId)
+      return { items: [] };
     if (input.scope === "user") {
       credentials = await prisma.userCredentials.findFirst({
         where: {
@@ -42,6 +48,7 @@ export const fetchSelectItems = authenticatedProcedure
         },
         select: {
           id: true,
+          type: true,
           data: true,
           iv: true,
         },
@@ -55,13 +62,14 @@ export const fetchSelectItems = authenticatedProcedure
               userId: true,
             },
           },
-          credentials: input.options.credentialsId
+          credentials: input.options?.credentialsId
             ? {
                 where: {
                   id: input.options.credentialsId,
                 },
                 select: {
                   id: true,
+                  type: true,
                   data: true,
                   iv: true,
                 },
@@ -80,18 +88,20 @@ export const fetchSelectItems = authenticatedProcedure
     }
 
     const blockDef = forgedBlocks[input.integrationId];
-
     const credentialsData = credentials
       ? await decryptAndRefreshCredentialsData(
-          {
-            ...credentials,
-            type: input.integrationId as Credentials["type"],
-          },
-          blockDef.auth && "defaultClientEnvKeys" in blockDef.auth
-            ? blockDef.auth.defaultClientEnvKeys
-            : undefined,
+          credentials,
+          input.integrationId,
+          input.scope === "user"
+            ? { userId: user.id }
+            : { workspaceId: input.workspaceId },
         )
       : undefined;
+    if (credentials && !credentialsData)
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Check the selected credentials and reconnect the account.",
+      });
 
     const fetcher = getFetchers(blockDef).find(
       (fetcher) => fetcher.id === input.fetcherId,

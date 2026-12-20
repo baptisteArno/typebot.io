@@ -99,6 +99,8 @@ const getRowFromGoogleSheets = async (
   options: GoogleSheetsGetOptions,
   {
     variables,
+    typebotId,
+    blockId,
     updateVariableValue,
     updateVariables,
     apiHost,
@@ -114,6 +116,7 @@ const getRowFromGoogleSheets = async (
     method: "POST",
     body: {
       action: GoogleSheetsAction.GET,
+      source: { typebotId, blockId },
       credentialsId: options.credentialsId,
       referenceCell:
         "referenceCell" in options
