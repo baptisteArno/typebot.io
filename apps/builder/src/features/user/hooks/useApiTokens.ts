@@ -4,6 +4,7 @@ import { fetcher } from "@/helpers/fetcher";
 import type { ApiTokenFromServer } from "../types";
 
 type ServerResponse = {
+  issuance?: "available" | "paused" | "signInRequired";
   apiTokens: ApiTokenFromServer[];
 };
 
@@ -23,6 +24,7 @@ export const useApiTokens = ({
   );
   if (error) onError(error);
   return {
+    issuance: error ? undefined : data?.issuance,
     apiTokens: data?.apiTokens,
     isLoading: !error && !data,
     mutate,

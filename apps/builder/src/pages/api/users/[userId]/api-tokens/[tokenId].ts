@@ -8,9 +8,11 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
   if (!user) return notAuthenticated(res);
 
   if (req.method === "DELETE") {
-    const id = req.query.tokenId as string;
+    const id = req.query.tokenId;
+    if (typeof id !== "string") return res.status(400).end();
     const apiToken = await prisma.apiToken.delete({
-      where: { id },
+      where: { id, ownerId: user.id },
+      select: { id: true, name: true, createdAt: true, ownerId: true },
     });
     return res.send({ apiToken });
   }
