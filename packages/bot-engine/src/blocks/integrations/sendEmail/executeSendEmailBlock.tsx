@@ -177,10 +177,6 @@ const sendEmail = async ({
     host,
     port,
     secure: isTlsEnabled ?? undefined,
-    auth: {
-      user: username,
-      pass: password,
-    },
   };
 
   const emailBody = await getEmailBody({
@@ -207,7 +203,6 @@ const sendEmail = async ({
     });
     return logs;
   }
-  const transporter = createTransport(transportConfig);
   const fromName = isEmpty(replyToName) ? from.name : replyToName;
   const email: Mail.Options = {
     from: fromName ? `"${fromName}" <${from.email}>` : from.email,
@@ -233,15 +228,16 @@ const sendEmail = async ({
   sessionStore.setPrevHash(hash);
 
   try {
+    const transporter = createTransport({
+      ...transportConfig,
+      auth: { user: username, pass: password },
+    });
     await transporter.sendMail(email);
     logs.push({
       status: "success",
       description: sendEmailSuccessDescription,
       details: JSON.stringify({
-        transportConfig: {
-          ...transportConfig,
-          auth: { user: transportConfig.auth.user, pass: "******" },
-        },
+        transportConfig,
         email,
       }),
     });
@@ -250,17 +246,29 @@ const sendEmail = async ({
       status: "error",
       description: sendEmailErrorDescription,
       details: JSON.stringify({
-        error: err instanceof Error ? err.toString() : err,
-        transportConfig: {
-          ...transportConfig,
-          auth: { user: transportConfig.auth.user, pass: "******" },
-        },
+        error: getSmtpErrorMessage(err),
+        transportConfig,
         email,
       }),
     });
   }
 
   return logs;
+};
+
+// SMTP servers can echo authentication data in their replies.
+const getSmtpErrorMessage = (error: unknown) => {
+  if (
+    error &&
+    typeof error === "object" &&
+    "responseCode" in error &&
+    typeof error.responseCode === "number" &&
+    Number.isInteger(error.responseCode) &&
+    error.responseCode >= 400 &&
+    error.responseCode < 600
+  )
+    return `${sendEmailErrorDescription} (SMTP ${error.responseCode})`;
+  return sendEmailErrorDescription;
 };
 
 const getEmailInfo = async (
