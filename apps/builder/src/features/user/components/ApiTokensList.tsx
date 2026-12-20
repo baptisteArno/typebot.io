@@ -31,7 +31,7 @@ type Props = { user: ClientUser };
 
 export const ApiTokensList = ({ user }: Props) => {
   const { t } = useTranslate();
-  const { apiTokens, isLoading, mutate } = useApiTokens({
+  const { apiTokens, issuance, isLoading, mutate } = useApiTokens({
     userId: user.id,
     onError: (e) =>
       toast({
@@ -48,31 +48,42 @@ export const ApiTokensList = ({ user }: Props) => {
 
   const refreshListWithNewToken = (token: ApiTokenFromServer) => {
     if (!apiTokens) return;
-    mutate({ apiTokens: [token, ...apiTokens] });
+    mutate({ issuance, apiTokens: [token, ...apiTokens] });
   };
 
   const deleteToken = async (tokenId?: string) => {
     if (!apiTokens || !tokenId) return;
     const { error } = await deleteApiTokenQuery({ userId: user.id, tokenId });
     if (!error)
-      mutate({ apiTokens: apiTokens.filter((t) => t.id !== tokenId) });
+      mutate({
+        issuance,
+        apiTokens: apiTokens.filter((t) => t.id !== tokenId),
+      });
   };
 
   return (
     <Stack spacing={4}>
       <Heading fontSize="2xl">{t("account.apiTokens.heading")}</Heading>
       <Text>{t("account.apiTokens.description")}</Text>
-      <Flex justifyContent="flex-end">
-        <Button onClick={onCreateOpen} variant="secondary">
-          {t("account.apiTokens.createButton.label")}
-        </Button>
-        <CreateApiTokenDialog
-          userId={user.id}
-          isOpen={isCreateOpen}
-          onNewToken={refreshListWithNewToken}
-          onClose={onCreateClose}
-        />
-      </Flex>
+      {issuance === "paused" && (
+        <p role="status">{t("account.apiTokens.paused")}</p>
+      )}
+      {issuance === "signInRequired" && (
+        <p role="status">{t("account.apiTokens.signInRequired")}</p>
+      )}
+      {issuance === "available" && (
+        <Flex justifyContent="flex-end">
+          <Button onClick={onCreateOpen} variant="secondary">
+            {t("account.apiTokens.createButton.label")}
+          </Button>
+          <CreateApiTokenDialog
+            userId={user.id}
+            isOpen={isCreateOpen}
+            onNewToken={refreshListWithNewToken}
+            onClose={onCreateClose}
+          />
+        </Flex>
+      )}
 
       <TableContainer>
         <Table>
@@ -86,7 +97,12 @@ export const ApiTokensList = ({ user }: Props) => {
           <Tbody>
             {apiTokens?.map((token) => (
               <Tr key={token.id}>
-                <Td>{token.name}</Td>
+                <Td>
+                  {token.name}
+                  {token.status === "revoked" && (
+                    <strong> · {t("account.apiTokens.revoked")}</strong>
+                  )}
+                </Td>
                 <Td>
                   <TimeSince date={token.createdAt} />
                 </Td>

@@ -6,6 +6,7 @@ import type {
 } from "@auth/core/adapters";
 import { createId } from "@paralleldrive/cuid2";
 import { env } from "@typebot.io/env";
+import { newSessionIdForApiTokens } from "@typebot.io/lib/apiTokenPolicy";
 import { omit } from "@typebot.io/lib/utils";
 import {
   PrismaClientKnownRequestError,
@@ -153,7 +154,10 @@ export const createAuthPrismaAdapter = (p: Prisma.PrismaClient): Adapter => ({
       session: AdapterSession;
     };
   },
-  createSession: (data) => p.session.create(stripUndefined(data)),
+  createSession: (data) =>
+    p.session.create(
+      stripUndefined({ ...data, id: newSessionIdForApiTokens() }),
+    ),
   updateSession: (data) =>
     p.session.update({
       where: { sessionToken: data.sessionToken },
