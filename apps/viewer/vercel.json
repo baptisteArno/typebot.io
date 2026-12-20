@@ -1,4 +1,5 @@
 {
+  "buildCommand": "cd ../.. && bunx turbo build --filter=viewer",
   "github": {
     "silent": true
   }
