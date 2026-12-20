@@ -73685,7 +73685,17 @@
           {
             "name": "code",
             "in": "query",
-            "required": true,
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
             "schema": {
               "type": "string"
             },
