@@ -1,11 +1,10 @@
-import { connect } from "@planetscale/database";
 import { isForgedBlockType } from "@typebot.io/blocks-core/helpers";
 import { IntegrationBlockType } from "@typebot.io/blocks-integrations/constants";
 import type { ChatCompletionOpenAIOptions } from "@typebot.io/blocks-integrations/openai/schema";
-import { getChatCompletionStream } from "@typebot.io/bot-engine/blocks/integrations/legacy/openai/getChatCompletionStream";
-import type { SessionState } from "@typebot.io/chat-session/schemas";
-import { decryptV2 } from "@typebot.io/credentials/decryptV2";
-import { env } from "@typebot.io/env";
+import { getOpenAIChatCompletionStream } from "@typebot.io/bot-engine/apiHandlers/legacy/getOpenAIChatCompletionStream";
+import { getSession } from "@typebot.io/chat-session/queries/getSession";
+import { decrypt } from "@typebot.io/credentials/decrypt";
+import { getCredentials } from "@typebot.io/credentials/getCredentials";
 import type { AsyncVariableStore } from "@typebot.io/forge/types";
 import { forgedBlocks } from "@typebot.io/forge-repository/definitions";
 import { getBlockById } from "@typebot.io/groups/helpers/getBlockById";
@@ -48,21 +47,13 @@ export async function POST(req: Request) {
     sessionId: string;
   };
 
-  if (!sessionId)
+  if (typeof sessionId !== "string" || !sessionId)
     return NextResponse.json(
       { message: "No session ID provided" },
       { status: 400, headers: responseHeaders },
     );
 
-  const conn = connect({ url: env.DATABASE_URL });
-
-  const chatSession = await conn.execute(
-    "select state from ChatSession where id=?",
-    [sessionId],
-  );
-
-  const state = (chatSession.rows.at(0) as { state: SessionState } | undefined)
-    ?.state;
+  const state = (await getSession(sessionId))?.state;
 
   if (!state || !state.currentBlockId)
     return NextResponse.json(
@@ -89,7 +80,7 @@ export async function POST(req: Request) {
   const sessionStore = getSessionStore(sessionId);
   if (block.type === IntegrationBlockType.OPEN_AI && messages) {
     try {
-      const stream = await getChatCompletionStream(conn)(
+      const stream = await getOpenAIChatCompletionStream(
         state,
         block.options as ChatCompletionOpenAIOptions,
         messages,
@@ -135,17 +126,15 @@ export async function POST(req: Request) {
     );
 
   try {
-    if (!block.options.credentialsId) return;
-    const credentials = (
-      await conn.execute("select data, iv from Credentials where id=?", [
-        block.options.credentialsId,
-      ])
-    ).rows.at(0) as { data: string; iv: string } | undefined;
-    if (!credentials) {
-      console.error("Could not find credentials in database");
-      return;
-    }
-    const decryptedCredentials = await decryptV2(
+    const credentials = block.options.credentialsId
+      ? await getCredentials(block.options.credentialsId, state.workspaceId)
+      : null;
+    if (!credentials || credentials.type !== block.type)
+      return NextResponse.json(
+        { message: "Could not find credentials" },
+        { status: 404, headers: responseHeaders },
+      );
+    const decryptedCredentials = await decrypt(
       credentials.data,
       credentials.iv,
     );

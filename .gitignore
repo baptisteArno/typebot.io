@@ -60,3 +60,10 @@ snapshots
 
 .tanstack
 .nitro
+
+# Local test sessions and build artifacts when switching between app versions
+apps/viewer/src/test/.auth/
+.nx/
+out-tsc/
+packages/prisma/.effect/
+apps/landing-page/content-collections.d.ts*
