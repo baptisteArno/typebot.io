@@ -16,7 +16,10 @@ export const openApiSchemaConverters = [
 export const openApiSpecGenerateOptions: OpenAPIGeneratorGenerateOptions = {
   filter: ({ contract }) =>
     Boolean(
-      contract["~orpc"].route.method && !contract["~orpc"].route.deprecated,
+      contract["~orpc"].route.method &&
+        !contract["~orpc"].route.deprecated &&
+        // Session-only requests are outside the public bearer contract.
+        contract["~orpc"].route.operationId !== "user-createApiToken",
     ),
   info: {
     title: "Builder API",

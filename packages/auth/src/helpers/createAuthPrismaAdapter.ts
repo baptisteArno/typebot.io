@@ -7,6 +7,7 @@ import type {
 import { createId } from "@paralleldrive/cuid2";
 import { WorkflowsRpcClientConfig } from "@typebot.io/config";
 import { env } from "@typebot.io/env";
+import { newSessionIdForApiTokens } from "@typebot.io/lib/apiTokenPolicy";
 import { ky } from "@typebot.io/lib/ky";
 import { omit } from "@typebot.io/lib/utils";
 import {
@@ -168,7 +169,10 @@ export const createAuthPrismaAdapter = (p: Prisma.PrismaClient): Adapter => ({
       session: AdapterSession;
     };
   },
-  createSession: (data) => p.session.create(stripUndefined(data)),
+  createSession: (data) =>
+    p.session.create(
+      stripUndefined({ ...data, id: newSessionIdForApiTokens() }),
+    ),
   updateSession: (data) =>
     p.session.update({
       where: { sessionToken: data.sessionToken },

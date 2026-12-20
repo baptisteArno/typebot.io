@@ -14,9 +14,11 @@ import { CreateApiTokenDialog } from "./CreateApiTokenDialog";
 
 export const ApiTokensList = () => {
   const { t } = useTranslate();
-  const { data, error, refetch } = useQuery(
-    orpc.user.listApiTokens.queryOptions(),
-  );
+  const { data, error, refetch } = useQuery({
+    ...orpc.user.listApiTokens.queryOptions(),
+    refetchInterval: 30000,
+  });
+  const issuance = error ? undefined : data?.issuance;
   const loadingRowKeys = Array.from(
     { length: 3 },
     (_, index) => `loading-row-${index}`,
@@ -46,16 +48,24 @@ export const ApiTokensList = () => {
     <div className="flex flex-col gap-4">
       <h2>{t("account.apiTokens.heading")}</h2>
       <p>{t("account.apiTokens.description")}</p>
-      <div className="flex justify-end">
-        <Button onClick={onCreateOpen} variant="secondary">
-          {t("account.apiTokens.createButton.label")}
-        </Button>
-        <CreateApiTokenDialog
-          isOpen={isCreateOpen}
-          onNewToken={handleTokenCreated}
-          onClose={onCreateClose}
-        />
-      </div>
+      {issuance === "paused" && (
+        <p role="status">{t("account.apiTokens.paused")}</p>
+      )}
+      {issuance === "signInRequired" && (
+        <p role="status">{t("account.apiTokens.signInRequired")}</p>
+      )}
+      {issuance === "available" && (
+        <div className="flex justify-end">
+          <Button onClick={onCreateOpen} variant="secondary">
+            {t("account.apiTokens.createButton.label")}
+          </Button>
+          <CreateApiTokenDialog
+            isOpen={isCreateOpen}
+            onNewToken={handleTokenCreated}
+            onClose={onCreateClose}
+          />
+        </div>
+      )}
       <Table.Root>
         <Table.Header>
           <Table.Row>
@@ -69,7 +79,12 @@ export const ApiTokensList = () => {
         <Table.Body>
           {data?.apiTokens?.map((token) => (
             <Table.Row key={token.id}>
-              <Table.Cell>{token.name}</Table.Cell>
+              <Table.Cell>
+                {token.name}
+                {token.status === "revoked" && (
+                  <strong> · {t("account.apiTokens.revoked")}</strong>
+                )}
+              </Table.Cell>
               <Table.Cell>
                 <TimeSince date={token.createdAt} />
               </Table.Cell>
