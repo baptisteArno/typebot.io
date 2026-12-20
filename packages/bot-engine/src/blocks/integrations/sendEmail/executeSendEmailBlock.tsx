@@ -27,6 +27,10 @@ import { parseVariables } from "@typebot.io/variables/parseVariables";
 import type { Variable } from "@typebot.io/variables/schemas";
 import { createTransport } from "nodemailer";
 import type Mail from "nodemailer/lib/mailer/index";
+import {
+  getSmtpErrorMessage,
+  getSmtpLogDetails,
+} from "../../../logs/getSmtpLogDetails";
 import { getTypebotWorkspaceId } from "../../../queries/getTypebotWorkspaceId";
 import type { ExecuteIntegrationResponse } from "../../../types";
 import { defaultFrom, defaultTransportOptions } from "./constants";
@@ -195,7 +199,7 @@ const sendEmail = async ({
       description: sendEmailErrorDescription,
       details: JSON.stringify({
         error: "No email body found",
-        transportConfig,
+        transportConfig: getSmtpLogDetails(transportConfig),
         recipients,
         subject,
         cc,
@@ -233,10 +237,7 @@ const sendEmail = async ({
       status: "success",
       description: sendEmailSuccessDescription,
       details: JSON.stringify({
-        transportConfig: {
-          ...transportConfig,
-          auth: { user: transportConfig.auth.user, pass: "******" },
-        },
+        transportConfig: getSmtpLogDetails(transportConfig),
         email,
       }),
     });
@@ -245,11 +246,8 @@ const sendEmail = async ({
       status: "error",
       description: sendEmailErrorDescription,
       details: JSON.stringify({
-        error: err instanceof Error ? err.toString() : err,
-        transportConfig: {
-          ...transportConfig,
-          auth: { user: transportConfig.auth.user, pass: "******" },
-        },
+        error: getSmtpErrorMessage(err),
+        transportConfig: getSmtpLogDetails(transportConfig),
         email,
       }),
     });

@@ -1,4 +1,8 @@
 import type { SendEmailBlock } from "@typebot.io/blocks-integrations/sendEmail/schema";
+import {
+  getSmtpErrorMessage,
+  getSmtpLogDetails,
+} from "@typebot.io/bot-engine/logs/getSmtpLogDetails";
 import { saveErrorLog } from "@typebot.io/bot-engine/logs/saveErrorLog";
 import { saveSuccessLog } from "@typebot.io/bot-engine/logs/saveSuccessLog";
 import { decrypt } from "@typebot.io/credentials/decrypt";
@@ -90,7 +94,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
         resultId,
         message: "Email not sent",
         details: {
-          transportConfig,
+          transportConfig: getSmtpLogDetails(transportConfig),
           recipients,
           subject,
           cc,
@@ -122,10 +126,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
         resultId,
         message: "Email successfully sent",
         details: {
-          transportConfig: {
-            ...transportConfig,
-            auth: { user: transportConfig.auth.user, pass: "******" },
-          },
+          transportConfig: getSmtpLogDetails(transportConfig),
           email,
         },
       });
@@ -135,21 +136,17 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
         previewUrl: getTestMessageUrl(info),
       });
     } catch (err) {
+      const message = getSmtpErrorMessage(err);
       await saveErrorLog({
         resultId,
         message: "Email not sent",
         details: {
-          transportConfig: {
-            ...transportConfig,
-            auth: { user: transportConfig.auth.user, pass: "******" },
-          },
+          transportConfig: getSmtpLogDetails(transportConfig),
           email,
-          error: err,
+          error: message,
         },
       });
-      return res.status(500).send({
-        message: `Email not sent. Error: ${err}`,
-      });
+      return res.status(500).send({ message });
     }
   }
   return methodNotAllowed(res);
