@@ -13,7 +13,11 @@ mock.module("@typebot.io/prisma", () => ({
   },
 }));
 mock.module("@typebot.io/credentials/decrypt", () => ({
-  decrypt: async () => ({ apiKey: "sk-test" }),
+  decrypt: async (data: string) => {
+    if (data === "unreadable")
+      throw new Error("Cannot process stored credentials");
+    return { apiKey: "sk-test" };
+  },
 }));
 
 const { executeForgedBlock } = await import("./executeForgedBlock");
@@ -114,8 +118,28 @@ describe("executeForgedBlock", () => {
     });
   }
 
+  it("clears the previous answer and skips streaming on decryption failure", async () => {
+    credentialsFindUnique.mockResolvedValueOnce({
+      type: "openai",
+      workspaceId: "workspace",
+      data: "unreadable",
+      iv: "iv",
+    });
+    const block = buildChatCompletionBlock({ credentialsId: "openai-account" });
+    const response = await executeForgedBlock(block, {
+      state: buildStreamingStateAfterPreviousRun(block),
+      sessionStore: new SessionStore(),
+    });
+    expect(response.clientSideActions).toBeUndefined();
+    expect(
+      response.newSessionState?.typebotsQueue[0].typebot.variables[0].value,
+    ).toBeNull();
+    expect(response.logs?.[0].status).toBe("error");
+  });
+
   it("streams the assistant message when the selected OpenAI account belongs to the workspace", async () => {
     credentialsFindUnique.mockResolvedValueOnce({
+      type: "openai",
       workspaceId: "workspace",
       data: "encrypted",
       iv: "iv",

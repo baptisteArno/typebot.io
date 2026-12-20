@@ -60,7 +60,7 @@ describe("updateCredentials", () => {
 
     expect(userCredentialsUpdateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: "someone-else", userId: user.id },
+        where: { id: "someone-else", type: credentials.type, userId: user.id },
       }),
     );
     expect(captureException).toHaveBeenCalledWith(expect.anything(), {
@@ -92,6 +92,7 @@ describe("updateCredentials", () => {
       expect.objectContaining({
         where: {
           id: "other-workspace-credentials",
+          type: credentials.type,
           workspaceId: "workspace-id",
         },
       }),
@@ -108,6 +109,10 @@ describe("updateCredentials", () => {
         { context },
       ),
     ).toEqual({ credentialsId: "own" });
+    expect(userCredentialsUpdateMany).toHaveBeenCalledWith({
+      where: { id: "own", type: credentials.type, userId: user.id },
+      data: expect.objectContaining({ refreshReservationId: null }),
+    });
     expect(captureException).not.toHaveBeenCalled();
   });
 

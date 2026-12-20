@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import { env } from "@typebot.io/env";
+import { getSigningSecret } from "@typebot.io/env/getSigningSecret";
 import { z } from "zod";
 
 const stateDurationMs = 10 * 60 * 1000;
@@ -109,7 +110,7 @@ const getSafeRedirectPath = (redirectUrl: string | undefined) => {
 };
 
 const createStateSignature = (encodedPayload: string) =>
-  createHmac("sha256", env.ENCRYPTION_SECRET)
+  createHmac("sha256", getSigningSecret("SHEETS_STATE_SECRET"))
     .update(encodedPayload)
     .digest("base64url");
 

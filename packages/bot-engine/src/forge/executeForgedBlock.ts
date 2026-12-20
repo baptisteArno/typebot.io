@@ -109,18 +109,19 @@ export const executeForgedBlock = async (
       ? await getCredentials(credentialsId, state.workspaceId)
       : null;
     credentialsData =
-      credentialsId && credentials
+      credentialsId && credentials?.type === blockDef.id
         ? await decryptAndRefreshCredentialsData(
             {
               id: credentialsId,
               type: blockDef.id as Credentials["type"],
+              owner: { workspaceId: credentials.workspaceId },
               data: credentials.data,
               iv: credentials.iv,
             },
             "defaultClientEnvKeys" in blockDef.auth
               ? blockDef.auth.defaultClientEnvKeys
               : undefined,
-          )
+          ).catch(() => undefined)
         : undefined;
 
     if (!credentialsData) {

@@ -4,7 +4,7 @@ import type {
   OpenAICredentials,
 } from "@typebot.io/blocks-integrations/openai/schema";
 import type { SessionState } from "@typebot.io/chat-session/schemas";
-import { decryptV2 } from "@typebot.io/credentials/decryptV2";
+import { decrypt } from "@typebot.io/credentials/decrypt";
 import { getCredentials } from "@typebot.io/credentials/getCredentials";
 import { safeFetch } from "@typebot.io/lib/safeFetch";
 import { isNotEmpty } from "@typebot.io/lib/utils";
@@ -24,11 +24,11 @@ export const getOpenAIChatCompletionStream = async (
     options.credentialsId,
     state.workspaceId,
   );
-  if (!credentials) {
+  if (!credentials || credentials.type !== "openai") {
     console.error("Could not find credentials in database");
     return;
   }
-  const { apiKey } = (await decryptV2(
+  const { apiKey } = (await decrypt(
     credentials.data,
     credentials.iv,
   )) as OpenAICredentials["data"];

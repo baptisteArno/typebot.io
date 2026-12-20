@@ -35,6 +35,7 @@ export const getAuthorizedGoogleSheetsOAuthResources = async ({
     },
     select: {
       version: true,
+      updatedAt: true,
       groups: true,
       workspace: {
         select: {

@@ -18,7 +18,7 @@ Parameters marked with <span style={{color: '#ef5151'}}>\*</span> are required.
 | Parameter                                                         | Default | Description                                                                                                                                                                                                               |
 | ----------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | DATABASE_URL <span style={{color: '#ef5151'}}>\*</span>           |         | The database URL                                                                                                                                                                                                          |
-| ENCRYPTION_SECRET <span style={{color: '#ef5151'}}>\*</span>      |         | A 256-bit key used to encrypt sensitive data. It is strongly recommended to [generate](./deploy/docker#2-add-the-required-configuration) a new one. The secret should be the same between builder and viewer.             |
+| ENCRYPTION_SECRET <span style={{color: '#ef5151'}}>\*</span>      |         | Original 32-byte key shared by builder and viewer. Required until retirement. Never overwrite it while historical credentials still need it.             |
 | NEXTAUTH_URL <span style={{color: '#ef5151'}}>\*</span>           |         | The builder base URL. Should be the publicly accessible URL (i.e. `https://typebot.domain.com`)                                                                                                                           |
 | NEXT_PUBLIC_VIEWER_URL <span style={{color: '#ef5151'}}>\*</span> |         | The viewer base URL. Should be the publicly accessible URL (i.e. `https://bot.domain.com`)                                                                                                                                |
 | ADMIN_EMAIL                                                       |         | The email that will get an `UNLIMITED` plan on user creation. The associated user will be able to bypass database rules. You can provide multiple emails separated by a comma without spaces.                             |
@@ -30,6 +30,14 @@ Parameters marked with <span style={{color: '#ef5151'}}>\*</span> are required.
 | CHAT_API_TIMEOUT                                                  |         | The chat API execution timeout (in ms). It limits the chat API exection time. Useful to avoid getting stuck into an unwanted infinite loop. Note that it does not apply to known long-running blocks like OpenAI or else. |
 
 For previews, the first URL in `NEXT_PUBLIC_VIEWER_URL` must use a different hostname from `NEXTAUTH_URL`. A different port is not enough because browser cookies ignore ports. For example, locally use `NEXTAUTH_URL=http://localhost:3000` and `NEXT_PUBLIC_VIEWER_URL=http://127.0.0.1:3001`.
+
+### Credential key rotation
+
+Existing installations can keep using only `ENCRYPTION_SECRET`. To rotate, first apply the schema changes for OAuth refresh reservations. Keep a tested backup. Configure a separate random 32-byte value encoded as 64 lowercase hexadecimal characters for each of `CREDENTIALS_KEY_1`, `AUTH_SESSION_SECRET`, `SHEETS_STATE_SECRET`, `UPLOAD_SIGNING_SECRET`, `WHATSAPP_MEDIA_SECRET` and `WHATSAPP_VERIFY_TOKEN`. Use matching settings across all services. Switching signing keys invalidates previous signatures. Restart pending sign-ins and Sheets authorizations, regenerate signed links and update WhatsApp verification.
+
+1. Set `CREDENTIALS_PHASE=prepare` with the original key still present. All readers must support both formats before any writer changes. Writes still use the original format.
+2. Set `CREDENTIALS_PHASE=active` to write with the new key. Existing rows need a separate migration. Keep both keys until every writer uses the new format and both user and workspace credentials have been migrated and verified. Only roll back to versions that read both formats.
+3. Set `CREDENTIALS_PHASE=retired` and remove `ENCRYPTION_SECRET` together. Historical rows will no longer open. Plan restoration of older backups separately.
 
 ## Email (Auth, notifications)
 
@@ -329,7 +337,7 @@ In order to be able to test your bot on WhatsApp from the Preview drawer, you ne
 
 ## 4. Set up the webhook
 
-1. Head over to `Quickstart > Configuration`. Edit the webhook URL to `$NEXTAUTH_URL/api/v1/whatsapp/preview/webhook`. Set the Verify token to `$ENCRYPTION_SECRET` and click on `Verify and save`.
+1. Head over to `Quickstart > Configuration`. Edit the webhook URL to `$NEXTAUTH_URL/api/v1/whatsapp/preview/webhook`. Set the Verify token to `$WHATSAPP_VERIFY_TOKEN` (or `$ENCRYPTION_SECRET` on installations without rotation settings) and click on `Verify and save`.
 2. Add the `messages` webhook field.
 
 ## 5. Set up the message template

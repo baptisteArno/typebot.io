@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { env } from "@typebot.io/env";
+import { getSigningSecret } from "@typebot.io/env/getSigningSecret";
 import { z } from "zod";
 
 export const subscribePreviewWebhookInputSchema = z.object({
@@ -12,7 +12,7 @@ export const handleSubscribePreviewWebhook = async ({
 }: {
   input: z.infer<typeof subscribePreviewWebhookInputSchema>;
 }) => {
-  if (token !== env.ENCRYPTION_SECRET)
+  if (token !== getSigningSecret("WHATSAPP_VERIFY_TOKEN"))
     throw new ORPCError("UNAUTHORIZED", { message: "Unauthorized" });
   return Number(challenge);
 };

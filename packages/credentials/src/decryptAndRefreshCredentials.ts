@@ -1,13 +1,18 @@
 import { forgedBlocks } from "@typebot.io/forge-repository/definitions";
 import { ky } from "@typebot.io/lib/ky";
-import { parseUnknownError } from "@typebot.io/lib/parseUnknownError";
-import prisma from "@typebot.io/prisma";
 import { decrypt } from "./decrypt";
 import { encrypt } from "./encrypt";
+import { reserveRefresh } from "./reserveRefresh";
 import type { Credentials } from "./schemas";
 
 export const decryptAndRefreshCredentialsData = async (
-  credentials: Pick<Credentials, "id" | "data" | "iv" | "type">,
+  credentials: {
+    id: string;
+    data: string;
+    iv: string;
+    type: Credentials["type"];
+    owner: { userId: string } | { workspaceId: string };
+  },
   defaultClientEnvKeys:
     | {
         id: string;
@@ -19,7 +24,13 @@ export const decryptAndRefreshCredentialsData = async (
   const decryptedData = await decrypt(credentials.data, credentials.iv);
   const blockDef = forgedBlocks[credentials.type as keyof typeof forgedBlocks];
   if (blockDef.auth?.type === "oauth") {
-    const { customClient, refreshToken, expiryDate } = decryptedData as {
+    const {
+      customClient,
+      client: storedClient,
+      refreshToken,
+      expiryDate,
+    } = decryptedData as {
+      client?: { id: string; secret: string };
       customClient?: {
         id: string;
         secret: string;
@@ -29,6 +40,7 @@ export const decryptAndRefreshCredentialsData = async (
     };
     const client =
       customClient ||
+      storedClient ||
       (defaultClientEnvKeys
         ? {
             id: process.env[defaultClientEnvKeys.id],
@@ -36,7 +48,8 @@ export const decryptAndRefreshCredentialsData = async (
           }
         : undefined);
 
-    if (!client) throw new Error("No client found for oauth block");
+    if (!client?.id || !client.secret)
+      throw new Error("No client found for oauth block");
 
     if (expiryDate && expiryDate > Date.now())
       return {
@@ -44,7 +57,9 @@ export const decryptAndRefreshCredentialsData = async (
         client,
       };
 
+    if (!refreshToken) throw new Error("Missing OAuth refresh token");
     try {
+      const commit = await reserveRefresh(credentials);
       const tokens = await ky
         .post(blockDef.auth.tokenUrl, {
           json: {
@@ -62,40 +77,32 @@ export const decryptAndRefreshCredentialsData = async (
         !("access_token" in tokens) ||
         !("expires_in" in tokens) ||
         typeof tokens.access_token !== "string" ||
-        typeof tokens.expires_in !== "number"
+        typeof tokens.expires_in !== "number" ||
+        !tokens.access_token ||
+        !Number.isFinite(tokens.expires_in) ||
+        tokens.expires_in <= 0
       )
         throw new Error("Invalid tokens returned from the auth provider");
 
+      const rotated =
+        "refresh_token" in tokens ? tokens.refresh_token : undefined;
+      if (rotated !== undefined && (typeof rotated !== "string" || !rotated))
+        throw new Error("Invalid refresh token");
       const newTokens = {
         accessToken: tokens.access_token,
-        refreshToken,
+        refreshToken: rotated ?? refreshToken,
         expiryDate: Date.now() + (tokens.expires_in ?? 0) * 1000,
       };
 
-      const { encryptedData, iv } = await encrypt({
-        ...newTokens,
-        client,
-      });
-
-      await prisma.credentials.update({
-        where: { id: credentials.id },
-        data: {
-          data: encryptedData,
-          iv,
-        },
-      });
-
+      await commit(await encrypt({ ...decryptedData, ...newTokens }));
       return {
         ...newTokens,
         client,
       };
-    } catch (err) {
-      const parsedError = await parseUnknownError({
-        err,
-        context: "token exchange",
-      });
-      console.error(parsedError);
-      throw new Error(parsedError.description);
+    } catch {
+      throw new Error(
+        "OAuth refresh failed. Check the connection before retrying.",
+      );
     }
   }
   return decryptedData;

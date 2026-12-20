@@ -55,10 +55,12 @@ export const handleUpdateCredentials = async ({
     const { count } = await prisma.userCredentials.updateMany({
       where: {
         id: input.credentialsId,
+        type: input.credentials.type,
         userId: user.id,
       },
       data: {
         name: input.credentials.name,
+        refreshReservationId: null,
         data: encryptedData,
         iv,
       },
@@ -85,10 +87,12 @@ export const handleUpdateCredentials = async ({
   const { count } = await prisma.credentials.updateMany({
     where: {
       id: input.credentialsId,
+      type: input.credentials.type,
       workspaceId: input.workspaceId,
     },
     data: {
       name: input.credentials.name,
+      refreshReservationId: null,
       data: encryptedData,
       iv,
     },

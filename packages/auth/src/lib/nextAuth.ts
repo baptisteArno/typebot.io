@@ -1,4 +1,5 @@
 import { env } from "@typebot.io/env";
+import { getSigningSecret } from "@typebot.io/env/getSigningSecret";
 import { datesAreOnSameDay } from "@typebot.io/lib/datesAreOnSameDay";
 import { getIp } from "@typebot.io/lib/getIp";
 import { isDefined } from "@typebot.io/lib/utils";
@@ -24,7 +25,7 @@ export const SET_TYPEBOT_COOKIE_HEADER = "Set-Typebot-Cookie" as const;
 
 const nextAuth = NextAuth((req) => ({
   adapter: createAuthPrismaAdapter(prisma),
-  secret: env.ENCRYPTION_SECRET,
+  secret: getSigningSecret("AUTH_SESSION_SECRET"),
   providers,
   trustHost: env.VERCEL_GIT_COMMIT_SHA ? undefined : true,
   pages: {

@@ -170,6 +170,7 @@ model CustomDomain {
 
 model Credentials {
   id          String    @id @default(cuid())
+  refreshReservationId   String?
   createdAt   DateTime  @default(now())
   workspaceId String
   data        String    @db.Text
@@ -183,6 +184,7 @@ model Credentials {
 
 model UserCredentials {
   id        String   @id @default(cuid())
+  refreshReservationId String?
   createdAt DateTime @default(now())
   userId    String
   data      String   @db.Text

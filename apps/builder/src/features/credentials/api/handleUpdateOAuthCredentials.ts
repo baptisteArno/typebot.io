@@ -50,16 +50,6 @@ export const handleUpdateOAuthCredentials = async ({
       message: "No client ID or secret provided or default client not set",
     });
 
-  const tokens = await exchangeCodeForTokens({
-    tokenUrl: blockDef.auth.tokenUrl,
-    client,
-    code: input.code,
-  });
-
-  const { encryptedData, iv } = await encrypt({
-    ...tokens,
-    client: input.customClient,
-  });
   const existingCredentials = await prisma.credentials.findUnique({
     where: {
       id: input.credentialsId,
@@ -73,6 +63,16 @@ export const handleUpdateOAuthCredentials = async ({
       message: "Credentials not found in this workspace",
     });
 
+  const tokens = await exchangeCodeForTokens({
+    tokenUrl: blockDef.auth.tokenUrl,
+    client,
+    code: input.code,
+  });
+
+  const { encryptedData, iv } = await encrypt({
+    ...tokens,
+    client: input.customClient,
+  });
   const updatedCredentials = await prisma.credentials.update({
     where: {
       id: input.credentialsId,
@@ -82,6 +82,7 @@ export const handleUpdateOAuthCredentials = async ({
       name: input.name,
       type: input.blockType,
       data: encryptedData,
+      refreshReservationId: null,
       iv,
     },
     select: {

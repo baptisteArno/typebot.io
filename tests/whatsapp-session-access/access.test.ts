@@ -37,7 +37,7 @@ const findTypebotToStart = mock(async () => {
   throw new Error("Unexpected typebot lookup");
 });
 const stream = mock(
-  async () =>
+  async (): Promise<ReadableStream | undefined> =>
     new ReadableStream({
       start(controller) {
         controller.enqueue(new TextEncoder().encode("synthetic stream"));
@@ -85,9 +85,6 @@ mock.module("@typebot.io/credentials/getCredentials", () => ({
   getCredentials: async () => {
     throw new Error("Unexpected credentials lookup");
   },
-}));
-mock.module("@typebot.io/credentials/decryptV2", () => ({
-  decryptV2: async () => ({}),
 }));
 mock.module("@typebot.io/credentials/decrypt", () => ({
   decrypt: async () => ({}),
@@ -343,10 +340,30 @@ test("viewer streaming route returns no stream for WhatsApp", async () => {
     }),
     { params: Promise.resolve({ sessionId: session!.id }) },
   );
-  // Legacy viewer route encodes errors in JSON and retains HTTP 200.
+  expect(response.status).toBe(404);
   expect(await response.json()).toEqual({
     status: 404,
     message: "Could not find session",
   });
   expect(stream).not.toHaveBeenCalled();
+});
+
+test("viewer streaming route returns HTTP 404 for missing historical credentials", async () => {
+  session = makeSession(false, "result");
+  stream.mockResolvedValueOnce(undefined);
+  const { POST } = await import(
+    "../../apps/viewer/src/app/api/v2/sessions/[sessionId]/streamMessage/route"
+  );
+  const response = await POST(
+    new Request("http://localhost/api/v2/sessions/test/streamMessage", {
+      method: "POST",
+      body: JSON.stringify({ messages: [] }),
+    }),
+    { params: Promise.resolve({ sessionId: session.id }) },
+  );
+  expect(response.status).toBe(404);
+  expect(await response.json()).toMatchObject({
+    status: 404,
+    message: "Credentials not found",
+  });
 });

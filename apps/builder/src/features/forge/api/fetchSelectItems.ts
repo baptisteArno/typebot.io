@@ -34,22 +34,29 @@ export const fetchSelectItems = authenticatedProcedure
     ]),
   )
   .handler(async ({ input, context: { user } }) => {
+    if (
+      input.options?.credentialsId != null &&
+      typeof input.options.credentialsId !== "string"
+    )
+      return { items: [] };
     let credentials:
-      | { id: string; data: string; iv: string }
+      | { id: string; type: string; data: string; iv: string }
       | null
       | undefined;
     if (input.scope === "user") {
-      credentials = await prisma.userCredentials.findFirst({
-        where: {
-          userId: user.id,
-          id: input.options.credentialsId,
-        },
-        select: {
-          id: true,
-          data: true,
-          iv: true,
-        },
-      });
+      if (input.options?.credentialsId)
+        credentials = await prisma.userCredentials.findFirst({
+          where: {
+            userId: user.id,
+            id: input.options.credentialsId,
+          },
+          select: {
+            id: true,
+            data: true,
+            iv: true,
+            type: true,
+          },
+        });
     } else {
       const workspace = await prisma.workspace.findFirst({
         where: { id: input.workspaceId },
@@ -60,7 +67,7 @@ export const fetchSelectItems = authenticatedProcedure
               role: true,
             },
           },
-          credentials: input.options.credentialsId
+          credentials: input.options?.credentialsId
             ? {
                 where: {
                   id: input.options.credentialsId,
@@ -69,6 +76,7 @@ export const fetchSelectItems = authenticatedProcedure
                   id: true,
                   data: true,
                   iv: true,
+                  type: true,
                 },
               }
             : undefined,
@@ -81,12 +89,18 @@ export const fetchSelectItems = authenticatedProcedure
       credentials = workspace.credentials?.at(0);
     }
 
+    if (credentials && credentials.type !== input.integrationId)
+      return { items: [] };
     const blockDef = forgedBlocks[input.integrationId];
 
     const credentialsData = credentials
       ? await decryptAndRefreshCredentialsData(
           {
             ...credentials,
+            owner:
+              input.scope === "user"
+                ? { userId: user.id }
+                : { workspaceId: input.workspaceId },
             type: input.integrationId as Credentials["type"],
           },
           blockDef.auth && "defaultClientEnvKeys" in blockDef.auth
