@@ -6,28 +6,30 @@ import { parseGroups } from "@typebot.io/groups/helpers/parseGroups";
 import prisma from "@typebot.io/prisma";
 import type { Prisma } from "@typebot.io/prisma/types";
 import type { User } from "@typebot.io/user/schemas";
-import { OAuth2Client } from "google-auth-library";
 import { cookies } from "next/headers";
 import { z } from "zod";
+import type { GoogleSheetsReconnectResult } from "../googleSheetsReconnectResult";
+import { exchangeGoogleSheetsCode } from "./exchangeGoogleSheetsCode";
 import { getAuthorizedGoogleSheetsOAuthResources } from "./getAuthorizedGoogleSheetsOAuthResources";
 import {
   clearGoogleSheetsOAuthStateCookie,
   googleSheetsOAuthStateCookieName,
   parseGoogleSheetsOAuthState,
 } from "./googleSheetsOAuthState";
-import { googleSheetsScopes } from "./handleGetConsentUrl";
+import { reconnectGoogleSheets } from "./reconnectGoogleSheets";
 
 export const handleCallbackInputSchema = z.object({
-  code: z.string(),
+  code: z.string().optional(),
+  error: z.string().optional(),
   state: z.string(),
 });
 
 export const handleHandleCallback = async ({
-  input: { code, state },
+  input: { code, state, error },
   context: { user },
 }: {
   input: z.infer<typeof handleCallbackInputSchema>;
-  context: { user: Pick<User, "id"> };
+  context: { user: Pick<User, "id" | "email"> };
 }) => {
   const oauthState = parseGoogleSheetsOAuthState(state);
   const stateCookie = (await cookies()).get(googleSheetsOAuthStateCookieName);
@@ -37,41 +39,36 @@ export const handleHandleCallback = async ({
       message: "Invalid OAuth state",
     });
 
+  if (oauthState.reconnect) {
+    const result: GoogleSheetsReconnectResult =
+      code && !error
+        ? await reconnectGoogleSheets({
+            ...oauthState.reconnect,
+            workspaceId: oauthState.workspaceId,
+            user,
+            code,
+          }).catch(() => "failed" as const)
+        : "cancelled";
+    return {
+      headers: {
+        location: `/w/${encodeURIComponent(oauthState.workspaceId)}/typebots?sheetsReconnect=${result}`,
+        "set-cookie": clearGoogleSheetsOAuthStateCookie(),
+      },
+    };
+  }
+  if (!code || error)
+    throw new ORPCError("BAD_REQUEST", {
+      message: "Restart the Google Sheets connection.",
+    });
+
   const { typebot } = await getAuthorizedGoogleSheetsOAuthResources({
     workspaceId: oauthState.workspaceId,
     typebotId: oauthState.typebotId,
     user,
   });
 
-  const oauth2Client = new OAuth2Client(
-    env.GOOGLE_SHEETS_CLIENT_ID,
-    env.GOOGLE_SHEETS_CLIENT_SECRET,
-    `${env.NEXTAUTH_URL}/api/credentials/google-sheets/callback`,
-  );
-
-  const { tokens } = await oauth2Client.getToken(code);
-  if (!tokens?.access_token) {
-    throw new ORPCError("INTERNAL_SERVER_ERROR", {
-      message: "Error getting oAuth tokens",
-    });
-  }
-
-  oauth2Client.setCredentials(tokens);
-  const { email, scopes } = await oauth2Client.getTokenInfo(
-    tokens.access_token,
-  );
-
-  if (!email)
-    throw new ORPCError("BAD_REQUEST", {
-      message: "Couldn't get email from getTokenInfo",
-    });
-
-  if (googleSheetsScopes.some((scope) => !scopes.includes(scope)))
-    throw new ORPCError("BAD_REQUEST", {
-      message: "User didn't accepted required scopes",
-    });
-
-  const { encryptedData, iv } = await encrypt(tokens);
+  const { email, data } = await exchangeGoogleSheetsCode(code);
+  const { encryptedData, iv } = await encrypt(data);
   const credentials = {
     name: email,
     type: "google sheets",
