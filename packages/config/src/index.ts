@@ -1,15 +1,34 @@
 import {
   Config,
+  ConfigProvider,
+  DateTime,
   Effect,
   Layer,
-  type Option,
-  type Redacted,
+  Option,
+  Redacted,
   ServiceMap,
 } from "effect";
 
+// Validate after redaction so serialized schema errors cannot include the raw header.
+const rpcSecretConfig = (name: string) =>
+  Config.redacted(name).pipe(
+    Config.mapOrFail((secret) => {
+      const value = Redacted.value(secret);
+      if (
+        !/^[ -~]+$/.test(value) ||
+        value.trim() !== value ||
+        value.includes(",")
+      )
+        return invalidRpcConfig(
+          `Invalid ${name}: expected a single printable ASCII header value`,
+        );
+      return Effect.succeed(secret);
+    }),
+  );
+
 const WorkflowsRpcClientConfigSchema = Config.all({
   rpcUrl: Config.url("WORKFLOWS_RPC_URL").pipe(Config.option),
-  rpcSecret: Config.redacted("WORKFLOWS_RPC_SECRET"),
+  rpcSecret: rpcSecretConfig("WORKFLOWS_RPC_SECRET"),
 });
 
 type WorkflowsRpcClientConfigService = {
@@ -29,25 +48,58 @@ export class WorkflowsRpcClientConfig extends ServiceMap.Service<
   );
 }
 
-const WorkflowsServerConfigSchema = Config.all({
-  port: Config.number("WORKFLOWS_SERVER_PORT").pipe(Config.withDefault(3000)),
-  rpcSecret: Config.redacted("WORKFLOWS_RPC_SECRET"),
-});
+const loadWorkflowsServerConfig = Effect.gen(function* () {
+  const { port, rpcSecret, nextSecret, expiresAt } = yield* Config.all({
+    port: Config.number("WORKFLOWS_SERVER_PORT").pipe(Config.withDefault(3000)),
+    rpcSecret: rpcSecretConfig("WORKFLOWS_RPC_SECRET"),
+    nextSecret: rpcSecretConfig("WORKFLOWS_RPC_NEXT_SECRET").pipe(
+      Config.option,
+    ),
+    expiresAt: Config.string("WORKFLOWS_RPC_SECRET_EXPIRES_AT").pipe(
+      Config.option,
+    ),
+  });
 
-type WorkflowsServerConfigService = {
-  port: number;
-  rpcSecret: Redacted.Redacted<string>;
-};
+  if (Option.isNone(nextSecret) && Option.isNone(expiresAt))
+    return { port, rpcSecret, rotation: undefined };
+
+  if (
+    Option.isNone(nextSecret) ||
+    Option.isNone(expiresAt) ||
+    Redacted.value(nextSecret.value) === Redacted.value(rpcSecret)
+  )
+    return yield* invalidRpcConfig(
+      "RPC rotation requires a distinct WORKFLOWS_RPC_NEXT_SECRET and WORKFLOWS_RPC_SECRET_EXPIRES_AT",
+    );
+
+  const currentSecretExpiresAt = DateTime.make(expiresAt.value);
+  if (
+    Option.isNone(currentSecretExpiresAt) ||
+    DateTime.formatIso(currentSecretExpiresAt.value) !== expiresAt.value
+  )
+    return yield* invalidRpcConfig(
+      "WORKFLOWS_RPC_SECRET_EXPIRES_AT must use YYYY-MM-DDTHH:mm:ss.sssZ",
+    );
+
+  return {
+    port,
+    rpcSecret,
+    rotation: {
+      nextSecret: nextSecret.value,
+      currentSecretExpiresAt: DateTime.toEpochMillis(
+        currentSecretExpiresAt.value,
+      ),
+    },
+  };
+});
 
 export class WorkflowsServerConfig extends ServiceMap.Service<
   WorkflowsServerConfig,
-  WorkflowsServerConfigService
+  Effect.Success<typeof loadWorkflowsServerConfig>
 >()("@typebot/WorkflowsServerConfig") {
   static readonly layer = Layer.effect(
     WorkflowsServerConfig,
-    Effect.gen(function* () {
-      return WorkflowsServerConfig.of(yield* WorkflowsServerConfigSchema);
-    }),
+    loadWorkflowsServerConfig,
   );
 }
 
@@ -88,3 +140,8 @@ export class NextAuthConfig extends ServiceMap.Service<
     }),
   );
 }
+
+const invalidRpcConfig = (message: string) =>
+  Effect.fail(
+    new Config.ConfigError(new ConfigProvider.SourceError({ message })),
+  );

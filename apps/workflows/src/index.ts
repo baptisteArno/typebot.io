@@ -10,7 +10,6 @@ import {
   WorkflowsDatabaseConfig,
   WorkflowsServerConfig,
 } from "@typebot.io/config";
-import { RPC_SECRET_HEADER_KEY } from "@typebot.io/config/constants";
 import { NodemailerClientLayer } from "@typebot.io/lib/nodemailer/NodemailerClient";
 import { RedisClientLayer } from "@typebot.io/lib/redis/RedisClient";
 import { S3UploadClientLayer } from "@typebot.io/lib/s3/S3UploadClient";
@@ -38,15 +37,10 @@ import {
   StartUserOnboardingWorkflow,
   StartUserOnboardingWorkflowLayer,
 } from "@typebot.io/user/workflows/startUserOnboardingWorkflow";
-import { Effect, Equivalence, Layer, Redacted } from "effect";
+import { Effect, Layer } from "effect";
 import { ClusterWorkflowEngine } from "effect/unstable/cluster";
-import {
-  HttpRouter,
-  HttpServerRequest,
-  HttpServerResponse,
-} from "effect/unstable/http";
-import { RpcSerialization, RpcServer } from "effect/unstable/rpc";
 import { reportFatalCauseToSentry } from "./reportFatalCauseToSentry";
+import { WorkflowsHttpServer } from "./WorkflowsHttpServer";
 
 const WorkflowEngineLayer = ClusterWorkflowEngine.layer.pipe(
   Layer.provideMerge(BunClusterSocket.layer()),
@@ -72,37 +66,6 @@ const PrismaLayer = Layer.provide(
   PrismaService.layer,
   Layer.succeed(PrismaClientService, prisma),
 );
-
-const AuthMiddleware = HttpRouter.middleware(
-  Effect.gen(function* () {
-    const { rpcSecret: expectedRpcSecret } = yield* WorkflowsServerConfig;
-
-    return Effect.fn(function* (httpEffect) {
-      const request = yield* HttpServerRequest.HttpServerRequest;
-      const rpcSecret = Redacted.make(request.headers[RPC_SECRET_HEADER_KEY]);
-
-      if (
-        !rpcSecret ||
-        !Redacted.makeEquivalence(Equivalence.String)(
-          rpcSecret,
-          expectedRpcSecret,
-        )
-      ) {
-        return yield* HttpServerResponse.json(
-          {
-            error: "Unauthorized",
-            message: "Missing or invalid authorization header",
-          },
-          { status: 401 },
-        );
-      }
-
-      return yield* httpEffect;
-    });
-  }),
-).layer;
-
-const WorkflowsRpcGroup = ResultsWorkflowsRpc.merge(UsersWorkflowsRpc);
 
 const ResultsWorkflowsRpcLayer = ResultsWorkflowsRpc.toLayer(
   Effect.succeed({
@@ -153,29 +116,9 @@ const UsersWorkflowsRpcLayer = UsersWorkflowsRpc.toLayer(
   }),
 );
 
-const WorkflowsRpcRouterLayer = RpcServer.layerHttp({
-  group: WorkflowsRpcGroup,
-  path: "/rpc",
-  protocol: "http",
-}).pipe(
+const Main = WorkflowsHttpServer.pipe(
   Layer.provide(ResultsWorkflowsRpcLayer),
   Layer.provide(UsersWorkflowsRpcLayer),
-  Layer.provide(AuthMiddleware),
-  Layer.provide(RpcSerialization.layerNdjson),
-);
-
-const HealthRoute = HttpRouter.add(
-  "GET",
-  "/healthz",
-  HttpServerResponse.json({
-    status: "ok",
-    timestamp: new Date().toISOString(),
-  }),
-);
-
-const Routes = Layer.mergeAll(HealthRoute, WorkflowsRpcRouterLayer);
-
-const Main = HttpRouter.serve(Routes).pipe(
   Layer.provide(WorkflowLayer),
   Layer.provide(ResultsServiceLayer),
   Layer.provide(TypebotServiceLayer),

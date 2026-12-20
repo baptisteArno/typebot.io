@@ -19,7 +19,9 @@
   "dependencies": {
     "effect": "4.0.0-beta.38"
   },
-  "scripts": {},
+  "scripts": {
+    "test": "bun test"
+  },
   "devDependencies": {
     "@testcontainers/postgresql": "^11.13.0"
   }
