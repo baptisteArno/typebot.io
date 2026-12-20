@@ -2,6 +2,9 @@
   "name": "root",
   "version": "3.12.0",
   "private": true,
+  "overrides": {
+    "next": "15.5.31"
+  },
   "workspaces": [
     "packages/*",
     "packages/deprecated/*",

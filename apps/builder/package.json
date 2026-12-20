@@ -80,7 +80,7 @@
     "mailchecker": "^6.0.16",
     "micro-cors": "^0.1.1",
     "nanoid": "^5.1.5",
-    "next": "^15.3.0",
+    "next": "15.5.31",
     "next-auth": "^5.0.0-beta.28",
     "nextjs-cors": "^2.1.2",
     "nodemailer": "^7.0.6",
