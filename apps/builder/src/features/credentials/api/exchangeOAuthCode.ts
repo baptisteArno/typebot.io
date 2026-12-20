@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { encrypt } from "@typebot.io/credentials/encrypt";
+import { googleAccountSchema } from "@typebot.io/credentials/googleAccountSchema";
 import { env } from "@typebot.io/env";
 import { getRuntimeVariable } from "@typebot.io/env/getRuntimeVariable";
 import { ky } from "@typebot.io/lib/ky";
@@ -32,6 +32,7 @@ export const exchangeOAuthCode = async ({
 
   const response = await ky
     .post(auth.tokenUrl, {
+      redirect: "error",
       json: {
         grant_type: "authorization_code",
         code,
@@ -59,12 +60,17 @@ export const exchangeOAuthCode = async ({
       message: "Reconnect and grant Gmail access to use this account.",
     });
 
-  return encrypt({
+  const googleAccount =
+    blockType === "gmail"
+      ? await getGoogleAccount(tokens.data.access_token)
+      : undefined;
+  return {
+    googleAccount,
     accessToken: tokens.data.access_token,
     refreshToken: tokens.data.refresh_token,
     expiryDate: Date.now() + tokens.data.expires_in * 1000,
     customClient,
-  });
+  };
 };
 
 const tokenResponse = z.object({
@@ -73,3 +79,23 @@ const tokenResponse = z.object({
   refresh_token: z.string().min(1),
   expires_in: z.number().positive(),
 });
+
+const getGoogleAccount = async (accessToken: string) => {
+  const response = await ky
+    .get("https://openidconnect.googleapis.com/v1/userinfo", {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      redirect: "error",
+      retry: 0,
+    })
+    .json()
+    .catch(() => undefined);
+  const account = googleAccountSchema
+    .extend({ email_verified: z.literal(true) })
+    .safeParse(response);
+  if (!account.success)
+    throw new ORPCError("BAD_REQUEST", {
+      message:
+        "Google could not verify this email address. Reconnect with a verified Google account.",
+    });
+  return { sub: account.data.sub, email: account.data.email };
+};

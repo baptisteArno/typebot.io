@@ -1,4 +1,5 @@
 import { ORPCError } from "@orpc/server";
+import { encrypt } from "@typebot.io/credentials/encrypt";
 import prisma from "@typebot.io/prisma";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
@@ -48,7 +49,7 @@ export const handleCreateOAuthCredentials = async ({
     if (!workspace || isWriteWorkspaceForbidden(workspace, user))
       throw new ORPCError("NOT_FOUND", { message: "Workspace not found" });
   }
-  const { encryptedData, iv } = await exchangeOAuthCode(input);
+  const { encryptedData, iv } = await encrypt(await exchangeOAuthCode(input));
   if (input.scope === "user") {
     const createdCredentials = await prisma.userCredentials.create({
       data: {
