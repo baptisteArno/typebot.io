@@ -652,20 +652,37 @@ describe("Connection replacement", () => {
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(personal.update.mock.calls).toHaveLength(0);
   });
-  const dialogHealth = (status: string) => ({
-    health_status: {
-      entities: [
-        { entity_type: "PHONE_NUMBER", id: "123", can_send_message: status },
-      ],
-    },
-  });
-  const dialogResponse = (numbers: readonly string[], status: string) =>
-    get.mockImplementation((url) => ({
-      json: async () =>
-        url.endsWith("/health_status")
-          ? dialogHealth(status)
-          : { numbers_on_this_waba: numbers },
-    }));
+  const dialogResponse = (status: string, displayNumber?: string) =>
+    get.mockImplementation((url, options) =>
+      ky.get(url, {
+        ...options,
+        fetch: async (request: Request) => {
+          const { pathname, searchParams } = new URL(request.url);
+          if (pathname !== "/health_status")
+            return new Response(null, { status: 500 });
+          return Response.json({
+            display_phone_number:
+              searchParams.get("fields") === "display_phone_number"
+                ? displayNumber
+                : undefined,
+            health_status: {
+              entities: [
+                {
+                  entity_type: "PHONE_NUMBER",
+                  id: "123",
+                  can_send_message: status,
+                },
+                {
+                  entity_type: "WABA",
+                  id: "456",
+                  can_send_message: "AVAILABLE",
+                },
+              ],
+            },
+          });
+        },
+      }),
+    );
   const boundDialog = { ...dialog, dialogPhoneNumberId: "123" };
   const rotateDialog = async (saved: object) =>
     rotate(await setup(saved), { provider: "360dialog", apiKey: "candidate" });
@@ -675,8 +692,11 @@ describe("Connection replacement", () => {
     ["LIMITED", dialog],
     ["LIMITED", boundDialog],
   ] as const) {
-    it(`rotates a ${status} 360dialog key with a ${saved === dialog ? "display number" : "saved ID"} and keeps the secret`, async () => {
-      dialogResponse(["15550102030"], status);
+    it(`rotates the key for a 360dialog number with status ${status} using its ${saved === dialog ? "display number" : "saved ID"} and keeps the secret`, async () => {
+      dialogResponse(
+        status,
+        saved === dialog ? "+1 (555) 010-2030" : undefined,
+      );
       await rotateDialog(saved);
       expect(await result()).toEqual({ ...boundDialog, apiKey: "candidate" });
     });
@@ -695,25 +715,46 @@ describe("Connection replacement", () => {
   const mismatch = "Use a 360dialog API key for the original phone number.";
   const unavailable =
     "We couldn't verify the phone number with 360dialog. Try again later.";
-  for (const [reason, numbers, saved, message] of [
-    [
-      "ambiguous",
-      [name, "15550102031"],
-      dialog,
-      "360dialog could not confirm a single phone number for this account. Your connection hasn't changed.",
-    ],
-    ["unrelated", ["15550102031"], dialog, mismatch],
-    ["changed", [name], { ...dialog, dialogPhoneNumberId: "other" }, mismatch],
+  for (const [reason, displayNumber, saved] of [
+    ["different display number", "15550102031", dialog],
+    ["different ID", name, { ...dialog, dialogPhoneNumberId: "other" }],
   ] as const) {
-    it(`refuses a LIMITED 360dialog key for a number that is ${reason}`, async () => {
-      dialogResponse(numbers, "LIMITED");
+    it(`refuses a LIMITED 360dialog key with a ${reason}`, async () => {
+      dialogResponse("LIMITED", displayNumber);
       await expect(rotateDialog(saved)).rejects.toMatchObject({
         code: "BAD_REQUEST",
-        message,
+        message: mismatch,
       });
       expect(personal.update.mock.calls).toHaveLength(0);
     });
   }
+  it("does not bind a 360dialog ID without the original display number", async () => {
+    dialogResponse("LIMITED");
+    await expect(rotateDialog(dialog)).rejects.toMatchObject({
+      code: "BAD_GATEWAY",
+      message: unavailable,
+    });
+    expect(personal.update.mock.calls).toHaveLength(0);
+  });
+  it("refuses ambiguous 360dialog phone IDs even when the display number matches", async () => {
+    get.mockReturnValueOnce({
+      json: async () => ({
+        display_phone_number: name,
+        health_status: {
+          entities: ["123", "456"].map((id) => ({
+            entity_type: "PHONE_NUMBER",
+            id,
+            can_send_message: "LIMITED",
+          })),
+        },
+      }),
+    });
+    await expect(rotateDialog(dialog)).rejects.toMatchObject({
+      code: "BAD_GATEWAY",
+      message: unavailable,
+    });
+    expect(personal.update.mock.calls).toHaveLength(0);
+  });
   for (const [status, code, message] of [
     [
       "BLOCKED",
@@ -723,7 +764,7 @@ describe("Connection replacement", () => {
     ["UNKNOWN", "BAD_GATEWAY", unavailable],
   ] as const) {
     it(`refuses a 360dialog number with status ${status}`, async () => {
-      dialogResponse([name], status);
+      dialogResponse(status);
       await expect(rotateDialog(boundDialog)).rejects.toMatchObject({
         code,
         message,
@@ -759,14 +800,12 @@ describe("Connection replacement", () => {
       expect(personal.update.mock.calls).toHaveLength(0);
     });
   }
-  it("reports a network failure during the WABA check without blaming the key", async () => {
-    get
-      .mockReturnValueOnce({ json: async () => dialogHealth("LIMITED") })
-      .mockReturnValueOnce({
-        json: async () => {
-          throw new TypeError("fetch failed");
-        },
-      });
+  it("reports a network failure during the health check without blaming the key", async () => {
+    get.mockReturnValueOnce({
+      json: async () => {
+        throw new TypeError("fetch failed");
+      },
+    });
     await expect(rotateDialog(dialog)).rejects.toMatchObject({
       code: "BAD_GATEWAY",
       message: unavailable,

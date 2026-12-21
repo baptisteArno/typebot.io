@@ -15,30 +15,32 @@ export const verifyDialog360ApiKey = async ({
   name: string;
   phoneNumberId?: string;
 }) => {
-  const get = (path: string) =>
-    ky
-      .get(dialog360BaseUrl + path, {
-        headers: { [dialog360AuthHeaderName]: apiKey },
-        redirect: "error",
-        retry: 0,
-      })
-      .json()
-      .catch((error: unknown) => {
-        const status =
-          error instanceof HTTPError ? error.response.status : undefined;
-        if (status === 401)
-          throw new RejectedRequestORPCError("BAD_REQUEST", {
-            message:
-              "360dialog rejected the API key. Check that it is active and belongs to this number.",
-          });
-        if (status === 403)
-          throw new RejectedRequestORPCError("BAD_REQUEST", {
-            message:
-              "360dialog blocked access to phone number verification. Contact 360dialog support.",
-          });
-        throw createVerificationUnavailableError();
-      });
-  const health = healthSchema.safeParse(await get("/health_status"));
+  const response = await ky
+    .get(`${dialog360BaseUrl}/health_status`, {
+      searchParams: phoneNumberId
+        ? undefined
+        : { fields: "display_phone_number" },
+      headers: { [dialog360AuthHeaderName]: apiKey },
+      redirect: "error",
+      retry: 0,
+    })
+    .json()
+    .catch((error: unknown) => {
+      const status =
+        error instanceof HTTPError ? error.response.status : undefined;
+      if (status === 401)
+        throw new RejectedRequestORPCError("BAD_REQUEST", {
+          message:
+            "360dialog rejected the API key. Check that it is active and belongs to this number.",
+        });
+      if (status === 403)
+        throw new RejectedRequestORPCError("BAD_REQUEST", {
+          message:
+            "360dialog blocked access to phone number verification. Contact 360dialog support.",
+        });
+      throw createVerificationUnavailableError();
+    });
+  const health = healthSchema.safeParse(response);
   if (!health.success) throw createVerificationUnavailableError();
   const phones = health.data.health_status.entities.filter(
     (entity) => entity.entity_type === "PHONE_NUMBER",
@@ -59,18 +61,9 @@ export const verifyDialog360ApiKey = async ({
     throw createVerificationUnavailableError();
   if (phoneNumberId) return phone.id;
 
-  // Before the first rotation we only have a display number. WABA membership
-  // alone cannot identify the channel when several numbers share it.
-  const waba = z
-    .object({ numbers_on_this_waba: z.array(z.string()) })
-    .safeParse(await get("/waba_webhook"));
-  if (!waba.success) throw createVerificationUnavailableError();
-  if (waba.data.numbers_on_this_waba.length !== 1)
-    throw new ORPCError("BAD_REQUEST", {
-      message:
-        "360dialog could not confirm a single phone number for this account. Your connection hasn't changed.",
-    });
-  if (!isSamePhoneNumber(name, waba.data.numbers_on_this_waba[0]))
+  const displayNumber = health.data.display_phone_number;
+  if (!displayNumber) throw createVerificationUnavailableError();
+  if (!isSamePhoneNumber(name, displayNumber))
     throw createPhoneNumberMismatchError();
   return phone.id;
 };
@@ -87,6 +80,7 @@ const createVerificationUnavailableError = () =>
   });
 
 const healthSchema = z.object({
+  display_phone_number: z.string().optional(),
   health_status: z.object({
     entities: z.array(
       z.object({
