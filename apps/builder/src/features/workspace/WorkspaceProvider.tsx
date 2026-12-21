@@ -9,6 +9,7 @@ import { toast } from "@/lib/toast";
 import { useTypebot } from "../editor/providers/TypebotProvider";
 import { useUser } from "../user/hooks/useUser";
 import type { InAppWorkspace } from "./api/handleGetWorkspace";
+import { workspaceSettingsRoute } from "./constants";
 import { parseNewName } from "./helpers/parseNewName";
 import { setWorkspaceIdInLocalStorage } from "./helpers/setWorkspaceIdInLocalStorage";
 
@@ -22,6 +23,8 @@ type WorkspaceUpdateProps = {
 const workspaceContext = createContext<{
   workspaces: Pick<Workspace, "id" | "name" | "icon" | "plan">[];
   workspace?: WorkspaceInApp;
+  isLoadingWorkspaces: boolean;
+  hasWorkspaceError: boolean;
   currentUserMode?: "read" | "write" | "guest";
   switchWorkspace: (workspaceId: string) => void;
   createWorkspace: (name?: string) => Promise<void>;
@@ -52,7 +55,7 @@ export const WorkspaceProvider = ({
 
   const { typebot } = useTypebot();
 
-  const { data: workspacesData } = useQuery(
+  const { data: workspacesData, isPending: isLoadingWorkspaces } = useQuery(
     orpc.workspace.listWorkspaces.queryOptions({
       enabled: !!user,
     }),
@@ -62,7 +65,7 @@ export const WorkspaceProvider = ({
     [workspacesData?.workspaces],
   );
 
-  const { data: workspaceData } = useQuery(
+  const { data: workspaceData, isError: hasWorkspaceError } = useQuery(
     orpc.workspace.getWorkspace.queryOptions({
       input: { workspaceId: workspaceId as string },
       enabled: !!workspaceId,
@@ -122,6 +125,12 @@ export const WorkspaceProvider = ({
       ? query.workspaceId?.toString()
       : undefined;
 
+    if (
+      pathname === workspaceSettingsRoute &&
+      !workspaces.some((item) => item.id === pathWorkspaceId)
+    )
+      return;
+
     if (workspaceId) {
       const currentWorkspace = workspaces.find(byId(workspaceId));
       // Workspace was just deleted
@@ -165,8 +174,17 @@ export const WorkspaceProvider = ({
   ]);
 
   useEffect(() => {
+    if (
+      pathname === workspaceSettingsRoute &&
+      query.workspaceId !== workspace?.id
+    )
+      return;
     if (workspace?.isSuspended) {
-      if (pathname === "/suspended") return;
+      if (
+        pathname === "/suspended" ||
+        (!workspace.isPastDue && pathname === workspaceSettingsRoute)
+      )
+        return;
       push("/suspended");
       return;
     }
@@ -175,7 +193,14 @@ export const WorkspaceProvider = ({
       push("/past-due");
       return;
     }
-  }, [pathname, push, workspace?.isPastDue, workspace?.isSuspended]);
+  }, [
+    pathname,
+    push,
+    query.workspaceId,
+    workspace?.id,
+    workspace?.isPastDue,
+    workspace?.isSuspended,
+  ]);
 
   const switchWorkspace = (newWorkspaceId: string) => {
     setWorkspaceIdInLocalStorage(newWorkspaceId);
@@ -209,6 +234,9 @@ export const WorkspaceProvider = ({
     <workspaceContext.Provider
       value={{
         workspaces,
+        isLoadingWorkspaces,
+        hasWorkspaceError:
+          hasWorkspaceError && workspaceId === query.workspaceId,
         workspace,
         currentUserMode: workspaceData?.currentUserMode,
         switchWorkspace,

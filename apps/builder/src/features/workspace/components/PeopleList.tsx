@@ -21,17 +21,21 @@ const OptimisticSpaceCreate = Schema.Struct({
   ),
 });
 
-export const PeopleList = () => {
+type Props = {
+  currentTab: "members" | "spaces";
+  isSpacesTabVisible: boolean;
+  onTabChange: (tab: "members" | "spaces") => void;
+};
+
+export const PeopleList = ({
+  currentTab,
+  isSpacesTabVisible,
+  onTabChange,
+}: Props) => {
   const { workspace } = useWorkspace();
 
-  const [currentTab, setCurrentTab] = useState("members");
   const [lastCreatedSpaceId, setLastCreatedSpaceId] = useState<string>();
 
-  const { data: spacesFeatureFlagData } = useQuery(
-    orpc.featureFlags.isEnabled.queryOptions({
-      input: { key: "spaces" },
-    }),
-  );
   const { data: membersData, isLoading: isMembersCountLoading } = useQuery(
     orpc.workspace.listMembersInWorkspace.queryOptions({
       input: { workspaceId: workspace?.id ?? "" },
@@ -48,10 +52,7 @@ export const PeopleList = () => {
   const { data: spacesData, refetch: refetchSpaces } = useQuery(
     orpc.spaces.list.queryOptions({
       input: { workspaceId: workspace?.id ?? "" },
-      enabled:
-        spacesFeatureFlagData?.enabled === true &&
-        currentTab === "spaces" &&
-        !!workspace?.id,
+      enabled: currentTab === "spaces" && !!workspace?.id,
     }),
   );
 
@@ -103,9 +104,6 @@ export const PeopleList = () => {
     });
   };
 
-  const isSpacesTabVisible = spacesFeatureFlagData?.enabled === true;
-  const displayedTab =
-    !isSpacesTabVisible && currentTab === "spaces" ? "members" : currentTab;
   const membersListedTotal =
     (membersData?.members.length ?? 0) +
     (invitationsData?.invitations.length ?? 0);
@@ -114,7 +112,12 @@ export const PeopleList = () => {
   const hasSpaces = (spacesData?.spaces.length ?? 0) > 0;
 
   return (
-    <Tabs.Root value={displayedTab} onValueChange={setCurrentTab}>
+    <Tabs.Root
+      value={currentTab}
+      onValueChange={(tab) => {
+        if (tab === "members" || tab === "spaces") onTabChange(tab);
+      }}
+    >
       <div className="flex items-center justify-between">
         <Tabs.List>
           <Tabs.Tab value="members">
@@ -127,7 +130,7 @@ export const PeopleList = () => {
           </Tabs.Tab>
           {isSpacesTabVisible && <Tabs.Tab value="spaces">Spaces</Tabs.Tab>}
         </Tabs.List>
-        {isSpacesTabVisible && displayedTab === "spaces" && hasSpaces && (
+        {isSpacesTabVisible && currentTab === "spaces" && hasSpaces && (
           <Button size="sm" onClick={handleCreateSpace}>
             <PlusSignIcon />
             Create
@@ -140,7 +143,7 @@ export const PeopleList = () => {
       {isSpacesTabVisible && (
         <Tabs.Panel value="spaces">
           <SpacesList
-            isEnabled={displayedTab === "spaces"}
+            isEnabled={currentTab === "spaces"}
             lastCreatedSpaceId={lastCreatedSpaceId}
             onCreateClick={handleCreateSpace}
           />

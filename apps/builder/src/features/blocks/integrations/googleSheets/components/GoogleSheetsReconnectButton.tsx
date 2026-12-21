@@ -52,7 +52,12 @@ export const GoogleSheetsReconnectButton = ({
       const response = await fetch("/api/credentials/google-sheets/reconnect", {
         method: "POST",
         redirect: "error",
-        body: new URLSearchParams({ workspaceId, credentialsId, email }),
+        body: new URLSearchParams({
+          workspaceId,
+          credentialsId,
+          email,
+          redirectUrl: window.location.href,
+        }),
       });
       if (!response.ok) throw new Error();
       const { consentUrl } = await response.json();

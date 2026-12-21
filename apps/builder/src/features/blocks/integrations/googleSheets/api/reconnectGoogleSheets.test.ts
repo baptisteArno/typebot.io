@@ -66,7 +66,7 @@ const info = {
   email_verified: "true",
   scopes: googleSheetsScopes,
 };
-const start = (email = row.name, site = "same-origin") =>
+const start = (email = row.name, site = "same-origin", redirectUrl = "") =>
   POST(
     new Request(
       "https://app.typebot.io/api/credentials/google-sheets/reconnect",
@@ -77,6 +77,7 @@ const start = (email = row.name, site = "same-origin") =>
           workspaceId,
           credentialsId: row.id,
           email,
+          redirectUrl,
         }),
       },
     ),
@@ -113,9 +114,25 @@ describe("Google Sheets reconnection", () => {
     expect((await start()).status).toBe(404);
   });
 
+  it("keeps only the settings origin when returning from Google", async () => {
+    const response = await start(
+      row.name,
+      "same-origin",
+      `https://app.typebot.io/w/${workspaceId}/settings/credentials?from=create&folderId=folder&stripe=PRO`,
+    );
+    const { consentUrl } = await response.json();
+    state = new URL(consentUrl).searchParams.get("state") ?? "";
+    get.mockReturnValue({ value: parseGoogleSheetsOAuthState(state).nonce });
+    expect((await callback()).headers.location).toBe(
+      `/w/${workspaceId}/settings/credentials?from=create&folderId=folder&sheetsReconnect=connected`,
+    );
+  });
+
   it("binds a legacy connection in place and releases the old refresh reservation", async () => {
     const { headers } = await callback();
-    expect(headers.location).toEndWith("sheetsReconnect=connected");
+    expect(headers.location).toBe(
+      `/w/${workspaceId}/settings/credentials?sheetsReconnect=connected`,
+    );
     expect(headers["set-cookie"]).toContain("Max-Age=0");
     expect(encrypt).toHaveBeenCalledWith(
       expect.objectContaining({ googleSubject: info.sub }),

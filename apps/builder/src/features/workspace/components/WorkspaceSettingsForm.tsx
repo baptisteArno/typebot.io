@@ -5,12 +5,14 @@ import { DebouncedTextInput } from "@typebot.io/ui/components/DebouncedTextInput
 import { Field } from "@typebot.io/ui/components/Field";
 import { useOpenControls } from "@typebot.io/ui/hooks/useOpenControls";
 import { HardDriveIcon } from "@typebot.io/ui/icons/HardDriveIcon";
+import { useRouter } from "next/router";
 import { useRef, useState } from "react";
 import { EditableEmojiOrImageIcon } from "@/components/EditableEmojiOrImageIcon";
 import { CopyInput } from "@/components/inputs/CopyInput";
 import { useWorkspace } from "../WorkspaceProvider";
 
-export const WorkspaceSettingsForm = ({ onClose }: { onClose: () => void }) => {
+export const WorkspaceSettingsForm = () => {
+  const router = useRouter();
   const { t } = useTranslate();
   const { workspace, workspaces, updateWorkspace, deleteCurrentWorkspace } =
     useWorkspace();
@@ -24,7 +26,7 @@ export const WorkspaceSettingsForm = ({ onClose }: { onClose: () => void }) => {
 
   const handleDeleteClick = async () => {
     await deleteCurrentWorkspace();
-    onClose();
+    router.replace("/typebots");
   };
 
   return (

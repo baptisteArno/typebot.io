@@ -8,6 +8,7 @@ import type { Prisma } from "@typebot.io/prisma/types";
 import type { User } from "@typebot.io/user/schemas";
 import { cookies } from "next/headers";
 import { z } from "zod";
+import { getWorkspaceSettingsPath } from "@/features/workspace/helpers/getWorkspaceSettingsPath";
 import type { GoogleSheetsReconnectResult } from "../googleSheetsReconnectResult";
 import { exchangeGoogleSheetsCode } from "./exchangeGoogleSheetsCode";
 import { getAuthorizedGoogleSheetsOAuthResources } from "./getAuthorizedGoogleSheetsOAuthResources";
@@ -49,9 +50,11 @@ export const handleHandleCallback = async ({
             code,
           }).catch(() => "failed" as const)
         : "cancelled";
+    const { searchParams } = new URL(oauthState.redirectPath, env.NEXTAUTH_URL);
+    searchParams.set("sheetsReconnect", result);
     return {
       headers: {
-        location: `/w/${encodeURIComponent(oauthState.workspaceId)}/typebots?sheetsReconnect=${result}`,
+        location: `${getWorkspaceSettingsPath(oauthState.workspaceId, "credentials")}?${searchParams}`,
         "set-cookie": clearGoogleSheetsOAuthStateCookie(),
       },
     };

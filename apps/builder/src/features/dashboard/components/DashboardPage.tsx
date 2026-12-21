@@ -1,17 +1,13 @@
 import { useMutation } from "@tanstack/react-query";
 import { useTranslate } from "@tolgee/react";
 import type { Plan } from "@typebot.io/prisma/enum";
-import { LoaderCircleIcon } from "@typebot.io/ui/icons/LoaderCircleIcon";
 import { useRouter } from "next/router";
 import { useEffect, useRef, useState } from "react";
-import { Seo } from "@/components/Seo";
-import { FolderContent } from "@/features/folders/components/FolderContent";
-import { TypebotDndProvider } from "@/features/folders/TypebotDndProvider";
 import { useUser } from "@/features/user/hooks/useUser";
 import { useWorkspace } from "@/features/workspace/WorkspaceProvider";
 import { orpc } from "@/lib/queryClient";
 import { toast } from "@/lib/toast";
-import { DashboardHeader } from "./DashboardHeader";
+import { DashboardContent } from "./DashboardContent";
 
 export const DashboardPage = () => {
   const { t } = useTranslate();
@@ -97,20 +93,5 @@ export const DashboardPage = () => {
     });
   };
 
-  return (
-    <div className="flex flex-col gap-2 min-h-screen">
-      <Seo title={workspace?.name ?? t("dashboard.title")} />
-      <DashboardHeader />
-      <TypebotDndProvider>
-        {isLoading ? (
-          <div className="flex flex-col w-full justify-center pt-10 gap-6">
-            <p>{t("dashboard.redirectionMessage")}</p>
-            <LoaderCircleIcon className="animate-spin" />
-          </div>
-        ) : (
-          <FolderContent folder={null} />
-        )}
-      </TypebotDndProvider>
-    </div>
-  );
+  return <DashboardContent isLoading={isLoading} />;
 };
