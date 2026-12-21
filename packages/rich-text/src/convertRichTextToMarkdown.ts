@@ -20,7 +20,7 @@ export const convertRichTextToMarkdown = (
 
   return editor.api.markdown
     .serialize({
-      value: richText,
+      value: normalizeLegacyElements(richText),
       preserveEmptyParagraphs: false,
       remarkStringifyOptions: {
         join: [
@@ -73,3 +73,30 @@ export const convertRichTextToMarkdown = (
 
 // Avoid any sort of escaping or sanitization.
 const textHandler = (node: any) => node.value;
+
+// Legacy rich text can store paragraphs as "paragraph" elements or without a
+// type at all. The preview renders them, but the markdown serializer silently
+// drops unknown element types, which produced empty messages through the
+// chat API. Normalize them to the current paragraph type before serializing.
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const isDescendant = (value: unknown): value is Descendant => {
+  if (!isRecord(value)) return false;
+  if (Array.isArray(value.children)) return value.children.every(isDescendant);
+  return typeof value.text === "string";
+};
+
+const normalizeLegacyElements = (elements: Descendant[]): Descendant[] =>
+  elements.map((element) => {
+    if (!isRecord(element) || !Array.isArray(element.children)) return element;
+    const children = element.children.filter(isDescendant);
+    if (children.length !== element.children.length) return element;
+    const type = element.type;
+    return {
+      ...element,
+      type:
+        typeof type === "string" && type && type !== "paragraph" ? type : "p",
+      children: normalizeLegacyElements(children),
+    };
+  });
