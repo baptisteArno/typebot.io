@@ -1,4 +1,5 @@
 import { WorkspaceRole } from "@typebot.io/prisma/enum";
+import { lockWorkspace } from "@typebot.io/prisma/lockWorkspace";
 import type { Prisma } from "@typebot.io/prisma/types";
 
 export type InvitationWithWorkspaceId = Prisma.Invitation & {
@@ -12,42 +13,23 @@ export const convertInvitationsToCollaborations = async (
   { id, email }: { id: string; email: string },
   invitations: InvitationWithWorkspaceId[],
 ) => {
-  await p.collaboratorsOnTypebots.createMany({
-    data: invitations.map((invitation) => ({
-      typebotId: invitation.typebotId,
-      type: invitation.type,
-      userId: id,
-    })),
-  });
-  const workspaceInvitations = invitations.reduce<InvitationWithWorkspaceId[]>(
-    (acc, invitation) => {
-      if (
-        acc.some(
-          (inv) => inv.typebot.workspaceId === invitation.typebot.workspaceId,
-        )
-      )
-        return acc;
-      acc.push(invitation);
-      return acc;
-    },
-    [],
-  );
-  for (const invitation of workspaceInvitations) {
-    if (!invitation.typebot.workspaceId) continue;
-    await p.memberInWorkspace.createMany({
-      data: [
-        {
-          userId: id,
-          workspaceId: invitation.typebot.workspaceId,
-          role: WorkspaceRole.GUEST,
-        },
-      ],
-      skipDuplicates: true,
+  for (const { typebot, typebotId, type } of invitations) {
+    const { workspaceId } = typebot;
+    if (!workspaceId) continue;
+    await p.$transaction(async (tx) => {
+      if (!(await lockWorkspace(tx, workspaceId))) return;
+      const { count } = await tx.invitation.deleteMany({
+        where: { email, typebotId, type, typebot: { workspaceId } },
+      });
+      if (!count) return;
+      await tx.collaboratorsOnTypebots.createMany({
+        data: [{ typebotId, type, userId: id }],
+        skipDuplicates: true,
+      });
+      await tx.memberInWorkspace.createMany({
+        data: [{ userId: id, workspaceId, role: WorkspaceRole.GUEST }],
+        skipDuplicates: true,
+      });
     });
   }
-  return p.invitation.deleteMany({
-    where: {
-      email,
-    },
-  });
 };

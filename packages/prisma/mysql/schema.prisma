@@ -119,6 +119,24 @@ model Workspace {
   spaces                        Space[]
 }
 
+// Survives the workspace so interrupted cleanup can resume after the delete commits.
+model PendingWorkspaceCleanup {
+  workspaceId           String    @id
+  requestedById         String?
+  claimableCustomPlanId String?   @unique
+  checkoutExpiresAt     DateTime
+  stripeIds             Json
+  stripeIdToRecheck     String?
+  stripeRecheckAt       DateTime?
+  hasFilesToDelete      Boolean
+  // A non-null workflowId is handed off to Effect. A null claimedUntil
+  // means the durable workflow has started and owns all subsequent retries.
+  workflowId            String?
+  claimedUntil          DateTime?
+
+  @@index([claimedUntil])
+}
+
 model Space {
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())

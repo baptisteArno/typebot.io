@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@typebot.io/shared-core": "workspace:*",
+    "@typebot.io/config": "workspace:*",
     "@typebot.io/env": "workspace:*",
     "@typebot.io/prisma": "workspace:*",
     "@typebot.io/user": "workspace:*",

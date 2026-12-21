@@ -434,3 +434,13 @@ The related environment variables are listed here but you are probably not inter
 | NEXT_PUBLIC_VIEWER_404_SUBTITLE | The bot you're looking for doesn't exist |             |
 
 </Accordion>
+
+## Workspace deletion without a workflow server
+
+Leave `WORKFLOWS_RPC_SECRET` unset to run deletion inline without a worker. After an interruption the original requester can repeat the API call with the same workspace ID. An operator can also schedule this command from the repository root with the same database, generated Prisma client and storage and billing configuration as Builder.
+
+```sh
+bunx nx run @typebot.io/scripts:workspace:cleanup
+```
+
+It processes up to 100 due standalone requests per invocation, including expired checkout references. An interrupted attempt can be reclaimed after ten minutes. Requests assigned to Effect are excluded.

@@ -117,3 +117,13 @@
 !packages/forge/blocks/togetherAi/**
 !packages/forge/blocks/zendesk
 !packages/forge/blocks/zendesk/**
+
+# Bun checks the complete workspace graph even when installing only Workflows.
+!apps/*/package.json
+!packages/*/package.json
+!packages/services/*/package.json
+!packages/deprecated/*/package.json
+!packages/embeds/*/package.json
+!packages/forge/*/package.json
+!packages/forge/blocks/*/package.json
+!packages/blocks/*/package.json

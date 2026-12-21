@@ -27,6 +27,9 @@
   "include": ["src/**/*.ts"],
   "references": [
     {
+      "path": "../../packages/workspaces/tsconfig.lib.json"
+    },
+    {
       "path": "../../packages/user/tsconfig.lib.json"
     },
     {

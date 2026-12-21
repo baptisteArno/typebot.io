@@ -2,10 +2,12 @@ import { expect, it, mock } from "bun:test";
 
 const findSession = mock();
 const findBot = mock();
+const findWorkspace = mock().mockResolvedValue({ isSuspended: false });
 mock.module("@typebot.io/prisma", () => ({
   default: {
     chatSession: { findUnique: findSession },
     typebot: { findFirst: findBot },
+    workspace: { findUnique: findWorkspace },
   },
 }));
 mock.module("@sentry/nextjs", () => ({ setUser: mock() }));
@@ -76,4 +78,52 @@ it("checks the active v1 linked bot before reusing a merged session", async () =
       expect(session?.state?.workspaceId).toBe("same");
     else expect(session).toBeNull();
   }
+});
+
+it("cannot resume a live chat once its workspace is suspended or deleted", async () => {
+  findSession.mockResolvedValue({
+    state: {
+      version: "3",
+      typebotsQueue: [{ typebot, answers: [], resultId: "result" }],
+      workspaceId: "original",
+    },
+  });
+  findWorkspace.mockResolvedValueOnce({ isSuspended: false });
+  expect((await getSession("session"))?.state?.workspaceId).toBe("original");
+  findWorkspace.mockResolvedValueOnce({ isSuspended: true });
+  expect(await getSession("session")).toBeNull();
+  findWorkspace.mockResolvedValueOnce(null);
+  expect(await getSession("session")).toBeNull();
+});
+
+it("stops a Builder preview at revocation without blocking template previews", async () => {
+  const state = { version: "3", typebotsQueue, workspaceId: "original" };
+  findSession.mockResolvedValue({
+    state: { ...state, previewUserId: "former-member" },
+  });
+  findWorkspace.mockResolvedValueOnce({ isSuspended: false });
+  expect((await getSession("session"))?.state?.previewUserId).toBe(
+    "former-member",
+  );
+  findWorkspace.mockResolvedValueOnce({ isSuspended: true });
+  expect(await getSession("session")).toBeNull();
+  findWorkspace.mockResolvedValueOnce(null);
+  expect(await getSession("session")).toBeNull();
+  findSession.mockResolvedValue({
+    state: { ...state, isTemplatePreview: true },
+  });
+  findWorkspace.mockResolvedValue(null);
+  expect((await getSession("session"))?.state?.isTemplatePreview).toBe(true);
+});
+
+it("checks a legacy Builder preview even without a preview user or result", async () => {
+  findSession.mockResolvedValue({
+    state: { version: "3", workspaceId: "original", typebotsQueue },
+  });
+  findWorkspace.mockResolvedValueOnce({ isSuspended: false });
+  expect((await getSession("session"))?.state?.workspaceId).toBe("original");
+  findWorkspace.mockResolvedValueOnce({ isSuspended: true });
+  expect(await getSession("session")).toBeNull();
+  findWorkspace.mockResolvedValueOnce(null);
+  expect(await getSession("session")).toBeNull();
 });

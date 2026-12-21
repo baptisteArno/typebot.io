@@ -152,6 +152,7 @@ const sessionStateSchemaV3 = sessionStateSchemaV2
     currentSetVariableHistoryIndex: z.number().optional(),
     workspaceId: z.string(),
     previewUserId: z.string().optional(),
+    isTemplatePreview: z.literal(true).optional(),
     previewMetadata: z
       .object({
         answers: z.array(answerSchema).optional(),

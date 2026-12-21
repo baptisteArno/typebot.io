@@ -133,6 +133,7 @@ export const startSession = async ({
   let initialState: SessionState = {
     version: "3",
     workspaceId: typebot.workspaceId,
+    isTemplatePreview: startParams.type === "template" ? true : undefined,
     previewUserId:
       startParams.type === "preview" ? startParams.userId : undefined,
     publicTypebotId: typebot.publicTypebotId,

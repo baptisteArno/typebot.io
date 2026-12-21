@@ -29,16 +29,22 @@ mock.module("@typebot.io/emails/transactional/GuestInvitationEmail", () => ({
   sendGuestInvitationEmail,
 }));
 
+const tx = {
+  $queryRaw: async () => [{ id: "workspace-id" }],
+  workspace: { updateMany: async () => ({ count: 1 }) },
+  collaboratorsOnTypebots: { create: collaboratorsOnTypebotsCreate },
+  invitation: {
+    create: invitationCreate,
+    deleteMany: invitationDeleteMany,
+  },
+  memberInWorkspace: { upsert: memberInWorkspaceUpsert },
+  typebot: { findFirst: typebotFindFirst },
+  user: { findUnique: userFindUnique },
+};
 mock.module("@typebot.io/prisma", () => ({
   default: {
-    collaboratorsOnTypebots: { create: collaboratorsOnTypebotsCreate },
-    invitation: {
-      create: invitationCreate,
-      deleteMany: invitationDeleteMany,
-    },
-    memberInWorkspace: { upsert: memberInWorkspaceUpsert },
-    typebot: { findFirst: typebotFindFirst },
-    user: { findUnique: userFindUnique },
+    ...tx,
+    $transaction: (fn: (transaction: typeof tx) => Promise<void>) => fn(tx),
   },
 }));
 
@@ -99,6 +105,23 @@ describe("handleCreateInvitation", () => {
 
     expect(dailyGuestInvitationRateLimit).not.toHaveBeenCalled();
     expect(invitationCreate).not.toHaveBeenCalled();
+    expect(sendGuestInvitationEmail).not.toHaveBeenCalled();
+  });
+
+  it("refuses a collaboration if access is revoked before the write", async () => {
+    userFindUnique.mockResolvedValue({ id: "guest" });
+    typebotFindFirst
+      .mockResolvedValueOnce({
+        name: "Typebot",
+        workspaceId: "workspace-id",
+        workspace: { isSuspended: false, name: "Workspace" },
+      })
+      .mockResolvedValueOnce(null);
+    await expect(createInvitation()).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    expect(collaboratorsOnTypebotsCreate).not.toHaveBeenCalled();
+    expect(memberInWorkspaceUpsert).not.toHaveBeenCalled();
     expect(sendGuestInvitationEmail).not.toHaveBeenCalled();
   });
 

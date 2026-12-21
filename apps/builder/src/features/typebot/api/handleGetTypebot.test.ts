@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { CollaborationType, WorkspaceRole } from "@typebot.io/prisma/enum";
 
 const typebotFindFirst = mock();
+const findDeletion = mock();
 const typebotUpdate = mock();
 const webhookFindMany = mock();
 
@@ -11,6 +12,7 @@ process.env.NEXTAUTH_URL = "https://app.typebot.io";
 
 mock.module("@typebot.io/prisma", () => ({
   default: {
+    pendingWorkspaceCleanup: { findUnique: findDeletion },
     typebot: { findFirst: typebotFindFirst, update: typebotUpdate },
     webhook: { findMany: webhookFindMany },
   },
@@ -21,6 +23,7 @@ const { typebotV6Schema } = await import("@typebot.io/typebot/schemas/typebot");
 const { handleGetTypebot } = await import("./handleGetTypebot");
 
 beforeEach(() => {
+  findDeletion.mockReset().mockResolvedValue(null);
   typebotFindFirst.mockReset();
   typebotUpdate.mockReset();
   webhookFindMany.mockReset();
@@ -225,6 +228,21 @@ for (const version of ["3", "4", "5"]) {
     }
   });
 }
+
+it("denies a public editor link restored by a stale save during deletion", async () => {
+  const storedTypebot = createLegacyTypebot("5", { publicShare: true });
+  typebotFindFirst.mockResolvedValue({
+    ...storedTypebot,
+    workspace: { ...storedTypebot.workspace, isSuspended: true },
+  });
+  findDeletion.mockResolvedValue({ workspaceId: storedTypebot.workspaceId });
+  await expect(
+    handleGetTypebot({
+      input: { typebotId: storedTypebot.id, migrateToLatestVersion: false },
+      context: { user: null },
+    }),
+  ).rejects.toMatchObject({ code: "NOT_FOUND" });
+});
 
 for (const restriction of ["isSuspended", "isPastDue"]) {
   for (const collaboration of [
