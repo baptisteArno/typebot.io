@@ -7,6 +7,7 @@ import { trackEvents } from "@typebot.io/telemetry/trackEvents";
 import { Stripe } from "stripe";
 import { z } from "zod";
 import { prices } from "../constants";
+import { applyWorkspaceSubscription } from "../helpers/applyWorkspaceSubscription";
 
 export const stripeWebhookInputSchema = z.object({
   body: z.string(),
@@ -49,6 +50,14 @@ export const handleStripeWebhook = async ({
   switch (event.type) {
     case "checkout.session.completed": {
       const session = event.data.object as Stripe.Checkout.Session;
+      const stripeId =
+        typeof session.customer === "string"
+          ? session.customer
+          : session.customer?.id;
+      if (!stripeId)
+        throw new ORPCError("BAD_REQUEST", {
+          message: "Missing checkout customer",
+        });
       const metadata = session.metadata as unknown as
         | {
             plan: "STARTER" | "PRO";
@@ -63,22 +72,17 @@ export const handleStripeWebhook = async ({
             message: "Couldn't retrieve valid metadata",
           });
 
-        const workspace = await prisma.workspace.update({
-          where: { id: workspaceId },
-          data: {
+        const workspace = await applyWorkspaceSubscription(
+          workspaceId,
+          stripeId,
+          async () => ({
+            stripeId,
             plan,
-            stripeId: session.customer as string,
             isQuarantined: false,
-          },
-          include: {
-            members: {
-              select: { userId: true },
-              where: {
-                role: WorkspaceRole.ADMIN,
-              },
-            },
-          },
-        });
+          }),
+        );
+        if (!workspace)
+          return { message: "Subscription queued for cancellation" };
 
         await trackEvents(
           workspace.members.map((m) => ({
@@ -97,22 +101,38 @@ export const handleStripeWebhook = async ({
           throw new ORPCError("INTERNAL_SERVER_ERROR", {
             message: "Couldn't retrieve valid metadata",
           });
-        const { workspaceId, chatsLimit, seatsLimit, storageLimit } =
-          await prisma.claimableCustomPlan.update({
-            where: { id: claimableCustomPlanId },
-            data: { claimedAt: new Date() },
-          });
-
-        await prisma.workspace.updateMany({
-          where: { id: workspaceId },
-          data: {
-            plan: Plan.CUSTOM,
-            stripeId: session.customer as string,
-            customChatsLimit: chatsLimit,
-            customStorageLimit: storageLimit,
-            customSeatsLimit: seatsLimit,
-          },
+        const plan = await prisma.claimableCustomPlan.findUnique({
+          where: { id: claimableCustomPlanId },
+          select: { workspaceId: true },
         });
+        const reference =
+          plan ??
+          (await prisma.pendingWorkspaceCleanup.findUnique({
+            where: { claimableCustomPlanId },
+            select: { workspaceId: true },
+          }));
+        if (!reference) throw checkoutNotFound();
+        const { workspaceId } = reference;
+        const workspace = await applyWorkspaceSubscription(
+          workspaceId,
+          stripeId,
+          async (tx) => {
+            const { chatsLimit, seatsLimit, storageLimit } =
+              await tx.claimableCustomPlan.update({
+                where: { id: claimableCustomPlanId, workspaceId },
+                data: { claimedAt: new Date() },
+              });
+            return {
+              stripeId,
+              plan: Plan.CUSTOM,
+              customChatsLimit: chatsLimit,
+              customStorageLimit: storageLimit,
+              customSeatsLimit: seatsLimit,
+            };
+          },
+        );
+        if (!workspace)
+          return { message: "Subscription queued for cancellation" };
 
         await trackEvents([
           {
@@ -128,6 +148,20 @@ export const handleStripeWebhook = async ({
       }
 
       return { message: "workspace upgraded in DB" };
+    }
+    case "customer.subscription.created": {
+      // Direct reactivations bypass Checkout. This delivery also covers a
+      // process interruption between Stripe's response and the database write.
+      const subscription = event.data.object;
+      const workspaceId = subscription.metadata?.reactivatedWorkspaceId;
+      if (workspaceId) {
+        const customer = subscription.customer;
+        await applyWorkspaceSubscription(
+          workspaceId,
+          typeof customer === "string" ? customer : customer.id,
+        );
+      }
+      return { message: "Subscription creation acknowledged" };
     }
     case "customer.subscription.updated": {
       const subscription = event.data.object as Stripe.Subscription;
@@ -404,3 +438,8 @@ export const handleStripeWebhook = async ({
 
 const getCancellationTelemetryPlan = (plan: Plan) =>
   plan === Plan.PRO || plan === Plan.ENTERPRISE ? plan : Plan.STARTER;
+
+const checkoutNotFound = () =>
+  new ORPCError("NOT_FOUND", {
+    message: "Workspace not found for checkout",
+  });

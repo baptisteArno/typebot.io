@@ -43,21 +43,19 @@ export const saveStateToDatabase = async ({
       !isWaitingForExternalEvent,
   );
 
-  const queries: Prisma.PrismaPromise<any>[] = [];
-
   const resultId = state.typebotsQueue[0].resultId;
 
-  if (sessionId.type === "existing") {
-    if (isCompleted && resultId) queries.push(deleteSession(sessionId.id));
-    else
-      queries.push(
-        updateSession({
-          id: sessionId.id,
-          state,
-          isReplying: isWaitingForExternalEvent ?? false,
-        }),
-      );
-  }
+  const saveExistingSession = (tx: Prisma.Prisma.TransactionClient) => {
+    if (isCompleted && resultId) return deleteSession(sessionId.id, tx);
+    return updateSession(
+      {
+        id: sessionId.id,
+        state,
+        isReplying: isWaitingForExternalEvent ?? false,
+      },
+      tx,
+    );
+  };
 
   const session =
     sessionId.type === "existing"
@@ -76,28 +74,30 @@ export const saveStateToDatabase = async ({
           });
 
   if (!resultId) {
-    if (queries.length > 0) await prisma.$transaction(queries);
+    if (sessionId.type === "existing") await saveExistingSession(prisma);
     return session;
   }
 
   const answers = state.typebotsQueue[0].answers;
 
-  queries.push(
-    upsertResult({
-      resultId,
-      typebot: state.typebotsQueue[0].typebot,
-      isCompleted: Boolean(
-        !input && !containsSetVariableClientSideAction && answers.length > 0,
-      ),
-      hasStarted: answers.length > 0,
-      lastChatSessionId: session.id,
-      logs,
-      visitedEdges,
-      setVariableHistory,
-    }),
-  );
-
-  await prisma.$transaction(queries);
+  await prisma.$transaction(async (tx) => {
+    if (sessionId.type === "existing") await saveExistingSession(tx);
+    await upsertResult(
+      {
+        resultId,
+        typebot: state.typebotsQueue[0].typebot,
+        isCompleted: Boolean(
+          !input && !containsSetVariableClientSideAction && answers.length > 0,
+        ),
+        hasStarted: answers.length > 0,
+        lastChatSessionId: session.id,
+        logs,
+        visitedEdges,
+        setVariableHistory,
+      },
+      tx,
+    );
+  });
 
   return session;
 };

@@ -53,6 +53,15 @@ export const getSession = async (sessionId: string) => {
     }
     parsedState.workspaceId = bot.workspaceId;
   }
+  // Older Builder previews have neither previewUserId nor a result. Only
+  // a template started by the server can run without a live workspace.
+  if (parsedState && !parsedState.isTemplatePreview) {
+    const workspace = await prisma.workspace.findUnique({
+      where: { id: parsedState.workspaceId },
+      select: { isSuspended: true },
+    });
+    if (!workspace || workspace.isSuspended) return null;
+  }
   Sentry.setUser({ id: parsedState?.typebotsQueue[0].typebot.id });
   return {
     ...session,

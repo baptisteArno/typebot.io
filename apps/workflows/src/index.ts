@@ -5,6 +5,7 @@ import {
   BunRuntime,
 } from "@effect/platform-bun";
 import { PgClient } from "@effect/sql-pg";
+import { cancelDeletedWorkspaceSubscriptions } from "@typebot.io/billing/helpers/cancelDeletedWorkspaceSubscriptions";
 import {
   NextAuthConfig,
   WorkflowsDatabaseConfig,
@@ -12,6 +13,7 @@ import {
 } from "@typebot.io/config";
 import { NodemailerClientLayer } from "@typebot.io/lib/nodemailer/NodemailerClient";
 import { RedisClientLayer } from "@typebot.io/lib/redis/RedisClient";
+import { removeWorkspaceObjectsOrThrow } from "@typebot.io/lib/s3/removeObjectsRecursively";
 import { S3UploadClientLayer } from "@typebot.io/lib/s3/S3UploadClient";
 import prisma from "@typebot.io/prisma";
 import { PrismaClientService, PrismaService } from "@typebot.io/prisma/effect";
@@ -37,6 +39,9 @@ import {
   StartUserOnboardingWorkflow,
   StartUserOnboardingWorkflowLayer,
 } from "@typebot.io/user/workflows/startUserOnboardingWorkflow";
+import { deleteWorkspaceWorkflowLayer } from "@typebot.io/workspaces/workflows/deleteWorkspaceWorkflowLayer";
+import { WorkspaceDeletionDispatcher } from "@typebot.io/workspaces/workflows/dispatchPendingWorkspaceDeletions";
+import { WorkspacesWorkflowsRpcLayer } from "@typebot.io/workspaces/workflows/rpc";
 import { Effect, Layer } from "effect";
 import { ClusterWorkflowEngine } from "effect/unstable/cluster";
 import { reportFatalCauseToSentry } from "./reportFatalCauseToSentry";
@@ -57,6 +62,10 @@ const WorkflowEngineLayer = ClusterWorkflowEngine.layer.pipe(
 );
 
 const WorkflowLayer = Layer.mergeAll(
+  deleteWorkspaceWorkflowLayer({
+    cancelSubscriptions: cancelDeletedWorkspaceSubscriptions,
+    removeObjects: removeWorkspaceObjectsOrThrow,
+  }),
   ExportResultsWorkflowLayer,
   SendExportToEmailWorkflowLayer,
   StartUserOnboardingWorkflowLayer,
@@ -116,7 +125,8 @@ const UsersWorkflowsRpcLayer = UsersWorkflowsRpc.toLayer(
   }),
 );
 
-const Main = WorkflowsHttpServer.pipe(
+const Main = Layer.merge(WorkflowsHttpServer, WorkspaceDeletionDispatcher).pipe(
+  Layer.provide(WorkspacesWorkflowsRpcLayer),
   Layer.provide(ResultsWorkflowsRpcLayer),
   Layer.provide(UsersWorkflowsRpcLayer),
   Layer.provide(WorkflowLayer),

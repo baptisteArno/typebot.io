@@ -8,12 +8,11 @@ type Props = {
   isReplying: boolean | undefined;
 };
 
-export const updateSession = ({
-  id,
-  state,
-  isReplying,
-}: Props): Prisma.PrismaPromise<any> => {
-  return prisma.chatSession.updateMany({
+export const updateSession = (
+  { id, state, isReplying }: Props,
+  tx: Prisma.Prisma.TransactionClient = prisma,
+) => {
+  return tx.chatSession.updateMany({
     where: { id },
     data: {
       state,

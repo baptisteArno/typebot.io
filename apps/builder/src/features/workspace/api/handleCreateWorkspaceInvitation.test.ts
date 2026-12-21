@@ -56,19 +56,34 @@ const workspaceInvitation = {
   ),
 };
 
-const workspaceUpdate = mock(() => Promise.resolve(workspace));
+const workspaceUpdate = mock(() => Promise.resolve({ count: 1 }));
+const workspaceFindFirst = mock(() =>
+  Promise.resolve(
+    members.some((member) => member.role === WorkspaceRole.ADMIN)
+      ? workspace
+      : null,
+  ),
+);
 const transaction = mock(
   (
     callback: (transactionPrisma: {
+      $queryRaw: () => Promise<unknown>;
       memberInWorkspace: typeof memberInWorkspace;
-      workspace: { update: typeof workspaceUpdate };
+      workspace: {
+        updateMany: typeof workspaceUpdate;
+        findFirst: typeof workspaceFindFirst;
+      };
       workspaceInvitation: typeof workspaceInvitation;
     }) => Promise<unknown>,
   ) => {
     const result = transactionQueue.then(() =>
       callback({
         memberInWorkspace,
-        workspace: { update: workspaceUpdate },
+        workspace: {
+          updateMany: workspaceUpdate,
+          findFirst: workspaceFindFirst,
+        },
+        $queryRaw: async () => [workspace],
         workspaceInvitation,
       }),
     );
@@ -80,7 +95,6 @@ const transaction = mock(
   },
 );
 
-const workspaceFindFirst = mock(() => Promise.resolve(workspace));
 const userFindUnique = mock(({ where }: { where: { email: string } }) =>
   Promise.resolve(existingUsers.get(where.email) ?? null),
 );
@@ -102,7 +116,6 @@ mock.module("@typebot.io/prisma", () => ({
   default: {
     $transaction: transaction,
     user: { findUnique: userFindUnique },
-    workspace: { findFirst: workspaceFindFirst },
   },
 }));
 
@@ -145,6 +158,23 @@ describe("handleCreateWorkspaceInvitation", () => {
 
     gentleRateLimit.mockResolvedValue({ success: true });
     sendWorkspaceMemberInvitationEmail.mockResolvedValue(undefined);
+  });
+
+  it("cannot add a member if deletion revoked the admin while waiting for the lock", async () => {
+    existingUsers.set("guest@example.com", {
+      id: "guest",
+      email: "guest@example.com",
+      name: "Guest",
+    });
+    transactionQueue = transactionQueue.then(() => {
+      members.splice(0);
+    });
+    await expect(createInvitation("guest@example.com")).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    expect(members).toHaveLength(0);
+    expect(invitations).toHaveLength(0);
+    expect(sendWorkspaceMemberInvitationEmail).not.toHaveBeenCalled();
   });
 
   it("does not exceed the seat limit with concurrent existing-user additions", async () => {
@@ -197,6 +227,7 @@ describe("handleCreateWorkspaceInvitation", () => {
 
 const expectWorkspaceLocks = () => {
   expect(transaction).toHaveBeenCalledTimes(2);
+  if (process.env.DATABASE_URL?.startsWith("mysql://")) return;
   expect(workspaceUpdate).toHaveBeenCalledTimes(2);
   for (const [input] of workspaceUpdate.mock.calls)
     expect(input).toEqual({

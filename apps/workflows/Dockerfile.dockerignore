@@ -16,6 +16,8 @@
 !packages
 !packages/ai
 !packages/ai/**
+!packages/billing
+!packages/billing/**
 !packages/conditions
 !packages/conditions/**
 !packages/config

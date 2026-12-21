@@ -3,6 +3,7 @@ import { WorkflowsServerConfig } from "@typebot.io/config";
 import { RPC_SECRET_HEADER_KEY } from "@typebot.io/config/constants";
 import { ResultsWorkflowsRpc } from "@typebot.io/results/workflows/rpc";
 import { UsersWorkflowsRpc } from "@typebot.io/user/workflows/rpc";
+import { WorkspacesWorkflowsRpc } from "@typebot.io/workspaces/workflows/rpc";
 import { Clock, Effect, Layer, Redacted } from "effect";
 import {
   Headers,
@@ -56,7 +57,9 @@ const AuthMiddleware = HttpRouter.middleware(
 ).layer;
 
 const RpcRoute = RpcServer.layerHttp({
-  group: ResultsWorkflowsRpc.merge(UsersWorkflowsRpc),
+  group: ResultsWorkflowsRpc.merge(UsersWorkflowsRpc).merge(
+    WorkspacesWorkflowsRpc,
+  ),
   path: "/rpc",
   protocol: "http",
 }).pipe(

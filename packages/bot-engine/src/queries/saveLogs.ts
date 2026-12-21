@@ -1,10 +1,17 @@
 import type { LogInSession } from "@typebot.io/logs/schemas";
-import prisma from "@typebot.io/prisma";
+import { withResultWrite } from "./withResultWrite";
 
-export const saveLogs = (logs: (LogInSession & { resultId: string })[]) =>
-  prisma.log.createMany({
-    data: logs.map((l) => ({
-      ...l,
-      status: l.status ?? "error",
-    })),
-  });
+export const saveLogs = (logs: (LogInSession & { resultId: string })[]) => {
+  const resultId = logs[0]?.resultId;
+  if (!resultId) return;
+  if (logs.some((item) => item.resultId !== resultId))
+    throw new Error("Cannot mix chat results");
+  return withResultWrite({ resultId }, (tx) =>
+    tx.log.createMany({
+      data: logs.map((l) => ({
+        ...l,
+        status: l.status ?? "error",
+      })),
+    }),
+  );
+};

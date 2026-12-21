@@ -1,4 +1,4 @@
-import prisma from "@typebot.io/prisma";
+import { withResultWrite } from "../queries/withResultWrite";
 import { shortenLogDetails } from "./helpers/shortenLogDetails";
 
 type Props = {
@@ -10,12 +10,14 @@ type Props = {
 
 export const saveLog = ({ status, resultId, message, details }: Props) => {
   if (!resultId || resultId === "undefined") return;
-  return prisma.log.create({
-    data: {
-      resultId,
-      status,
-      description: message,
-      details: shortenLogDetails(JSON.stringify(details)) as string | null,
-    },
-  });
+  return withResultWrite({ resultId }, (tx) =>
+    tx.log.create({
+      data: {
+        resultId,
+        status,
+        description: message,
+        details: shortenLogDetails(JSON.stringify(details)) as string | null,
+      },
+    }),
+  );
 };

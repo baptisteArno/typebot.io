@@ -289,6 +289,7 @@
         "@effect/platform-bun": "4.0.0-beta.38",
         "@effect/sql-pg": "4.0.0-beta.38",
         "@sentry/bun": "^10.43.0",
+        "@typebot.io/billing": "workspace:*",
         "@typebot.io/config": "workspace:*",
         "@typebot.io/lib": "workspace:*",
         "@typebot.io/prisma": "workspace:*",
@@ -296,6 +297,7 @@
         "@typebot.io/telemetry": "workspace:*",
         "@typebot.io/typebot": "workspace:*",
         "@typebot.io/user": "workspace:*",
+        "@typebot.io/workspaces": "workspace:*",
         "effect": "4.0.0-beta.38",
       },
       "devDependencies": {
@@ -1375,6 +1377,7 @@
       "name": "@typebot.io/workspaces",
       "version": "0.0.1",
       "dependencies": {
+        "@typebot.io/config": "workspace:*",
         "@typebot.io/env": "workspace:*",
         "@typebot.io/prisma": "workspace:*",
         "@typebot.io/shared-core": "workspace:*",

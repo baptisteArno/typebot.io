@@ -8,6 +8,7 @@ import { isAdminWriteWorkspaceForbidden } from "@typebot.io/workspaces/isAdminWr
 import { workspaceSchema } from "@typebot.io/workspaces/schemas";
 import Stripe from "stripe";
 import { z } from "zod";
+import { applyWorkspaceSubscription } from "../helpers/applyWorkspaceSubscription";
 
 export const updateSubscriptionInputSchema = z.object({
   workspaceId: z.string(),
@@ -152,14 +153,33 @@ export const handleUpdateSubscription = async ({
           },
         });
       }
-      await stripe.subscriptions.create({
-        customer: workspace.stripeId,
-        items,
-        proration_behavior: "always_invoice",
-        payment_behavior: "error_if_incomplete",
+      // Looking up the payment method can take longer than the deletion
+      // reconciliation window. Recheck access just before creating a charge.
+      const canReactivate = await prisma.workspace.findFirst({
+        where: {
+          id: workspaceId,
+          stripeId: workspace.stripeId,
+          isSuspended: false,
+          members: { some: { userId: user.id, role: "ADMIN" } },
+        },
+        select: { id: true },
       });
+      if (!canReactivate)
+        throw new ORPCError("NOT_FOUND", { message: "Workspace not found" });
+
+      await stripe.subscriptions.create(
+        {
+          customer: workspace.stripeId,
+          metadata: { reactivatedWorkspaceId: workspaceId },
+          items,
+          proration_behavior: "always_invoice",
+          payment_behavior: "error_if_incomplete",
+        },
+        { timeout: 60_000, maxNetworkRetries: 1 },
+      );
     }
   } catch (error) {
+    if (error instanceof ORPCError && error.code === "NOT_FOUND") throw error;
     console.error(error);
     return {
       type: "error" as const,
@@ -168,13 +188,16 @@ export const handleUpdateSubscription = async ({
     };
   }
 
-  const updatedWorkspace = await prisma.workspace.update({
-    where: { id: workspaceId },
-    data: {
+  const updatedWorkspace = await applyWorkspaceSubscription(
+    workspaceId,
+    workspace.stripeId,
+    async () => ({
       plan,
       isQuarantined: false,
-    },
-  });
+    }),
+  );
+  if (!updatedWorkspace)
+    throw new ORPCError("NOT_FOUND", { message: "Workspace not found" });
 
   await trackEvents([
     {

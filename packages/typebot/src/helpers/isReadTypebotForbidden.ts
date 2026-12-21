@@ -6,6 +6,7 @@ import type { Workspace } from "@typebot.io/workspaces/schemas";
 
 export const isReadTypebotForbidden = async (
   typebot: {
+    workspaceId?: string;
     settings?: Prisma.Typebot["settings"];
     collaborators: Pick<Prisma.CollaboratorsOnTypebots, "userId">[];
   } & {
@@ -19,7 +20,18 @@ export const isReadTypebotForbidden = async (
     ? settingsSchema.parse(typebot.settings)
     : undefined;
   const isTypebotPublic = settings?.publicShare?.isEnabled === true;
-  if (isTypebotPublic) return false;
+  if (isTypebotPublic) {
+    if (!typebot.workspace.isSuspended) return false;
+    // An in-flight save can restore publicShare after deletion was accepted.
+    if (!typebot.workspaceId) return true;
+    const { default: prisma } = await import("@typebot.io/prisma");
+    return Boolean(
+      await prisma.pendingWorkspaceCleanup.findUnique({
+        where: { workspaceId: typebot.workspaceId },
+        select: { workspaceId: true },
+      }),
+    );
+  }
   if (!user) return true;
   if (user.email && env.ADMIN_EMAIL?.includes(user.email)) return false;
   return (

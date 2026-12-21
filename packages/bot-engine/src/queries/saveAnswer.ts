@@ -1,6 +1,6 @@
 import type { SessionState } from "@typebot.io/chat-session/schemas";
-import prisma from "@typebot.io/prisma";
 import type { Prisma } from "@typebot.io/prisma/types";
+import { withResultWrite } from "./withResultWrite";
 
 type Props = {
   answer: Omit<Prisma.Prisma.AnswerV2CreateManyInput, "resultId">;
@@ -31,7 +31,9 @@ export const saveAnswer = async ({ answer, state }: Props) => {
     content = content.slice(0, contentEndIndex);
   }
 
-  return prisma.answerV2.createMany({
-    data: [{ ...answer, content, resultId }],
-  });
+  return withResultWrite({ resultId }, (tx) =>
+    tx.answerV2.createMany({
+      data: [{ ...answer, content, resultId }],
+    }),
+  );
 };

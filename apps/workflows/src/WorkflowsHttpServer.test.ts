@@ -22,6 +22,11 @@ import {
   UsersWorkflowsRpcLayer,
 } from "@typebot.io/user/workflows/rpc";
 import { StartUserOnboardingWorkflow } from "@typebot.io/user/workflows/startUserOnboardingWorkflow";
+import { DeleteWorkspaceWorkflow } from "@typebot.io/workspaces/workflows/deleteWorkspaceWorkflow";
+import {
+  sendDeleteWorkspaceRequest,
+  WorkspacesWorkflowsRpcLayer,
+} from "@typebot.io/workspaces/workflows/rpc";
 import { ConfigProvider, Effect, Exit, Layer, Stream, Tracer } from "effect";
 import { TestClock } from "effect/testing";
 import { HttpServer } from "effect/unstable/http";
@@ -43,7 +48,13 @@ it("keeps exports and onboarding working across the cutoff without forwarding or
   const workflowId = "bot:before";
   const jobs: string[] = [];
   const emails: string[] = [];
+  const deletions: string[] = [];
   const worker = Layer.mergeAll(
+    DeleteWorkspaceWorkflow.toLayer(({ workspaceId }) =>
+      Effect.sync(() => {
+        deletions.push(workspaceId);
+      }),
+    ),
     ExportResultsWorkflow.toLayer(({ id }) =>
       Effect.gen(function* () {
         jobs.push(id);
@@ -96,6 +107,7 @@ it("keeps exports and onboarding working across the cutoff without forwarding or
       Effect.provide(
         WorkflowsHttpServer.pipe(
           Layer.provide(results),
+          Layer.provide(WorkspacesWorkflowsRpcLayer),
           Layer.provide(UsersWorkflowsRpcLayer),
           Layer.provide(redis),
           Layer.provide(serverConfig(env)),
@@ -117,6 +129,10 @@ it("keeps exports and onboarding working across the cutoff without forwarding or
       });
     }).pipe(Effect.provide(resultsClient(url, key)));
 
+  const removeWorkspace = (url: string, key: string, workspaceId: string) =>
+    sendDeleteWorkspaceRequest({ workspaceId, workflowId: "request" }).pipe(
+      Effect.provide(clientConfig(url, key)),
+    );
   const onboard = (url: string, key: string, userId: string) =>
     UsersWorkflowsRpcClient.use((client) =>
       client.SendUserOnboardingEmail({ userId, email }),
@@ -192,6 +208,13 @@ it("keeps exports and onboarding working across the cutoff without forwarding or
             email,
           }),
         ).pipe(Effect.provide(resultsClient(url, second)));
+        expect(
+          Exit.isFailure(
+            yield* Effect.exit(removeWorkspace(url, first, "refused")),
+          ),
+        ).toBe(true);
+        yield* removeWorkspace(url, second, "accepted");
+        yield* removeWorkspace(url, second, "accepted");
         yield* onboard(url, second, "after");
         yield* TestClock.adjust("1 second");
       }),
@@ -214,6 +237,7 @@ it("keeps exports and onboarding working across the cutoff without forwarding or
     ),
   );
   expect(jobs).toEqual([workflowId]);
+  expect(deletions).toEqual(["accepted"]);
   expect(emails).toEqual(["during", workflowId, "after"]);
   const attributes = spans.map((span) => Object.fromEntries(span.attributes));
   expect(attributes.some((a) => a["rpc.secret.generation"] === "next")).toBe(
