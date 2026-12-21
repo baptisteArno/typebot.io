@@ -10,6 +10,7 @@ const formSchema = z.object({
   workspaceId: z.string().min(1),
   credentialsId: z.string().min(1),
   email: z.string().trim().email(),
+  redirectUrl: z.string().optional(),
 });
 
 export async function POST(request: Request) {
@@ -36,7 +37,7 @@ export async function POST(request: Request) {
       });
     const { headers } = getGoogleSheetsConsentRedirect({
       userId: session.user.id,
-      input: { workspaceId },
+      input: { workspaceId, redirectUrl: form.data.redirectUrl },
       reconnect: { credentialsId, snapshotHash },
     });
     return Response.json(

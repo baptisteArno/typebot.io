@@ -1,5 +1,6 @@
 import { env } from "@typebot.io/env";
 import type Stripe from "stripe";
+import { getCheckoutReturnUrls } from "./getCheckoutReturnUrls";
 
 type Props = {
   email: string;
@@ -13,8 +14,7 @@ export const createCheckoutSessionUrl =
   (stripe: Stripe) => async (input: Props) => {
     const { workspaceId, plan, returnUrl, email } = input;
     const session = await stripe.checkout.sessions.create({
-      success_url: `${returnUrl}?stripe=${plan}&success=true`,
-      cancel_url: `${returnUrl}?stripe=cancel`,
+      ...getCheckoutReturnUrls(returnUrl, plan),
       allow_promotion_codes: true,
       customer_email: email,
       mode: "subscription",

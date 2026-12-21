@@ -3,6 +3,8 @@ import { ORPCError } from "@orpc/server";
 import { env } from "@typebot.io/env";
 import { getSigningSecret } from "@typebot.io/env/getSigningSecret";
 import { z } from "zod";
+import { getWorkspaceSettingsOrigin } from "@/features/workspace/helpers/getWorkspaceSettingsOrigin";
+import { getWorkspaceSettingsPath } from "@/features/workspace/helpers/getWorkspaceSettingsPath";
 
 const stateDurationMs = 10 * 60 * 1000;
 const stateDurationSeconds = stateDurationMs / 1000;
@@ -63,7 +65,7 @@ export const createGoogleSheetsOAuthState = ({
       nonce,
       reconnect,
       workspaceId: input.workspaceId,
-      redirectPath: getSafeRedirectPath(input.redirectUrl),
+      redirectPath: getSafeRedirectPath(input.redirectUrl, input.workspaceId),
       typebotId: input.typebotId,
       blockId: input.blockId,
       expiresAt: Date.now() + stateDurationMs,
@@ -116,7 +118,10 @@ export const parseGoogleSheetsOAuthState = (
 export const clearGoogleSheetsOAuthStateCookie = () =>
   createGoogleSheetsOAuthStateCookie("", 0);
 
-const getSafeRedirectPath = (redirectUrl: string | undefined) => {
+const getSafeRedirectPath = (
+  redirectUrl: string | undefined,
+  workspaceId: string,
+) => {
   if (!redirectUrl) return "/typebots";
 
   try {
@@ -124,6 +129,16 @@ const getSafeRedirectPath = (redirectUrl: string | undefined) => {
     const url = new URL(redirectUrl, appUrl);
     if (url.origin !== appUrl.origin) return "/typebots";
     if (url.pathname.startsWith("//")) return "/typebots";
+    if (
+      url.pathname.endsWith(
+        getWorkspaceSettingsPath(workspaceId, "credentials"),
+      )
+    ) {
+      const origin = getWorkspaceSettingsOrigin(
+        Object.fromEntries(url.searchParams),
+      );
+      if (origin) return `${url.pathname}?${new URLSearchParams(origin)}`;
+    }
     return url.pathname;
   } catch {
     return "/typebots";
