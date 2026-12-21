@@ -6,7 +6,10 @@ import { pendingStripeIdsSchema } from "../domain/pendingStripeIdsSchema";
 import { purgeWorkspace } from "../infrastructure/purgeWorkspace";
 
 export type WorkspaceCleanupDependencies = {
-  cancelSubscriptions: (stripeId: string) => Promise<void>;
+  cancelSubscriptions: (
+    stripeId: string,
+    request: Pick<Prisma.PendingWorkspaceCleanup, "workspaceId" | "workflowId">,
+  ) => Promise<void>;
   removeObjects: (workspaceId: string) => Promise<void>;
 };
 
@@ -62,7 +65,9 @@ export const finishWorkspaceCleanup = Effect.fn("finishWorkspaceCleanup")(
             const errors: unknown[] = [];
             for (const id of customers) {
               const result = yield* Effect.exit(
-                Effect.tryPromise(() => cancelSubscriptions(id)),
+                Effect.tryPromise(() =>
+                  cancelSubscriptions(id, { workspaceId, workflowId }),
+                ),
               );
               if (Exit.isFailure(result)) {
                 remaining.push(id);

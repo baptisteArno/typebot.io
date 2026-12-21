@@ -5,7 +5,6 @@ import {
   BunRuntime,
 } from "@effect/platform-bun";
 import { PgClient } from "@effect/sql-pg";
-import { cancelDeletedWorkspaceSubscriptions } from "@typebot.io/billing/helpers/cancelDeletedWorkspaceSubscriptions";
 import {
   NextAuthConfig,
   WorkflowsDatabaseConfig,
@@ -41,6 +40,7 @@ import {
 } from "@typebot.io/user/workflows/startUserOnboardingWorkflow";
 import { deleteWorkspaceWorkflowLayer } from "@typebot.io/workspaces/workflows/deleteWorkspaceWorkflowLayer";
 import { WorkspaceDeletionDispatcher } from "@typebot.io/workspaces/workflows/dispatchPendingWorkspaceDeletions";
+import { requestSubscriptionCancellation } from "@typebot.io/workspaces/workflows/requestSubscriptionCancellation";
 import { WorkspacesWorkflowsRpcLayer } from "@typebot.io/workspaces/workflows/rpc";
 import { Effect, Layer } from "effect";
 import { ClusterWorkflowEngine } from "effect/unstable/cluster";
@@ -63,7 +63,7 @@ const WorkflowEngineLayer = ClusterWorkflowEngine.layer.pipe(
 
 const WorkflowLayer = Layer.mergeAll(
   deleteWorkspaceWorkflowLayer({
-    cancelSubscriptions: cancelDeletedWorkspaceSubscriptions,
+    cancelSubscriptions: requestSubscriptionCancellation,
     removeObjects: removeWorkspaceObjectsOrThrow,
   }),
   ExportResultsWorkflowLayer,

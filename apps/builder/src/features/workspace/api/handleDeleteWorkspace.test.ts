@@ -68,10 +68,16 @@ const prisma = {
   workspace: {
     findFirst: async ({ where }: { where: { id: string } }) =>
       transaction.workspace.findUnique({ where }),
-    findUnique: ({ where }: { where: { stripeId: string } }) =>
-      db
-        .query("SELECT id FROM Workspace WHERE stripeId = ?")
-        .get(where.stripeId),
+    findUnique: ({
+      where,
+    }: {
+      where: { stripeId: string } | { id: string };
+    }) =>
+      "id" in where
+        ? db.query("SELECT id FROM Workspace WHERE id = ?").get(where.id)
+        : db
+            .query("SELECT id FROM Workspace WHERE stripeId = ?")
+            .get(where.stripeId),
   },
   claimableCustomPlan: { findUnique: () => null },
   pendingWorkspaceCleanup: {
@@ -370,6 +376,13 @@ const count = (table: string) =>
 const databaseUrl = process.env.DATABASE_URL;
 const rpcSecret = process.env.WORKFLOWS_RPC_SECRET;
 const rpcUrl = process.env.WORKFLOWS_RPC_URL;
+const builderUrl = process.env.NEXTAUTH_URL;
+const { POST: cancelSubscriptions } = await import(
+  "@/app/api/internal/workspaces/cancel-subscriptions/route"
+);
+const { requestSubscriptionCancellation } = await import(
+  "@typebot.io/workspaces/workflows/requestSubscriptionCancellation"
+);
 const { DeleteWorkspaceWorkflow } = await import(
   "@typebot.io/workspaces/workflows/deleteWorkspaceWorkflow"
 );
@@ -438,12 +451,126 @@ describe("workspace deletion", () => {
   });
   afterEach(() => {
     db.close();
+    if (builderUrl) process.env.NEXTAUTH_URL = builderUrl;
+    else delete process.env.NEXTAUTH_URL;
     if (rpcSecret) process.env.WORKFLOWS_RPC_SECRET = rpcSecret;
     else delete process.env.WORKFLOWS_RPC_SECRET;
     if (rpcUrl) process.env.WORKFLOWS_RPC_URL = rpcUrl;
     else delete process.env.WORKFLOWS_RPC_URL;
     if (databaseUrl) process.env.DATABASE_URL = databaseUrl;
     else delete process.env.DATABASE_URL;
+  });
+
+  it("authorizes only the current workflow's pending customer after purging the workspace", async () => {
+    process.env.WORKFLOWS_RPC_SECRET = "synthetic";
+    process.env.WORKFLOWS_RPC_URL = "http://127.0.0.1:1/rpc";
+    await remove();
+    if (!pending?.workflowId) throw new Error("Missing durable request");
+    const request = { workspaceId: "target", workflowId: pending.workflowId };
+    let tamper = false;
+    using server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: async (req) => {
+        if (!tamper) return cancelSubscriptions(req);
+        return cancelSubscriptions(
+          new Request(req.url, {
+            method: "POST",
+            headers: req.headers,
+            body: (await req.text()) + " ",
+          }),
+        );
+      },
+    });
+    process.env.NEXTAUTH_URL = server.url.origin;
+    await expect(
+      requestSubscriptionCancellation("target", request),
+    ).rejects.toThrow("409");
+    db.run("DELETE FROM Workspace WHERE id = 'target'");
+    const unsigned = await fetch(server.url, {
+      method: "POST",
+      body: JSON.stringify({
+        ...request,
+        stripeId: "target",
+        issuedAt: Date.now(),
+      }),
+    });
+    expect(unsigned.status).toBe(401);
+    tamper = true;
+    await expect(
+      requestSubscriptionCancellation("target", request),
+    ).rejects.toThrow("401");
+    tamper = false;
+    await expect(
+      requestSubscriptionCancellation("target", {
+        ...request,
+        workflowId: "stale",
+      }),
+    ).rejects.toThrow("409");
+    subscriptions.add("unrelated-sub");
+    await expect(
+      requestSubscriptionCancellation("unrelated", request),
+    ).rejects.toThrow("409");
+    expect([...subscriptions]).toEqual([
+      "target-sub",
+      "other-sub",
+      "unrelated-sub",
+    ]);
+    await requestSubscriptionCancellation("target", request);
+    expect([...subscriptions]).toEqual(["other-sub", "unrelated-sub"]);
+  });
+
+  it("keeps billing pending across an unavailable Builder and retries the signed callback", async () => {
+    process.env.WORKFLOWS_RPC_SECRET = "synthetic";
+    process.env.WORKFLOWS_RPC_URL = "http://127.0.0.1:1/rpc";
+    await remove();
+    if (!pending) throw new Error("Missing durable request");
+    let available = false;
+    using builder = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: (req) => {
+        if (!available) return new Response("Old Builder");
+        if (
+          new URL(req.url).pathname !==
+          "/api/internal/workspaces/cancel-subscriptions"
+        )
+          return new Response(null, { status: 404 });
+        return cancelSubscriptions(req);
+      },
+    });
+    process.env.NEXTAUTH_URL = builder.url.origin;
+    const { purgeWorkspace } = await import(
+      "@typebot.io/workspaces/infrastructure/purgeWorkspace"
+    );
+    const { finishWorkspaceCleanup } = await import(
+      "@typebot.io/workspaces/application/finishWorkspaceCleanup"
+    );
+    await purgeWorkspace(pending);
+    const finish = async () => {
+      if (!pending) throw new Error("Missing cleanup");
+      return Effect.runPromise(
+        finishWorkspaceCleanup(pending, {
+          cancelSubscriptions: requestSubscriptionCancellation,
+          removeObjects: removeWorkspaceObjectsOrThrow,
+        }),
+      );
+    };
+    await expect(finish()).rejects.toThrow("Workspace cleanup failed");
+    expect(pending).toMatchObject({
+      stripeIds: ["target"],
+      hasFilesToDelete: false,
+    });
+    expect([...subscriptions]).toEqual(["target-sub", "other-sub"]);
+    available = true;
+    await finish();
+    expect(pending).toMatchObject({ stripeIds: [], hasFilesToDelete: false });
+    expect([...subscriptions]).toEqual(["other-sub"]);
+    subscriptions.add("target-reactivated");
+    pending.stripeRecheckAt = new Date(0);
+    await finish();
+    expect([...subscriptions]).toEqual(["other-sub"]);
+    expect(pending.stripeIdToRecheck).toBeNull();
   });
 
   it("recovers a lost RPC, resumes each failed activity and handles late checkouts", async () => {

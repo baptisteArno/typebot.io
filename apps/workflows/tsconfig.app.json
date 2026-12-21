@@ -49,9 +49,6 @@
     },
     {
       "path": "../../packages/config/tsconfig.lib.json"
-    },
-    {
-      "path": "../../packages/billing/tsconfig.lib.json"
     }
   ]
 }
