@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 import { call } from "@orpc/server";
+import ky from "ky";
 
 process.env.SKIP_ENV_CHECK = "true";
 process.env.ENCRYPTION_SECRET = "12345678901234567890123456789012";
@@ -651,58 +652,125 @@ describe("Connection replacement", () => {
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(personal.update.mock.calls).toHaveLength(0);
   });
-  const dialogResponse = (numbers: string[]) =>
+  const dialogHealth = (status: string) => ({
+    health_status: {
+      entities: [
+        { entity_type: "PHONE_NUMBER", id: "123", can_send_message: status },
+      ],
+    },
+  });
+  const dialogResponse = (numbers: readonly string[], status: string) =>
     get.mockImplementation((url) => ({
       json: async () =>
         url.endsWith("/health_status")
-          ? {
-              health_status: {
-                entities: [
-                  {
-                    entity_type: "PHONE_NUMBER",
-                    id: "123",
-                    can_send_message: "AVAILABLE",
-                  },
-                ],
-              },
-            }
+          ? dialogHealth(status)
           : { numbers_on_this_waba: numbers },
     }));
-  it("binds the single matching 360dialog number and keeps the webhook secret", async () => {
-    dialogResponse(["15550102030"]);
-    await rotate(await setup(dialog), {
-      provider: "360dialog",
-      apiKey: "candidate",
+  const boundDialog = { ...dialog, dialogPhoneNumberId: "123" };
+  const rotateDialog = async (saved: object) =>
+    rotate(await setup(saved), { provider: "360dialog", apiKey: "candidate" });
+
+  for (const [status, saved] of [
+    ["AVAILABLE", dialog],
+    ["LIMITED", dialog],
+    ["LIMITED", boundDialog],
+  ] as const) {
+    it(`rotates a ${status} 360dialog key with a ${saved === dialog ? "display number" : "saved ID"} and keeps the secret`, async () => {
+      dialogResponse(["15550102030"], status);
+      await rotateDialog(saved);
+      expect(await result()).toEqual({ ...boundDialog, apiKey: "candidate" });
     });
-    expect(await result()).toEqual({
-      ...dialog,
-      apiKey: "candidate",
-      dialogPhoneNumberId: "123",
-    });
-  });
+  }
   it("preserves the key and number when editing only the webhook secret", async () => {
-    const saved = { ...dialog, dialogPhoneNumberId: "123" };
-    await rotate(await setup(saved), {
+    await rotate(await setup(boundDialog), {
       provider: "360dialog",
       webhookSecret: "replacement",
     });
-    expect(await result()).toEqual({ ...saved, webhookSecret: "replacement" });
+    expect(await result()).toEqual({
+      ...boundDialog,
+      webhookSecret: "replacement",
+    });
     expect(get.mock.calls).toHaveLength(0);
   });
-  for (const [reason, numbers, saved] of [
-    ["ambiguous", [name, "15550102031"], dialog],
-    ["unrelated", ["15550102031"], dialog],
-    ["changed", [name], { ...dialog, dialogPhoneNumberId: "other" }],
+  const mismatch = "Use a 360dialog API key for the original phone number.";
+  const unavailable =
+    "We couldn't verify the phone number with 360dialog. Try again later.";
+  for (const [reason, numbers, saved, message] of [
+    [
+      "ambiguous",
+      [name, "15550102031"],
+      dialog,
+      "360dialog could not confirm a single phone number for this account. Your connection hasn't changed.",
+    ],
+    ["unrelated", ["15550102031"], dialog, mismatch],
+    ["changed", [name], { ...dialog, dialogPhoneNumberId: "other" }, mismatch],
   ] as const) {
-    it(`refuses an ${reason} 360dialog number`, async () => {
-      dialogResponse([...numbers]);
-      await expect(
-        rotate(await setup(saved), {
-          provider: "360dialog",
-          apiKey: "candidate",
-        }),
-      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    it(`refuses a LIMITED 360dialog key for a number that is ${reason}`, async () => {
+      dialogResponse(numbers, "LIMITED");
+      await expect(rotateDialog(saved)).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message,
+      });
       expect(personal.update.mock.calls).toHaveLength(0);
     });
   }
+  for (const [status, code, message] of [
+    [
+      "BLOCKED",
+      "BAD_REQUEST",
+      "Messaging is blocked for this number. Check its status in 360dialog Hub.",
+    ],
+    ["UNKNOWN", "BAD_GATEWAY", unavailable],
+  ] as const) {
+    it(`refuses a 360dialog number with status ${status}`, async () => {
+      dialogResponse([name], status);
+      await expect(rotateDialog(boundDialog)).rejects.toMatchObject({
+        code,
+        message,
+      });
+      expect(personal.update.mock.calls).toHaveLength(0);
+    });
+  }
+  for (const [status, code, message] of [
+    [
+      401,
+      "BAD_REQUEST",
+      "360dialog rejected the API key. Check that it is active and belongs to this number.",
+    ],
+    [
+      403,
+      "BAD_REQUEST",
+      "360dialog blocked access to phone number verification. Contact 360dialog support.",
+    ],
+    [500, "BAD_GATEWAY", unavailable],
+    [200, "BAD_GATEWAY", unavailable],
+  ] as const) {
+    it(`handles a 360dialog HTTP ${status} response with no health data`, async () => {
+      get.mockImplementation((url, options) =>
+        ky.get(url, {
+          ...options,
+          fetch: async () => Response.json({}, { status }),
+        }),
+      );
+      await expect(rotateDialog(dialog)).rejects.toMatchObject({
+        code,
+        message,
+      });
+      expect(personal.update.mock.calls).toHaveLength(0);
+    });
+  }
+  it("reports a network failure during the WABA check without blaming the key", async () => {
+    get
+      .mockReturnValueOnce({ json: async () => dialogHealth("LIMITED") })
+      .mockReturnValueOnce({
+        json: async () => {
+          throw new TypeError("fetch failed");
+        },
+      });
+    await expect(rotateDialog(dialog)).rejects.toMatchObject({
+      code: "BAD_GATEWAY",
+      message: unavailable,
+    });
+    expect(personal.update.mock.calls).toHaveLength(0);
+  });
 });
