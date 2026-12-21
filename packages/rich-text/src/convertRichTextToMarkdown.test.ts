@@ -92,6 +92,27 @@ describe("convertRichTextToMarkdown", () => {
     expect(markdown).toBe("Hello World\n\n**valid markdown here**");
   });
 
+  it("should convert legacy paragraph elements instead of returning an empty string", () => {
+    const paragraphType = [
+      {
+        type: "paragraph",
+        children: [{ text: "Can I help with anything else?" }],
+      },
+    ] as unknown as TElement[];
+    expect(convertRichTextToMarkdown(paragraphType)).toBe(
+      "Can I help with anything else?",
+    );
+
+    const noType = [
+      {
+        children: [{ text: "Can I help with anything else?" }],
+      },
+    ] as unknown as TElement[];
+    expect(convertRichTextToMarkdown(noType)).toBe(
+      "Can I help with anything else?",
+    );
+  });
+
   it("should convert to WhatsApp syntax correctly", () => {
     const richText: TElement[] = [
       {
