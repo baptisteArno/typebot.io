@@ -43,7 +43,9 @@ To check the source code and documentation of a dependency, run `bunx opensrc pa
 
 ## Workflow
 
-- Changes land on `main` through pull requests, never by a direct push.
+- Every push to `main` requires a completed `$go` or `$rego` pass on the change. Use `$go` for new work. If the implementation already exists and no pass covers it, run `$rego`. Read the skill from `~/.agents/skills/<name>/SKILL.md` even if hidden from the skill list.
+- For code changes, include `bunx nx affected -t typecheck --base=origin/main` in the local checks. The Typecheck workflow only runs on pull requests.
+- Once the user approves landing, fetch `origin/main`. If it advanced, rebase onto it and recheck the result. Push only the reviewed commits directly to `main` (`git push origin HEAD:main`) and verify they reached `origin/main`. Do not open a pull request or force-push.
 - Use `trash` instead of `rm` when deleting files or directories.
 - To navigate to an authenticated session with Playwright, you need to inject cookies from `apps/viewer/src/test/.auth/user.json`.
 - Do not pass those stored cookie objects directly to `browserContext.addCookies()`. Remap them to a minimal Playwright shape such as `{ name, value, url: "http://localhost:3000", expires, httpOnly, secure, sameSite }`.
