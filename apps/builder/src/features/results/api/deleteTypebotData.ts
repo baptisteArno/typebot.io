@@ -69,9 +69,15 @@ export const deleteTypebotData = async (
           request.deleteBot &&
           process.env.DATABASE_URL?.startsWith("mysql://")
         ) {
-          const deleted = await tx.$executeRaw`DELETE FROM RuntimeMediaIdCache
-          WHERE publicTypebotId IN (SELECT id FROM PublicTypebot WHERE typebotId = ${bot.id})
-          LIMIT 5000`;
+          const publication = await tx.publicTypebot.findUnique({
+            where: { typebotId: bot.id },
+            select: { id: true },
+          });
+          // A subquery here would make MySQL scan and lock the media of every bot.
+          const deleted = publication
+            ? await tx.$executeRaw`DELETE FROM RuntimeMediaIdCache
+          WHERE publicTypebotId = ${publication.id} LIMIT 5000`
+            : 0;
           if (deleted === 5000)
             return { done: false, deleteBot: false, resultIds: [] };
         }

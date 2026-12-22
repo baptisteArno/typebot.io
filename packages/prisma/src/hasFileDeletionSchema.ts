@@ -10,10 +10,13 @@ export const hasFileDeletionSchema = async () => {
     url.protocol === "mysql:"
       ? Prisma.sql`DATABASE()`
       : Prisma.sql`${url.searchParams.get("schema") ?? "public"}`;
+  // PlanetScale types information_schema.table_name as binary, which Prisma
+  // returns as bytes, so select a literal instead.
   const columns = await prisma.$queryRaw<
     { table_name: string; column_name: string }[]
   >`
-    SELECT table_name AS table_name, column_name AS column_name
+    SELECT CASE WHEN table_name = 'Typebot' THEN 'Typebot' ELSE 'PendingFileDeletion' END AS table_name,
+      column_name AS column_name
     FROM information_schema.columns WHERE table_schema = ${schema}
     AND ((table_name = 'Typebot' AND column_name IN ('id','resultsExportVersion'))
       OR (table_name = 'PendingFileDeletion' AND column_name = 'id'))`;
