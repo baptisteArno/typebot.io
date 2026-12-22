@@ -82,6 +82,10 @@ export const useUndo = <T extends { updatedAt: Date }>(
         typeof newPresentArg === "function"
           ? newPresentArg(presentRef.current as T)
           : newPresentArg;
+      const isUnchanged =
+        typeof newPresentArg === "function" &&
+        newPresent === presentRef.current;
+      if (isUnchanged) return;
       if (
         newPresent &&
         present &&

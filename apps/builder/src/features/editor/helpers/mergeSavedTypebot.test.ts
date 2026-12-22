@@ -1,6 +1,7 @@
 import { expect, it } from "bun:test";
 import { typebotV6Schema } from "@typebot.io/typebot/schemas/typebot";
 import { mergeSavedTypebot } from "./mergeSavedTypebot";
+import { updateTypebotIfStillOpen } from "./updateTypebotIfStillOpen";
 
 const typebot = typebotV6Schema.parse({
   id: "bot",
@@ -43,5 +44,10 @@ it("keeps edits made while the save was in flight", () => {
 it("leaves another bot opened during the save untouched", () => {
   const openedBot = { ...typebot, id: "opened-bot", folderId: "its-folder" };
   const saved = { ...typebot, updatedAt: new Date(1000) };
-  expect(mergeSavedTypebot(openedBot, saved)).toEqual(openedBot);
+  const adoptSaved = updateTypebotIfStillOpen(saved.id, (current) =>
+    mergeSavedTypebot(current, saved),
+  );
+  // The same reference tells useUndo that nothing changed.
+  expect(adoptSaved(openedBot)).toBe(openedBot);
+  expect(adoptSaved(typebot)).toEqual(saved);
 });

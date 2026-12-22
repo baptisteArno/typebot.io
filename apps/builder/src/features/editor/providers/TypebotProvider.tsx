@@ -29,6 +29,7 @@ import { useAutoSave } from "@/hooks/useAutoSave";
 import { orpc } from "@/lib/queryClient";
 import { toast } from "@/lib/toast";
 import { mergeSavedTypebot } from "../helpers/mergeSavedTypebot";
+import { updateTypebotIfStillOpen } from "../helpers/updateTypebotIfStillOpen";
 import { useUndo } from "../hooks/useUndo";
 import { type BlocksActions, blocksAction } from "./typebotActions/blocks";
 import { type EdgesActions, edgesAction } from "./typebotActions/edges";
@@ -238,17 +239,18 @@ export const TypebotProvider = ({
           typebot: newParsedTypebot,
           overwrite,
         });
-        setLocalTypebot((current) =>
-          current ? mergeSavedTypebot(current, typebot) : current,
+        setLocalTypebot(
+          updateTypebotIfStillOpen(typebot.id, (current) =>
+            overwrite ? typebot : mergeSavedTypebot(current, typebot),
+          ),
         );
-        if (overwrite) {
-          setLocalTypebot(typebot);
-        }
         return "saved";
       } catch {
-        setLocalTypebot({
-          ...localTypebot,
-        });
+        setLocalTypebot(
+          updateTypebotIfStillOpen(localTypebot.id, () => ({
+            ...localTypebot,
+          })),
+        );
         return "failed";
       }
     },
