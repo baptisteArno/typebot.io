@@ -7,6 +7,7 @@ import {
   NodemailerError,
 } from "@typebot.io/lib/nodemailer/NodemailerClient";
 import { RedisClient } from "@typebot.io/lib/redis/RedisClient";
+import { isFileDeletionOnHold } from "@typebot.io/lib/s3/isFileDeletionOnHold";
 import { S3UploadClient } from "@typebot.io/lib/s3/S3UploadClient";
 import { hasFileDeletionSchema } from "@typebot.io/prisma/hasFileDeletionSchema";
 import { reportWorkflowFailureToSentry } from "@typebot.io/telemetry/reportWorkflowFailureToSentry";
@@ -254,7 +255,10 @@ export const ExportResultsWorkflowLayer = ExportResultsWorkflow.toLayer(
             );
 
           if (!(yield* getCurrentVersion())) {
-            if (yield* fileDeletionSchema)
+            if (
+              !isFileDeletionOnHold(typebot.workspaceId) &&
+              (yield* fileDeletionSchema)
+            )
               yield* s3UploadClient.removeObject(s3Key).pipe(
                 Effect.mapError(
                   () =>

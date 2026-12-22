@@ -1,5 +1,6 @@
 import { env } from "@typebot.io/env";
 import { initClient } from "@typebot.io/lib/s3/initClient";
+import { isFileDeletionOnHold } from "@typebot.io/lib/s3/isFileDeletionOnHold";
 import { SignedUploadProxyError } from "@typebot.io/lib/s3/signedUploadProxy";
 import prisma from "@typebot.io/prisma";
 import { hasFileDeletionSchema } from "@typebot.io/prisma/hasFileDeletionSchema";
@@ -20,7 +21,7 @@ export const withUploadOwner = async <A>(
   const typebotId = botId ?? preview?.[1];
   if (!typebotId) throw invalidOwner();
 
-  const active = async () => {
+  const activeWorkspace = async () => {
     const bot = await prisma.typebot.findUnique({
       where: {
         id: typebotId,
@@ -41,17 +42,21 @@ export const withUploadOwner = async <A>(
           : false,
       },
     });
-    return (
-      bot?.id === typebotId &&
-      (!workspaceId || workspaceId === bot.workspaceId) &&
-      (!resultId || bot.results?.[0]?.id === resultId)
-    );
+    if (
+      bot?.id !== typebotId ||
+      (workspaceId && workspaceId !== bot.workspaceId) ||
+      (resultId && bot.results?.[0]?.id !== resultId)
+    )
+      return;
+    return bot.workspaceId;
   };
 
-  if (!(await active())) throw invalidOwner();
+  // Preview keys omit the workspace. Keep its verified ID across the upload.
+  const owner = await activeWorkspace();
+  if (!owner) throw invalidOwner();
   const result = await upload();
-  if (!(await active())) {
-    if (await hasFileDeletionSchema())
+  if (!(await activeWorkspace())) {
+    if (!isFileDeletionOnHold(owner) && (await hasFileDeletionSchema()))
       await initClient().removeObject(env.S3_BUCKET, key);
     throw invalidOwner();
   }

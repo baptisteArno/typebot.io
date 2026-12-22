@@ -158,6 +158,10 @@ bunx nx run @typebot.io/scripts:files:cleanup -- --confirm
 
 Monitor overdue rows in `PendingFileDeletion`. A successful pass schedules another check one hour later for uploads that were already in progress. Deleting a result invalidates earlier exports of that bot. Existing cached responses, retained object versions and external copies have separate retention policies.
 
-To pause bot and result deletions for specific workspaces, set `S3_FILE_DELETION_HOLD_WORKSPACE_IDS` to a comma-separated list of workspace IDs in the builder, scripts and workers before they start. This also pauses queued retries. It does not stop work already in progress, workspace deletion, bucket lifecycle rules or other maintenance. Preserve required evidence separately before rollout.
+To put workspaces on hold, set `S3_FILE_DELETION_HOLD_WORKSPACE_IDS` to a comma-separated list of workspace IDs. Use `*` to pause deletions across all workspaces while preparing the migration. Configure the same value in the builder, viewer, workers and cleanup scripts. For the monthly GitHub Actions job, set the repository secret of the same name. Restart or redeploy every service and drain in-flight requests before relying on the hold.
+
+The hold blocks new bot, result and workspace deletion requests. It also protects stored files during retries and late uploads or exports, and excludes archived bots from monthly cleanup. Pending storage work can resume after the hold is lifted. An already accepted workspace deletion can still purge database rows and cancel subscriptions. Bucket lifecycle rules and direct storage operations remain independent. Preserve required evidence separately, including files with automatic expiration.
+
+A hold does not restrict reads. A public upload that finishes after its owner becomes unavailable can still be accessible even if the request returns a 403. An invalidated upload or export does not create its own cleanup request. Check these files when releasing a hold, including any public URLs and cached copies.
 
 The migration does not scan historical archives. Review older unowned temporary files separately. Configure a lifecycle policy for temporary template previews under `public/tmp/templates/` after checking retention requirements.

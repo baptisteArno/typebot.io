@@ -1,8 +1,12 @@
+import { isFileDeletionOnHold } from "@typebot.io/lib/s3/isFileDeletionOnHold";
+
 export const destroyUserWithDependencies = async (
   email: string,
   dependencies: DestroyUserDependencies,
 ) => {
   const workspaces = await dependencies.findWorkspaces(email);
+  if (workspaces.some(({ id }) => isFileDeletionOnHold(id)))
+    throw new Error("File deletion paused for retention");
 
   if (workspaces.length === 0) {
     console.log("No workspaces found");

@@ -199,6 +199,26 @@ it.skipIf(!ports)(
     await expect(handleDeleteTypebot({ input, context })).rejects.toThrow(
       "paused for retention",
     );
+    env.S3_FILE_DELETION_HOLD_WORKSPACE_IDS = "*";
+    await expect(handleDeleteResults({ input, context })).rejects.toThrow(
+      "paused for retention",
+    );
+    env.S3_FILE_DELETION_HOLD_WORKSPACE_IDS = workspace.id;
+    for (const key of [stale[1], assets[2]]) {
+      await expect(
+        withUploadOwner(key, async () => {
+          await prisma.workspace.update({
+            where: { id: workspace.id },
+            data: { isSuspended: true },
+          });
+          await put(bucket, [key]);
+        }),
+      ).rejects.toMatchObject({ statusCode: 403 });
+      await prisma.workspace.update({
+        where: { id: workspace.id },
+        data: { isSuspended: false },
+      });
+    }
     expect(await names(bucket)).toEqual([...stale, ...assets, ...other].sort());
     env.S3_FILE_DELETION_HOLD_WORKSPACE_IDS = "";
     const { handleGetPrivateFile } = await import(

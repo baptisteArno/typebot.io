@@ -1,11 +1,42 @@
-import { describe, expect, it, mock } from "bun:test";
-import {
-  type DestroyUserDependencies,
-  destroyUserWithDependencies,
-  type WorkspaceToDestroy,
+import { afterEach, describe, expect, it, mock } from "bun:test";
+import type {
+  DestroyUserDependencies,
+  WorkspaceToDestroy,
 } from "./destroyUserWithDependencies";
 
+const env = { S3_FILE_DELETION_HOLD_WORKSPACE_IDS: "" };
+mock.module("@typebot.io/env", () => ({ env }));
+const { destroyUserWithDependencies } = await import(
+  "./destroyUserWithDependencies"
+);
+
 describe("destroyUser", () => {
+  afterEach(() => {
+    env.S3_FILE_DELETION_HOLD_WORKSPACE_IDS = "";
+  });
+
+  it.each([
+    "workspace-2",
+    "*",
+  ])("checks every workspace before the first deletion (%s)", async (hold) => {
+    env.S3_FILE_DELETION_HOLD_WORKSPACE_IDS = hold;
+    const { dependencies, mutations } = createDependencies({
+      confirmations: [true, true, true],
+      workspaces: ["workspace-1", "workspace-2"].map((id) => ({
+        id,
+        members: [{ user: { email: "user@example.com" } }],
+        name: "Workspace",
+        plan: "FREE",
+        stripeId: null,
+        typebots: [{ results: [{ id: "result" }] }],
+      })),
+    });
+    await expect(
+      destroyUserWithDependencies("user@example.com", dependencies),
+    ).rejects.toThrow("paused for retention");
+    expect(dependencies.confirm).not.toHaveBeenCalled();
+    expect(mutations).toEqual([]);
+  });
   it("does not mutate anything when confirmation is denied", async () => {
     const { dependencies, mutations } = createDependencies({
       confirmations: [false],

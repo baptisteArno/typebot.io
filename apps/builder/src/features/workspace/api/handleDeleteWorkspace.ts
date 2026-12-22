@@ -1,5 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import { cancelDeletedWorkspaceSubscriptions } from "@typebot.io/billing/helpers/cancelDeletedWorkspaceSubscriptions";
+import { isFileDeletionOnHold } from "@typebot.io/lib/s3/isFileDeletionOnHold";
 import { isS3Configured } from "@typebot.io/lib/s3/isS3Configured";
 import { removeWorkspaceObjectsOrThrow } from "@typebot.io/lib/s3/removeObjectsRecursively";
 import { isNotEmpty } from "@typebot.io/lib/utils";
@@ -51,6 +52,10 @@ export const handleDeleteWorkspace = async ({
     });
     if (!workspace || isAdminWriteWorkspaceForbidden(workspace, user))
       throw workspaceNotFound();
+    if (isFileDeletionOnHold(workspace.id))
+      throw new ORPCError("CONFLICT", {
+        message: "Workspace deletion is temporarily paused.",
+      });
 
     // Lock the requesting admin's membership before revoking access. The
     // pending cleanup is the only authority to continue after this commit.

@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { fileDeletionHolds } from "@typebot.io/lib/s3/isFileDeletionOnHold";
 import primary from "@typebot.io/prisma";
 import prisma from "@typebot.io/prisma/withReadReplica";
 import { archiveResults } from "@typebot.io/results/archiveResults";
@@ -12,6 +13,8 @@ export const cleanArchivedData = async () => {
 };
 
 const deleteArchivedTypebots = async () => {
+  const holds = fileDeletionHolds();
+  if (holds.includes("*")) return;
   const lastDayTwoMonthsAgo = new Date();
   lastDayTwoMonthsAgo.setMonth(lastDayTwoMonthsAgo.getMonth() - 1);
   lastDayTwoMonthsAgo.setDate(0);
@@ -20,13 +23,13 @@ const deleteArchivedTypebots = async () => {
     `📅 Cutoff date: ${lastDayTwoMonthsAgo.toISOString().split("T")[0]}`,
   );
   console.log("🔍 Fetching archived typebots...");
+  const eligible = {
+    updatedAt: { lte: lastDayTwoMonthsAgo },
+    isArchived: true,
+    workspaceId: { notIn: holds },
+  };
   const typebots = await prisma.typebot.findMany({
-    where: {
-      updatedAt: {
-        lte: lastDayTwoMonthsAgo,
-      },
-      isArchived: true,
-    },
+    where: eligible,
     select: { id: true },
   });
 
@@ -41,16 +44,23 @@ const deleteArchivedTypebots = async () => {
   const totalChunks = Math.ceil(typebots.length / chunkSize);
   for (let i = 0; i < typebots.length; i += chunkSize) {
     const chunkIndex = Math.floor(i / chunkSize) + 1;
-    const chunk = typebots.slice(i, i + chunkSize);
+    // Recheck the archive and its owner on the primary before removing results.
+    const chunk = await primary.typebot.findMany({
+      where: {
+        ...eligible,
+        id: { in: typebots.slice(i, i + chunkSize).map(({ id }) => id) },
+      },
+      select: { id: true },
+    });
+    if (!chunk.length) continue;
     console.log(
       `   [${chunkIndex}/${totalChunks}] Processing chunk of ${chunk.length} typebots...`,
     );
     const chunkIds = chunk.map((typebot) => typebot.id);
     await deleteResultsFromArchivedTypebotsIfAny(chunk);
+    const where = { ...eligible, id: { in: chunkIds } };
     try {
-      await prisma.typebot.deleteMany({
-        where: { id: { in: chunkIds } },
-      });
+      await prisma.typebot.deleteMany({ where });
       console.log(
         `   [${chunkIndex}/${totalChunks}] ✓ Deleted ${i + chunk.length}/${typebots.length} typebots`,
       );
@@ -63,9 +73,7 @@ const deleteArchivedTypebots = async () => {
           `   [${chunkIndex}/${totalChunks}] ⚠️  Duplicate PublicTypebot detected, cleaning up...`,
         );
         await deleteDuplicatePublicTypebots(chunkIds);
-        await prisma.typebot.deleteMany({
-          where: { id: { in: chunkIds } },
-        });
+        await prisma.typebot.deleteMany({ where });
         console.log(
           `   [${chunkIndex}/${totalChunks}] ✓ Deleted ${i + chunk.length}/${typebots.length} typebots (after fix)`,
         );

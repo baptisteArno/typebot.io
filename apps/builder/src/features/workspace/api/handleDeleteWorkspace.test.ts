@@ -14,6 +14,7 @@ import { TestClock } from "effect/testing";
 import { WorkflowEngine } from "effect/unstable/workflow";
 
 const env = {
+  S3_FILE_DELETION_HOLD_WORKSPACE_IDS: "",
   STRIPE_SECRET_KEY: "test",
   STRIPE_WEBHOOK_SECRET: "test",
   S3_BUCKET: "test",
@@ -435,6 +436,7 @@ const expectPendingCheckoutWindow = () => {
 
 describe("workspace deletion", () => {
   beforeEach(() => {
+    env.S3_FILE_DELETION_HOLD_WORKSPACE_IDS = "";
     process.env.DATABASE_URL = "mysql://local";
     delete process.env.WORKFLOWS_RPC_SECRET;
     delete process.env.WORKFLOWS_RPC_URL;
@@ -819,6 +821,36 @@ describe("workspace deletion", () => {
     expect(count("MemberInWorkspace")).toBe(3);
     expect(files.size).toBe(4);
     expect(subscriptions.size).toBe(2);
+  });
+
+  it.each([
+    "other, target ",
+    "*",
+  ])("keeps access and files intact during a retention hold (%s)", async (hold) => {
+    env.S3_FILE_DELETION_HOLD_WORKSPACE_IDS = hold;
+    await expect(remove("member")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(remove()).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(count("MemberInWorkspace")).toBe(3);
+    expect(count("Workspace")).toBe(2);
+    expect(files.size).toBe(4);
+    expect(pending).toBeNull();
+  });
+
+  it("preserves files on a retry after the workspace itself is gone", async () => {
+    failingPrefix = "public/workspaces/target/";
+    await expect(remove()).rejects.toMatchObject({
+      code: "INTERNAL_SERVER_ERROR",
+    });
+    expect(count("Workspace")).toBe(1);
+    failingPrefix = undefined;
+    env.S3_FILE_DELETION_HOLD_WORKSPACE_IDS = "target";
+    await expect(retry()).rejects.toThrow("Workspace cleanup failed for 1");
+    expect(files.has("public/workspaces/target/asset")).toBe(true);
+    expect(pending).toMatchObject({ hasFilesToDelete: true });
+    env.S3_FILE_DELETION_HOLD_WORKSPACE_IDS = "target-other";
+    await retry();
+    expect(files.has("public/workspaces/target/asset")).toBe(false);
+    expectPendingCheckoutWindow();
   });
 
   it("checks deletion restrictions before destroying any results", async () => {

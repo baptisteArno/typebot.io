@@ -1,5 +1,6 @@
 import { env } from "@typebot.io/env";
 import { initClient } from "./initClient";
+import { isFileDeletionOnHold } from "./isFileDeletionOnHold";
 import { isS3Configured } from "./isS3Configured";
 
 const removeObjectsRecursively = async (prefix: string) => {
@@ -34,6 +35,9 @@ export const removeWorkspaceObjectsOrThrow = async (workspaceId: string) => {
 };
 
 const removeWorkspaceObjects = async (workspaceId: string) => {
+  // A workspace cleanup can outlive the workspace and the issuing deployment.
+  if (isFileDeletionOnHold(workspaceId))
+    throw new Error("File deletion paused for retention");
   const results = await Promise.allSettled([
     removeObjectsRecursively(`public/workspaces/${workspaceId}/`),
     removeObjectsRecursively(`private/workspaces/${workspaceId}/`),

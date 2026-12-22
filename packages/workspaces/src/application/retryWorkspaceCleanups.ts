@@ -20,11 +20,7 @@ export const retryWorkspaceCleanups = Effect.fn("retryWorkspaceCleanups")(
       yield* finishWorkspaceCleanup(cleanup, dependencies).pipe(
         Effect.catch((error) => {
           failures++;
-          return Effect.logError(
-            "Failed to clean up deleted workspace",
-            cleanup.workspaceId,
-            error,
-          );
+          return Effect.logError("Failed to clean up deleted workspace", error);
         }),
       );
     if (failures)
