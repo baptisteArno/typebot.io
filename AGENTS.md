@@ -21,8 +21,7 @@ All scripts must be ran with `bunx nx`:
   - typecheck a particular package: `bunx nx typecheck package_name`.
   - test a package: `bunx nx test package_name`
   - filter builder Bun tests: `bunx nx test builder --args=src/features/typebot/api/handleGetTypebot.test.ts` (Bun ignores `--testPathPattern`).
-  - typecheck all afffected packages: `bunx nx affected -t typecheck` (**IMPORTANT**: Rely first on IDE's TS server diagnostics first for faster feedback loop)
-- To check format and lint, run: `bunx nx format-and-lint` (with `--write --unsafe` to run autofix)
+  - typecheck affected packages: `bunx nx affected -t typecheck`.
 - Run format/lint from the repository root with `bunx nx format-and-lint` (add `--write` to fix). Avoid `nx exec` for workspace-relative paths: it also executes in dependency directories even when `--projects` selects only the root project.
 - Never run plain `bunx tsc`, use `bunx nx`
 - Avoid running multiple Vitest test targets in a single Nx command such as `bunx nx run-many -t test` or `bunx nx affected -t test`. Each Nx test target starts its own Vitest process and its own global setup.
@@ -32,14 +31,6 @@ All scripts must be ran with `bunx nx`:
 ## Coding style
 
 The `good-code` skill holds the coding conventions and the judgment a linter cannot check: read it before writing or reviewing code.
-
-## Source Code Reference
-
-To check the source code and documentation of a dependency, run `bunx opensrc path <package-name>` (e.g. `bunx opensrc path lexical`) to get the local path to its cached source, then read or grep files under that path (e.g. `cat $(bunx opensrc path lexical)/README.md`). For beta / pre-release versions, always pin the exact version with `<package>@<version>` (e.g. `bunx opensrc path effect@<exact-beta-version>`).
-
-`opensrc path` returns the package directory. Repo-level docs like `LLMS.md` live at the source tree root, so go up from the package path to find them (e.g. `cat $(bunx opensrc path effect@...)/../LLMS.md`).
-
-**IMPORTANT** Do not use `node_modules/` as your primary source for understanding dependency internals. Always prefer `opensrc` for the original source implementation. Use `node_modules/` only when you specifically need the installed runtime/distribution output.
 
 ## Workflow
 

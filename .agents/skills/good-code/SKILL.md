@@ -13,8 +13,8 @@ Biome checks formatting and its generic rules. This skill holds the judgment it 
 
 ## 2. Build with Effect
 
-- Write Effect code whenever possible. We use Effect V4 Beta: inspect its pinned source through `opensrc` first, starting from `LLMS.md` at the source tree root, and never guess at its patterns.
-- Before writing a helper, a retry, a cache, or a parser, assume Effect already has it (`Schema`, `Schedule`, `Cache`, `Option`, `Array`, `DateTime`, `HttpClient`) and search its source.
+- Prefer Effect where it fits the surrounding code. Check the pinned Effect V4 beta source when relying on unfamiliar or version-sensitive behavior. Use `opensrc path effect@<version>` and the repository's `LLMS.md` when needed.
+- Reuse existing primitives for retries, caches, parsing and other common operations.
 - A new domain package follows `packages/spaces`: `domain/` holds schemas and errors, `application/` services and use cases, `infrastructure/` the Prisma repositories, `drivers/` the oRPC handlers and React components.
 
 ## 3. Types tell the truth
@@ -56,7 +56,7 @@ Biome checks formatting and its generic rules. This skill holds the judgment it 
 
 ## 9. Names and files explain themselves
 
-- A file exports a single primary function and is named after it; the main exported function is at the top, local helpers at the bottom.
+- Prefer a file named after its primary export. Keep closely related functions together when that makes the domain easier to follow.
 - Very explicit names that state the exact business condition.
 - A comment says only what code cannot: a non-local invariant, an external constraint, a deliberate deviation. Before keeping one, try to rename the code below it until the name says it.
 
