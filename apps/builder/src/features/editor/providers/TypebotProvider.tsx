@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { isDefined, omit } from "@typebot.io/lib/utils";
+import { isDefined } from "@typebot.io/lib/utils";
 import type {
   PublicTypebot,
   PublicTypebotV6,
@@ -9,7 +9,6 @@ import {
   type TypebotV6,
   typebotV6Schema,
 } from "@typebot.io/typebot/schemas/typebot";
-import { dequal } from "dequal";
 import { Router } from "next/router";
 import {
   createContext,
@@ -18,6 +17,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
 } from "react";
 import { NotFoundPage } from "@/components/NotFoundPage";
 import { useSelectionStore } from "@/features/graph/hooks/useSelectionStore";
@@ -27,8 +27,9 @@ import { isPublished as isPublishedHelper } from "@/features/publish/helpers/isP
 import { preventUserFromRefreshing } from "@/helpers/preventUserFromRefreshing";
 import { useAutoSave } from "@/hooks/useAutoSave";
 import { orpc } from "@/lib/queryClient";
-import { toast } from "@/lib/toast";
+import { toast, toastManager } from "@/lib/toast";
 import { mergeSavedTypebot } from "../helpers/mergeSavedTypebot";
+import { pickTypebotToOverwriteWith } from "../helpers/pickTypebotToOverwriteWith";
 import { updateTypebotIfStillOpen } from "../helpers/updateTypebotIfStillOpen";
 import { useUndo } from "../hooks/useUndo";
 import { type BlocksActions, blocksAction } from "./typebotActions/blocks";
@@ -134,21 +135,7 @@ export const TypebotProvider = ({
     useMutation(
       orpc.typebot.updateTypebot.mutationOptions({
         onError: (error) => {
-          if (error instanceof ORPCError && error.code === "CONFLICT") {
-            toast({
-              title: "Could not update the typebot",
-              description:
-                "We detected that the typebot was updated since you last saved it so we couldn't save your current changes. If it is not expected, we suggest you overwrite the changes.",
-              actionProps: {
-                disabled: updateTypebotStatus === "pending",
-                children: "Overwrite",
-                onClick: async () => {
-                  await saveTypebot(undefined, true);
-                },
-              },
-            });
-            return;
-          }
+          if (isConflictError(error)) return;
           toast({
             title: "Error while updating typebot",
             description: error.message,
@@ -189,6 +176,10 @@ export const TypebotProvider = ({
     },
   });
 
+  const openTypebotRef = useRef(localTypebot);
+  openTypebotRef.current = localTypebot;
+  const lastSavedAtRef = useRef<Date>(undefined);
+
   useEffect(() => {
     if (!typebot && isDefined(localTypebot)) {
       setLocalTypebot(undefined);
@@ -224,33 +215,55 @@ export const TypebotProvider = ({
         ...localTypebot,
         ...updates,
       };
-      if (
-        dequal(
-          JSON.parse(JSON.stringify(omit(typebot, "updatedAt"))),
-          JSON.parse(JSON.stringify(omit(typebotToSave, "updatedAt"))),
-        )
-      )
+      if (!overwrite && areTypebotsEqual(typebot, typebotToSave))
         return "unchanged";
+      const parsedTypebot = typebotV6Schema.safeParse(typebotToSave);
+      if (!parsedTypebot.success) return "failed";
+      const newParsedTypebot = parsedTypebot.data;
       try {
-        const newParsedTypebot = typebotV6Schema.parse({ ...typebotToSave });
-        setLocalTypebot(newParsedTypebot);
+        setLocalTypebot(
+          updateTypebotIfStillOpen(newParsedTypebot.id, () => newParsedTypebot),
+        );
         const { typebot } = await updateTypebot({
           typebotId: newParsedTypebot.id,
           typebot: newParsedTypebot,
           overwrite,
         });
         setLocalTypebot(
-          updateTypebotIfStillOpen(typebot.id, (current) =>
-            overwrite ? typebot : mergeSavedTypebot(current, typebot),
+          updateTypebotIfStillOpen(typebot.id, (openTypebot) =>
+            mergeSavedTypebot({
+              openTypebot,
+              sentTypebot: newParsedTypebot,
+              savedTypebot: typebot,
+              lastSavedAt: lastSavedAtRef.current,
+            }),
           ),
         );
+        lastSavedAtRef.current = typebot.updatedAt;
         return "saved";
-      } catch {
-        setLocalTypebot(
-          updateTypebotIfStillOpen(localTypebot.id, () => ({
-            ...localTypebot,
-          })),
-        );
+      } catch (error) {
+        if (isConflictError(error)) {
+          const toastId = toast({
+            title: "Could not update the typebot",
+            description:
+              "We detected that the typebot was updated since you last saved it so we couldn't save your current changes. If it is not expected, we suggest you overwrite the changes.",
+            actionProps: {
+              children: "Overwrite",
+              onClick: () => {
+                // A second click could overwrite a version saved since.
+                toastManager.close(toastId);
+                return saveTypebot(
+                  pickTypebotToOverwriteWith({
+                    openTypebot: openTypebotRef.current,
+                    conflictingTypebot: newParsedTypebot,
+                    lastSavedAt: lastSavedAtRef.current,
+                  }),
+                  true,
+                );
+              },
+            },
+          });
+        }
         return "failed";
       }
     },
@@ -351,3 +364,6 @@ export const TypebotProvider = ({
 };
 
 export const useTypebot = () => useContext(typebotContext);
+
+const isConflictError = (error: unknown) =>
+  error instanceof ORPCError && error.code === "CONFLICT";

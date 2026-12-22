@@ -1,12 +1,39 @@
-import type { Typebot, TypebotV6 } from "@typebot.io/typebot/schemas/typebot";
+import type { TypebotV6 } from "@typebot.io/typebot/schemas/typebot";
+import { areTypebotsEqual } from "@/features/publish/helpers/areTypebotsEqual";
+import { isOwnTypebotVersion } from "./isOwnTypebotVersion";
 
-// The server ignores a folder that no longer exists. Without its answer, the
-// local typebot never matches the saved one and autosave loops.
-export const mergeSavedTypebot = (
-  localTypebot: TypebotV6,
-  savedTypebot: Pick<Typebot, "updatedAt" | "folderId">,
-): TypebotV6 => ({
-  ...localTypebot,
-  updatedAt: savedTypebot.updatedAt,
-  folderId: savedTypebot.folderId,
-});
+export const mergeSavedTypebot = ({
+  openTypebot,
+  sentTypebot,
+  savedTypebot,
+  lastSavedAt,
+}: {
+  openTypebot: TypebotV6;
+  sentTypebot: TypebotV6;
+  savedTypebot: TypebotV6;
+  lastSavedAt: Date | undefined;
+}): TypebotV6 => {
+  const isAlreadyReloadedFromThisSave =
+    openTypebot.updatedAt.getTime() === savedTypebot.updatedAt.getTime();
+  if (
+    !isAlreadyReloadedFromThisSave &&
+    !isOwnTypebotVersion({ openTypebot, sentTypebot, lastSavedAt })
+  )
+    return savedTypebot;
+
+  const openTypebotOnSavedVersion = {
+    ...openTypebot,
+    updatedAt: savedTypebot.updatedAt,
+    folderId: savedTypebot.folderId,
+  };
+  const hasEditsSinceSending = !areTypebotsEqual(openTypebot, sentTypebot);
+  if (
+    hasEditsSinceSending ||
+    areTypebotsEqual(openTypebotOnSavedVersion, savedTypebot)
+  )
+    return openTypebotOnSavedVersion;
+
+  // The server cleans some fields. Without its answer, the open typebot never
+  // matches the saved one and autosave loops.
+  return savedTypebot;
+};
