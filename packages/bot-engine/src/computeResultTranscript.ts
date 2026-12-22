@@ -29,6 +29,7 @@ import type {
   Variable,
 } from "@typebot.io/variables/schemas";
 import { createVirtualEdgeId } from "./addPortalEdge";
+import { terminalReplyBlockIndex } from "./events/terminalReply";
 import { getReplyOutgoingEdge } from "./getReplyOutgoingEdge";
 import { isTypebotInSessionAtLeastV6 } from "./helpers/isTypebotInSessionAtLeastV6";
 import {
@@ -222,17 +223,7 @@ const findReplyEvent = (
 // 🚶‍♂️  Graph traversal ──────────────────────────────────────────────────────────
 // -----------------------------------------------------------------------------
 
-const executeGroup = ({
-  currentTranscript,
-  nextGroup,
-  typebotsQueue,
-  queues,
-  currentBlockId,
-  sessionStore,
-  replayProgress,
-  returnEdgeId,
-  debug,
-}: {
+const executeGroup = (params: {
   currentTranscript: TranscriptMessage[];
   nextGroup: { group: Group; blockIndex?: number } | undefined;
   typebotsQueue: { typebot: TypebotInSession; resumeEdgeId?: string }[];
@@ -248,6 +239,17 @@ const executeGroup = ({
   returnEdgeId: string | undefined;
   debug: boolean;
 }): TranscriptMessage[] => {
+  const {
+    currentTranscript,
+    nextGroup,
+    typebotsQueue,
+    queues,
+    currentBlockId,
+    sessionStore,
+    replayProgress,
+    returnEdgeId,
+    debug,
+  } = params;
   if (!nextGroup) return currentTranscript;
 
   const { answers, setVariableHistory, visitedEdges } = queues;
@@ -299,7 +301,39 @@ const executeGroup = ({
       !isSkippedOptionalFileInput(block, answers.peek())
     ) {
       const answer = answers.peek();
-      if (!answer) break;
+      if (!answer) {
+        if (block.type !== InputBlockType.TEXT || !replyEvent) break;
+        // Prefills are recorded against the first block, which may be this input.
+        let reply = setVariableHistory.peek();
+        while (
+          reply?.blockId === block.id &&
+          reply.blockIndex !== terminalReplyBlockIndex
+        ) {
+          applyVariables(setVariableHistory, typebot);
+          reply = setVariableHistory.peek();
+        }
+        if (
+          reply?.blockId !== block.id ||
+          reply.variableId !== replyEvent.options?.contentVariableId ||
+          typeof reply.value !== "string"
+        )
+          break;
+
+        const eventGroup = getNextGroup(typebot, replyEvent.outgoingEdgeId);
+        if (!eventGroup) break;
+        applyVariables(setVariableHistory, typebot);
+        currentTranscript.push({
+          id: `${block.id}-${replayProgress.userMessageIndex}`,
+          role: "user",
+          type: "text",
+          text: reply.value,
+        });
+        return executeGroup({
+          ...params,
+          nextGroup: eventGroup,
+          returnEdgeId: undefined,
+        });
+      }
 
       // The replay re-evaluates the flow, so it can reach another input block
       // than the one the user answered. Stop there rather than feeding the
@@ -457,19 +491,12 @@ const executeGroup = ({
             return virtualId;
           })();
         const eventNextGroup = getNextGroup(typebot, replyEvent.outgoingEdgeId);
-        if (eventNextGroup) {
+        if (eventNextGroup)
           return executeGroup({
-            typebotsQueue,
-            queues,
-            currentTranscript,
+            ...params,
             nextGroup: eventNextGroup,
-            currentBlockId,
-            sessionStore,
-            replayProgress,
             returnEdgeId,
-            debug,
           });
-        }
       } else {
         if (!replyOutgoingEdge) continue;
 

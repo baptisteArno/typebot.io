@@ -1,0 +1,47 @@
+{
+  "version": "6.1",
+  "name": "Cards with Return",
+  "events": [
+    { "id": "start", "type": "start", "graphCoordinates": { "x": 0, "y": 0 }, "outgoingEdgeId": "ask" },
+    { "id": "reply", "type": "reply", "graphCoordinates": { "x": 0, "y": 200 }, "outgoingEdgeId": "resume" }
+  ],
+  "groups": [
+    {
+      "id": "cards",
+      "title": "Cards",
+      "graphCoordinates": { "x": 300, "y": 0 },
+      "blocks": [
+        {
+          "id": "first-card",
+          "type": "cards",
+          "items": [{ "id": "item-1", "title": "Paris", "paths": [{ "id": "select-1", "text": "Choose" }] }],
+          "options": { "saveResponseMapping": [{ "field": "Title", "variableId": "first" }] }
+        },
+        {
+          "id": "second-card",
+          "type": "cards",
+          "items": [{ "id": "item-2", "title": "London", "paths": [{ "id": "select-2", "text": "Choose" }] }],
+          "options": { "saveResponseMapping": [{ "field": "Title", "variableId": "second" }] }
+        },
+        {
+          "id": "summary",
+          "type": "text",
+          "content": { "richText": [{ "type": "p", "children": [{ "text": "{{first}} to {{second}}" }] }] }
+        }
+      ]
+    },
+    {
+      "id": "handler",
+      "title": "Return",
+      "graphCoordinates": { "x": 300, "y": 500 },
+      "blocks": [{ "id": "return", "type": "Return" }]
+    }
+  ],
+  "edges": [
+    { "id": "ask", "from": { "eventId": "start" }, "to": { "groupId": "cards" } },
+    { "id": "resume", "from": { "eventId": "reply" }, "to": { "groupId": "handler" } }
+  ],
+  "variables": [{ "id": "first", "name": "first" }, { "id": "second", "name": "second" }],
+  "theme": {},
+  "settings": {}
+}

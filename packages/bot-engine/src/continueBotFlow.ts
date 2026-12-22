@@ -42,6 +42,10 @@ import { consumeWebhookResponse } from "./blocks/logic/webhook/consumeWebhookRes
 import { executeCommandEvent } from "./events/executeCommandEvent";
 import { executeInvalidReplyEvent } from "./events/executeInvalidReplyEvent";
 import { executeReplyEvent } from "./events/executeReplyEvent";
+import {
+  isTerminalReply,
+  terminalReplyBlockIndex,
+} from "./events/terminalReply";
 import { formatInputForChatResponse } from "./formatInputForChatResponse";
 import { getReplyOutgoingEdge } from "./getReplyOutgoingEdge";
 import { saveAnswer } from "./queries/saveAnswer";
@@ -151,7 +155,9 @@ export const continueBotFlow = async (
       const { updatedState, newSetVariableHistory } = updateVariablesInSession({
         state: newSessionState,
         newVariables: parsedReplyResult.variablesToUpdate,
-        currentBlockId: block.id,
+        // Return parses the same input again. Its mappings were already
+        // recorded before On Reply ran.
+        currentBlockId: skipReplyEvent ? undefined : block.id,
       });
       newSessionState = updatedState;
       setVariableHistory.push(...newSetVariableHistory);
@@ -172,16 +178,30 @@ export const continueBotFlow = async (
             reply,
           },
         );
-        newSessionState = updatedState;
-        setVariableHistory.push(...newSetVariableHistory);
+        const eventFlow = await continueBotFlow(undefined, {
+          state: updatedState,
+          version,
+          textBubbleContentFormat,
+          sessionStore,
+        });
+        const resultId = eventFlow.newSessionState.typebotsQueue[0].resultId;
+        if (
+          block.type === InputBlockType.TEXT &&
+          newSetVariableHistory[0]?.variableId ===
+            replyEvent.options?.contentVariableId &&
+          isTerminalReply(eventFlow, block.id)
+        ) {
+          for (const item of newSetVariableHistory)
+            item.blockIndex = terminalReplyBlockIndex;
+        }
+
+        // A linked bot can have its own result. Nested writes in upsertResult
+        // attach every history item to the result active at the end of the turn.
         return {
-          ...(await continueBotFlow(undefined, {
-            state: newSessionState,
-            version,
-            textBubbleContentFormat,
-            sessionStore,
-          })),
-          setVariableHistory,
+          ...eventFlow,
+          setVariableHistory: setVariableHistory
+            .concat(newSetVariableHistory, eventFlow.setVariableHistory)
+            .filter((item) => item.resultId === resultId),
         };
       }
     }

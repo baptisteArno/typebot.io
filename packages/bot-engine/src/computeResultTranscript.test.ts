@@ -229,7 +229,86 @@ const buildSingleGroupTypebot = (
   ],
 });
 
+const buildTypebotEndingOnReply = () => {
+  const typebot = buildSingleGroupTypebot([
+    { id: "input", type: InputBlockType.TEXT },
+  ]);
+  typebot.variables = [{ id: "reply", name: "Reply" }];
+  typebot.events.push({
+    id: "on-reply",
+    type: EventType.REPLY,
+    graphCoordinates: { x: 0, y: 0 },
+    options: { contentVariableId: "reply" },
+    outgoingEdgeId: "edge-reply",
+  });
+  typebot.edges.push({
+    id: "edge-reply",
+    from: { eventId: "on-reply" },
+    to: { groupId: "group-end" },
+  });
+  typebot.groups.push({
+    id: "group-end",
+    title: "End",
+    graphCoordinates: { x: 0, y: 0 },
+    blocks: [
+      {
+        id: "end",
+        type: BubbleBlockType.TEXT,
+        content: {
+          richText: [{ type: "p", children: [{ text: "Goodbye" }] }],
+        },
+      },
+    ],
+  });
+  return typebot;
+};
+
 describe("computeResultTranscript", () => {
+  it("replays only the marked reply when the first input also has a prefill", () => {
+    const { transcript, divergences } = computeResultTranscript({
+      typebot: buildTypebotEndingOnReply(),
+      answers: [],
+      setVariableHistory: [
+        {
+          blockIndex: 0,
+          variableId: "reply",
+          blockId: "input",
+          value: "private prefill",
+        },
+        {
+          blockIndex: -1,
+          variableId: "reply",
+          blockId: "input",
+          value: "cancel",
+        },
+      ],
+      visitedEdges: [],
+      sessionStore: new SessionStore(),
+    });
+    expect(transcript).toEqual([
+      { id: "input-0", role: "user", type: "text", text: "cancel" },
+      { id: "end", role: "bot", type: "text", text: "Goodbye" },
+    ]);
+    expect(divergences).toEqual([]);
+  });
+
+  it.each([
+    { blockIndex: null, variableId: "reply", blockId: "input" },
+    { blockIndex: 0, variableId: "reply", blockId: "input" },
+    { blockIndex: -1, variableId: "other", blockId: "input" },
+    { blockIndex: -1, variableId: "reply", blockId: "other" },
+  ])("does not turn unrelated or legacy history into a reply (%o)", (item) => {
+    expect(
+      computeResultTranscript({
+        typebot: buildTypebotEndingOnReply(),
+        answers: [],
+        setVariableHistory: [{ ...item, value: "private prefill" }],
+        visitedEdges: [],
+        sessionStore: new SessionStore(),
+      }),
+    ).toEqual({ transcript: [], divergences: [] });
+  });
+
   it("does not throw when a chosen item's displayCondition relies on an unset session variable", () => {
     const typebot = buildTypebotWithSessionVarDisplayCondition();
     const sessionStore = new SessionStore();

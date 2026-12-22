@@ -1,0 +1,295 @@
+{
+  "version": "6.1",
+  "name": "Reply transcript",
+  "events": [
+    {
+      "id": "start",
+      "type": "start",
+      "graphCoordinates": {"x": 0, "y": 0},
+      "outgoingEdgeId": "to-code-0"
+    },
+    {
+      "id": "reply",
+      "type": "reply",
+      "graphCoordinates": {"x": 0, "y": 0},
+      "outgoingEdgeId": "to-check-1",
+      "options": {"contentVariableId": "reply"}
+    }
+  ],
+  "groups": [
+    {
+      "id": "code",
+      "title": "code",
+      "graphCoordinates": {"x": 0, "y": 0},
+      "blocks": [
+        {
+          "id": "ask-code",
+          "type": "text",
+          "content": {"richText": [{"type": "p", "children": [{"text": "Code?"}]}]}
+        },
+        {"id": "input-code", "type": "text input", "options": {"variableId": "code"}},
+        {
+          "id": "validate-code",
+          "type": "Condition",
+          "items": [
+            {
+              "id": "validate-code-pin",
+              "outgoingEdgeId": "to-pin-2",
+              "content": {
+                "comparisons": [
+                  {
+                    "id": "compare-validate-code-pin",
+                    "variableId": "code",
+                    "comparisonOperator": "Matches regex",
+                    "value": "^[0-9]{6}$"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "track-code",
+          "type": "Set variable",
+          "options": {"variableId": "field", "expressionToEvaluate": "\"code\"", "isCode": true},
+          "outgoingEdgeId": "to-retry-3"
+        }
+      ]
+    },
+    {
+      "id": "pin",
+      "title": "pin",
+      "graphCoordinates": {"x": 0, "y": 0},
+      "blocks": [
+        {
+          "id": "ask-pin",
+          "type": "text",
+          "content": {"richText": [{"type": "p", "children": [{"text": "PIN?"}]}]}
+        },
+        {"id": "input-pin", "type": "text input", "options": {"variableId": "pin"}},
+        {
+          "id": "validate-pin",
+          "type": "Condition",
+          "items": [
+            {
+              "id": "validate-pin-success",
+              "outgoingEdgeId": "to-success-4",
+              "content": {
+                "comparisons": [
+                  {
+                    "id": "compare-validate-pin-success",
+                    "variableId": "pin",
+                    "comparisonOperator": "Matches regex",
+                    "value": "^[0-9]{4}$"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "track-pin",
+          "type": "Set variable",
+          "options": {"variableId": "field", "expressionToEvaluate": "\"pin\"", "isCode": true},
+          "outgoingEdgeId": "to-retry-5"
+        }
+      ]
+    },
+    {
+      "id": "retry",
+      "title": "retry",
+      "graphCoordinates": {"x": 0, "y": 0},
+      "blocks": [
+        {
+          "id": "count",
+          "type": "Code",
+          "options": {
+            "isExecutedOnClient": false,
+            "content": "setVariable(\"attempts\", (Number({{attempts}}) || 0) + 1)"
+          }
+        },
+        {
+          "id": "limit",
+          "type": "Condition",
+          "items": [
+            {
+              "id": "limit-end",
+              "outgoingEdgeId": "to-end-6",
+              "content": {
+                "comparisons": [
+                  {
+                    "id": "compare-limit-end",
+                    "variableId": "attempts",
+                    "comparisonOperator": "Equal to",
+                    "value": "3"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "error",
+          "type": "text",
+          "content": {"richText": [{"type": "p", "children": [{"text": "Try again"}]}]}
+        },
+        {
+          "id": "route",
+          "type": "Condition",
+          "items": [
+            {
+              "id": "route-retry-code",
+              "outgoingEdgeId": "to-retry-code-7",
+              "content": {
+                "comparisons": [
+                  {
+                    "id": "compare-route-retry-code",
+                    "variableId": "field",
+                    "comparisonOperator": "Equal to",
+                    "value": "code"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "route-retry-pin",
+              "outgoingEdgeId": "to-retry-pin-8",
+              "content": {
+                "comparisons": [
+                  {
+                    "id": "compare-route-retry-pin",
+                    "variableId": "field",
+                    "comparisonOperator": "Equal to",
+                    "value": "pin"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "fallback",
+          "type": "text",
+          "content": {"richText": [{"type": "p", "children": [{"text": "If not"}]}]}
+        }
+      ]
+    },
+    {
+      "id": "retry-code",
+      "title": "retry-code",
+      "graphCoordinates": {"x": 0, "y": 0},
+      "blocks": [{"id": "jump-code", "type": "Jump", "options": {"groupId": "code"}}]
+    },
+    {
+      "id": "retry-pin",
+      "title": "retry-pin",
+      "graphCoordinates": {"x": 0, "y": 0},
+      "blocks": [{"id": "jump-pin", "type": "Jump", "options": {"groupId": "pin"}}]
+    },
+    {
+      "id": "check",
+      "title": "check",
+      "graphCoordinates": {"x": 0, "y": 0},
+      "blocks": [
+        {
+          "id": "is-exit",
+          "type": "Condition",
+          "items": [
+            {
+              "id": "is-exit-exit",
+              "outgoingEdgeId": "to-exit-9",
+              "content": {
+                "comparisons": [
+                  {
+                    "id": "compare-is-exit-exit",
+                    "variableId": "reply",
+                    "comparisonOperator": "Equal to",
+                    "value": "exit"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {"id": "resume", "type": "Return"}
+      ]
+    },
+    {
+      "id": "exit",
+      "title": "exit",
+      "graphCoordinates": {"x": 0, "y": 0},
+      "blocks": [
+        {
+          "id": "bye",
+          "type": "text",
+          "content": {"richText": [{"type": "p", "children": [{"text": "Goodbye"}]}]}
+        }
+      ]
+    },
+    {
+      "id": "success",
+      "title": "success",
+      "graphCoordinates": {"x": 0, "y": 0},
+      "blocks": [
+        {
+          "id": "done",
+          "type": "text",
+          "content": {"richText": [{"type": "p", "children": [{"text": "Success"}]}]}
+        }
+      ]
+    },
+    {
+      "id": "end",
+      "title": "end",
+      "graphCoordinates": {"x": 0, "y": 0},
+      "blocks": [
+        {
+          "id": "stop",
+          "type": "text",
+          "content": {"richText": [{"type": "p", "children": [{"text": "Attempt limit"}]}]}
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {"id": "to-code-0", "from": {"eventId": "start"}, "to": {"groupId": "code"}},
+    {"id": "to-check-1", "from": {"eventId": "reply"}, "to": {"groupId": "check"}},
+    {
+      "id": "to-pin-2",
+      "from": {"blockId": "validate-code", "itemId": "validate-code-pin"},
+      "to": {"groupId": "pin"}
+    },
+    {"id": "to-retry-3", "from": {"blockId": "track-code"}, "to": {"groupId": "retry"}},
+    {
+      "id": "to-success-4",
+      "from": {"blockId": "validate-pin", "itemId": "validate-pin-success"},
+      "to": {"groupId": "success"}
+    },
+    {"id": "to-retry-5", "from": {"blockId": "track-pin"}, "to": {"groupId": "retry"}},
+    {"id": "to-end-6", "from": {"blockId": "limit", "itemId": "limit-end"}, "to": {"groupId": "end"}},
+    {
+      "id": "to-retry-code-7",
+      "from": {"blockId": "route", "itemId": "route-retry-code"},
+      "to": {"groupId": "retry-code"}
+    },
+    {
+      "id": "to-retry-pin-8",
+      "from": {"blockId": "route", "itemId": "route-retry-pin"},
+      "to": {"groupId": "retry-pin"}
+    },
+    {
+      "id": "to-exit-9",
+      "from": {"blockId": "is-exit", "itemId": "is-exit-exit"},
+      "to": {"groupId": "exit"}
+    }
+  ],
+  "variables": [
+    {"id": "reply", "name": "reply", "isSessionVariable": true},
+    {"id": "code", "name": "code", "isSessionVariable": false},
+    {"id": "pin", "name": "pin", "isSessionVariable": false},
+    {"id": "field", "name": "field", "isSessionVariable": false},
+    {"id": "attempts", "name": "attempts", "isSessionVariable": false}
+  ],
+  "theme": {},
+  "settings": {}
+}
