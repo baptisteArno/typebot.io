@@ -14,6 +14,7 @@ import { z } from "zod";
 import { getUserModeInWorkspace } from "@/features/workspace/helpers/getUserRoleInWorkspace";
 import {
   isPublicIdNotAvailable,
+  sanitizeFolderId,
   sanitizeGroups,
   sanitizeSettings,
   sanitizeVariables,
@@ -62,15 +63,6 @@ export const handleCreateTypebot = async ({
       message: "Public id not available",
     });
 
-  if (typebot.folderId) {
-    const existingFolder = await prisma.dashboardFolder.findUnique({
-      where: {
-        id: typebot.folderId,
-      },
-    });
-    if (!existingFolder) typebot.folderId = null;
-  }
-
   const groups = (
     typebot.groups ? await sanitizeGroups(typebot.groups, { workspace }) : []
   ) as TypebotV6["groups"];
@@ -97,7 +89,10 @@ export const handleCreateTypebot = async ({
               general: { isBrandingEnabled: true },
             }
           : {},
-      folderId: typebot.folderId,
+      folderId: await sanitizeFolderId({
+        folderId: typebot.folderId,
+        workspaceId,
+      }),
       variables: typebot.variables
         ? sanitizeVariables({ variables: typebot.variables, groups })
         : [],

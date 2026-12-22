@@ -28,6 +28,7 @@ import { preventUserFromRefreshing } from "@/helpers/preventUserFromRefreshing";
 import { useAutoSave } from "@/hooks/useAutoSave";
 import { orpc } from "@/lib/queryClient";
 import { toast } from "@/lib/toast";
+import { mergeSavedTypebot } from "../helpers/mergeSavedTypebot";
 import { useUndo } from "../hooks/useUndo";
 import { type BlocksActions, blocksAction } from "./typebotActions/blocks";
 import { type EdgesActions, edgesAction } from "./typebotActions/edges";
@@ -170,15 +171,7 @@ export const TypebotProvider = ({
 
   const [
     localTypebot,
-    {
-      redo,
-      undo,
-      flush,
-      canRedo,
-      canUndo,
-      set: setLocalTypebot,
-      setUpdateDate,
-    },
+    { redo, undo, flush, canRedo, canUndo, set: setLocalTypebot },
   ] = useUndo<TypebotV6>(undefined, {
     isReadOnly,
     onUndo: (t) => {
@@ -245,7 +238,9 @@ export const TypebotProvider = ({
           typebot: newParsedTypebot,
           overwrite,
         });
-        setUpdateDate(typebot.updatedAt);
+        setLocalTypebot((current) =>
+          current ? mergeSavedTypebot(current, typebot) : current,
+        );
         if (overwrite) {
           setLocalTypebot(typebot);
         }
@@ -257,14 +252,7 @@ export const TypebotProvider = ({
         return "failed";
       }
     },
-    [
-      isReadOnly,
-      localTypebot,
-      setLocalTypebot,
-      setUpdateDate,
-      typebot,
-      updateTypebot,
-    ],
+    [isReadOnly, localTypebot, setLocalTypebot, typebot, updateTypebot],
   );
 
   useAutoSave(

@@ -18,6 +18,7 @@ import {
   isCustomDomainNotAvailable,
   isPublicIdNotAvailable,
   sanitizeCustomDomain,
+  sanitizeFolderId,
   sanitizeGroups,
   sanitizeSettings,
   sanitizeVariables,
@@ -183,7 +184,10 @@ export const handleUpdateTypebot = async ({
             "update",
           )
         : undefined,
-      folderId: typebot.folderId,
+      folderId: await sanitizeFolderId({
+        folderId: typebot.folderId,
+        workspaceId: existingTypebot.workspace.id,
+      }),
       variables:
         typebot.variables && groups
           ? sanitizeVariables({

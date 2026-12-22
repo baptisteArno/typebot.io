@@ -169,10 +169,10 @@ export const sanitizeFolderId = async ({
   folderId,
   workspaceId,
 }: {
-  folderId: string | null;
+  folderId: string | null | undefined;
   workspaceId: string;
 }) => {
-  if (!folderId) return;
+  if (folderId === null || folderId === undefined) return folderId;
   const folderCount = await prisma.dashboardFolder.count({
     where: {
       id: folderId,
