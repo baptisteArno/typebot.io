@@ -223,6 +223,13 @@ const transaction = {
     },
   },
   invitation: { deleteMany: async () => {} },
+  dashboardFolder: {
+    updateMany: ({ where }: { where: { workspaceId: string } }) =>
+      db.run(
+        "UPDATE DashboardFolder SET parentFolderId = NULL WHERE workspaceId = ?",
+        [where.workspaceId],
+      ),
+  },
   workspace: {
     findUnique: ({ where }: { where: { id: string } }) => {
       const row = db
@@ -266,6 +273,21 @@ const transaction = {
     delete: ({ where }: { where: { id: string } }) => {
       if (count("Result") > 100_000)
         throw new Error("Row count exceeded 100000");
+      // Prisma 7.4 does this when it emulates the cascade on MySQL.
+      const publications = db
+        .query(
+          "SELECT p.id FROM PublicTypebot p JOIN Typebot t ON t.id = p.typebotId WHERE t.workspaceId = ?",
+        )
+        .all(where.id).length;
+      if (publications > 1)
+        throw new Error(`Expected zero or one element, got ${publications}`);
+      const subfolders = db
+        .query(
+          "SELECT id FROM DashboardFolder WHERE workspaceId = ? AND parentFolderId IS NOT NULL",
+        )
+        .all(where.id).length;
+      if (subfolders > 0)
+        throw new Error("The change would violate the relation 'ParentChild'");
       db.run("DELETE FROM Workspace WHERE id = ?", [where.id]);
     },
   },
@@ -322,6 +344,12 @@ class Stripe {
     },
   };
 }
+const reportedErrors: unknown[] = [];
+mock.module("@sentry/bun", () => ({
+  withScope: (run: (scope: object) => void) =>
+    run({ setTags: () => {}, setExtras: () => {} }),
+  captureException: (error: unknown) => reportedErrors.push(error),
+}));
 mock.module("stripe", () => ({ default: Stripe, Stripe }));
 mock.module("@typebot.io/telemetry/trackEvents", () => ({
   trackEvents: async () => {},
@@ -383,6 +411,9 @@ const { POST: cancelSubscriptions } = await import(
 const { requestSubscriptionCancellation } = await import(
   "@typebot.io/workspaces/workflows/requestSubscriptionCancellation"
 );
+const { WorkflowSentryConfig } = await import(
+  "@typebot.io/telemetry/reportWorkflowFailureToSentry"
+);
 const { DeleteWorkspaceWorkflow } = await import(
   "@typebot.io/workspaces/workflows/deleteWorkspaceWorkflow"
 );
@@ -417,6 +448,7 @@ describe("workspace deletion", () => {
     failingPrefix = undefined;
     failingSubscription = undefined;
     env.STRIPE_SECRET_KEY = env.S3_ENDPOINT = "test";
+    reportedErrors.length = 0;
     subscriptions.clear();
     files.clear();
     for (const id of ["target", "other"]) {
@@ -439,6 +471,8 @@ describe("workspace deletion", () => {
         INSERT INTO Typebot SELECT i,'target',i%2 FROM n;
       ALTER TABLE Typebot ADD COLUMN publicId TEXT DEFAULT 'public';
       CREATE TABLE PublicTypebot(id TEXT PRIMARY KEY, typebotId TEXT);
+      CREATE TABLE DashboardFolder(id TEXT PRIMARY KEY, workspaceId TEXT, parentFolderId TEXT);
+      INSERT INTO DashboardFolder VALUES ('safe-parent','other',NULL),('safe-child','other','safe-parent');
       CREATE TABLE RuntimeMediaIdCache(publicTypebotId TEXT);
       CREATE INDEX media ON RuntimeMediaIdCache(publicTypebotId);
       INSERT INTO PublicTypebot VALUES ('target-public','0'),('safe-public','safe');
@@ -597,7 +631,10 @@ describe("workspace deletion", () => {
     const worker = deleteWorkspaceWorkflowLayer({
       cancelSubscriptions: cancelDeletedWorkspaceSubscriptions,
       removeObjects: removeWorkspaceObjectsOrThrow,
-    }).pipe(Layer.provideMerge(WorkflowEngine.layerMemory));
+    }).pipe(
+      Layer.provideMerge(WorkflowEngine.layerMemory),
+      Layer.provide(Layer.succeed(WorkflowSentryConfig, { isEnabled: false })),
+    );
     await Effect.runPromise(
       Effect.gen(function* () {
         yield* TestClock.setTime(Date.now());
@@ -699,6 +736,75 @@ describe("workspace deletion", () => {
       "private/workspaces/other/asset",
     ]);
     expectPendingCheckoutWindow();
+  }, 15000);
+
+  it("deletes a workspace with several published bots and keeps the publications of others", async () => {
+    db.run(
+      "INSERT INTO PublicTypebot VALUES ('target-public-2','1'),('target-public-3','2')",
+    );
+    db.run("INSERT INTO RuntimeMediaIdCache VALUES ('target-public-2')");
+    expect(await remove()).toEqual({ message: "Workspace deleted" });
+    expect(db.query("SELECT id FROM Workspace").all()).toEqual([
+      { id: "other" },
+    ]);
+    expect(db.query("SELECT id FROM PublicTypebot").all()).toEqual([
+      { id: "safe-public" },
+    ]);
+    expect(
+      db.query("SELECT publicTypebotId FROM RuntimeMediaIdCache").all(),
+    ).toEqual([{ publicTypebotId: "safe-public" }]);
+  });
+
+  it("deletes a workspace with nested folders and keeps the folders of others nested", async () => {
+    db.run(
+      "INSERT INTO DashboardFolder VALUES ('parent','target',NULL),('child','target','parent')",
+    );
+    expect(await remove()).toEqual({ message: "Workspace deleted" });
+    expect(db.query("SELECT id FROM Workspace").all()).toEqual([
+      { id: "other" },
+    ]);
+    expect(
+      db
+        .query(
+          "SELECT parentFolderId FROM DashboardFolder WHERE id = 'safe-child'",
+        )
+        .get(),
+    ).toEqual({ parentFolderId: "safe-parent" });
+  });
+
+  it("reports a deletion to Sentry once when its quick retries are exhausted", async () => {
+    process.env.WORKFLOWS_RPC_SECRET = "synthetic";
+    process.env.WORKFLOWS_RPC_URL = "http://127.0.0.1:1/rpc";
+    await remove();
+    failingPrefix = "private/workspaces/target/";
+    const worker = deleteWorkspaceWorkflowLayer({
+      cancelSubscriptions: cancelDeletedWorkspaceSubscriptions,
+      removeObjects: removeWorkspaceObjectsOrThrow,
+    }).pipe(
+      Layer.provideMerge(WorkflowEngine.layerMemory),
+      Layer.provide(Layer.succeed(WorkflowSentryConfig, { isEnabled: true })),
+    );
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(Date.now());
+        yield* dispatchPendingWorkspaceDeletions;
+        yield* TestClock.adjust("1 second");
+        yield* TestClock.adjust("2 minutes");
+        yield* TestClock.adjust("2 minutes");
+        expect(reportedErrors).toEqual([]);
+        yield* TestClock.adjust("2 minutes");
+        expect(reportedErrors).toHaveLength(1);
+        yield* TestClock.adjust("3 hours");
+        expect(reportedErrors).toHaveLength(1);
+        failingPrefix = undefined;
+        yield* TestClock.adjust("1 hour");
+        expect(pending?.hasFilesToDelete).toBe(false);
+      }).pipe(
+        Effect.provide(worker),
+        Effect.provide(TestClock.layer()),
+        Effect.scoped,
+      ),
+    );
   }, 15000);
 
   it.each([

@@ -1,4 +1,6 @@
+import { inspect } from "node:util";
 import prisma from "@typebot.io/prisma";
+import { reportWorkflowFailureToSentry } from "@typebot.io/telemetry/reportWorkflowFailureToSentry";
 import { Clock, Effect, Result, Schema } from "effect";
 import { Activity, DurableClock } from "effect/unstable/workflow";
 import {
@@ -31,6 +33,7 @@ export const deleteWorkspaceWorkflowLayer = (
           if (cleanup.requestedById !== null) await purgeWorkspace(cleanup);
           return true;
         }),
+        workflowId,
       );
       if (!accepted) return;
 
@@ -56,6 +59,7 @@ export const deleteWorkspaceWorkflowLayer = (
                 : 0,
             };
           }),
+          workflowId,
         );
       let schedule = yield* cleanupResources("CleanupWorkspaceResources");
       for (let attempt = 1; schedule.recheckDelay; attempt++) {
@@ -88,16 +92,19 @@ export const deleteWorkspaceWorkflowLayer = (
             },
           });
         }),
+        workflowId,
       );
     }),
   );
 
 // Failed activities are replayed from the journal. A new attempt needs a
 // distinct activity name and a durable timer, including after a worker restart.
+const QUICK_RETRIES = 3;
 const runStep = Effect.fnUntraced(function* <A>(
   name: string,
   success: Schema.Codec<A>,
   execute: Effect.Effect<A, unknown>,
+  workflowId: string,
 ) {
   for (let attempt = 1; ; attempt++) {
     const result = yield* Activity.make({
@@ -110,8 +117,19 @@ const runStep = Effect.fnUntraced(function* <A>(
             "Workspace deletion step failed",
             name,
             attempt,
-            error,
+            // The log exporter drops messages, causes and aggregated errors.
+            inspect(error, { depth: 6 }),
           ),
+        ),
+        // The customer waits for hours from here, so report it, but only once.
+        Effect.tapError((error) =>
+          attempt === QUICK_RETRIES + 1
+            ? reportWorkflowFailureToSentry(error, {
+                rpc: "StartDeleteWorkspaceWorkflow",
+                workflow: DeleteWorkspaceWorkflow.name,
+                workflowId,
+              })
+            : Effect.void,
         ),
         Effect.mapError(() => name),
       ),
@@ -121,7 +139,7 @@ const runStep = Effect.fnUntraced(function* <A>(
     if (Result.isSuccess(result)) return result.success;
     yield* DurableClock.sleep({
       name: `Retry-${name}-${attempt}`,
-      duration: attempt <= 3 ? "2 minutes" : "1 hour",
+      duration: attempt <= QUICK_RETRIES ? "2 minutes" : "1 hour",
     });
   }
 });

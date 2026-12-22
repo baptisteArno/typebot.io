@@ -1380,6 +1380,7 @@
         "@typebot.io/env": "workspace:*",
         "@typebot.io/prisma": "workspace:*",
         "@typebot.io/shared-core": "workspace:*",
+        "@typebot.io/telemetry": "workspace:*",
         "@typebot.io/user": "workspace:*",
         "effect": "4.0.0-beta.38",
         "zod": "^4.3.5",

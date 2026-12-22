@@ -11,6 +11,9 @@
       "path": "../user/tsconfig.lib.json"
     },
     {
+      "path": "../telemetry/tsconfig.lib.json"
+    },
+    {
       "path": "../prisma/tsconfig.lib.json"
     },
     {
