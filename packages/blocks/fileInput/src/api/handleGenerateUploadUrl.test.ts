@@ -42,6 +42,31 @@ describe("handleGenerateUploadUrl", () => {
     publicTypebotFindFirstMock.mockResolvedValue(buildPublicTypebot());
   });
 
+  it("uses the owner's key and private route for a merged result", async () => {
+    const session = buildSession();
+    const [linked] = session.state.typebotsQueue;
+    session.state.typebotsQueue.push({
+      ...linked,
+      typebot: { ...linked.typebot, id: "parent" },
+    });
+    getSessionMock.mockResolvedValue(session);
+    const response = await handleGenerateUploadUrl({
+      input: {
+        sessionId,
+        blockId: "request",
+        fileName: "test.png",
+        fileType: "image/png",
+      },
+      context: { apiOrigin: "http://localhost:3001" },
+    });
+    expect(parseSignedUploadFilePath(response.presignedUrl)).toContain(
+      "/typebots/parent/results/result-session/",
+    );
+    expect(response.fileUrl).toContain(
+      "/api/typebots/parent/results/result-session/",
+    );
+  });
+
   it("uses the session block for current uploads", async () => {
     const response = await handleGenerateUploadUrl({
       input: {

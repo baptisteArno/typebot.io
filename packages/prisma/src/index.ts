@@ -1,12 +1,9 @@
-import { PrismaClient } from "@prisma/client";
-import { createPrismaAdapter } from "./createPrismaAdapter";
+import type { PrismaClient } from "@prisma/client";
+import { createPrismaClient } from "./createPrismaClient";
 
 declare const global: { prisma: PrismaClient };
 
-if (!global.prisma) {
-  global.prisma = new PrismaClient({
-    adapter: createPrismaAdapter(process.env.DATABASE_URL),
-  });
-}
+if (!global.prisma)
+  global.prisma = createPrismaClient(process.env.DATABASE_URL);
 
 export default global.prisma;

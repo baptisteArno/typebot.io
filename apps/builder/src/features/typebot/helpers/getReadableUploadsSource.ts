@@ -15,7 +15,7 @@ export const getReadableUploadsSource = async ({
 }) => {
   if (!typebotId || !isWellFormedTypebotId(typebotId)) return;
   const sourceTypebot = await prisma.typebot.findUnique({
-    where: { id: typebotId },
+    where: { id: typebotId, isArchived: false },
     select: {
       id: true,
       workspaceId: true,

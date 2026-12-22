@@ -46,46 +46,6 @@ const removeWorkspaceObjects = async (workspaceId: string) => {
   return failed;
 };
 
-export const removeObjectsFromResult = async ({
-  workspaceId,
-  resultIds,
-  typebotId,
-}: {
-  workspaceId: string;
-  resultIds: string[];
-  typebotId: string;
-}) => {
-  for (const resultId of resultIds) {
-    await removeObjectsRecursively(
-      `public/workspaces/${workspaceId}/typebots/${typebotId}/results/${resultId}/`,
-    );
-  }
-};
-
-export const removeAllObjectsFromResult = async ({
-  workspaceId,
-  typebotId,
-}: {
-  workspaceId: string;
-  typebotId: string;
-}) => {
-  await removeObjectsRecursively(
-    `public/workspaces/${workspaceId}/typebots/${typebotId}/results/`,
-  );
-};
-
-export const removeObjectsFromTypebot = async ({
-  typebotId,
-  workspaceId,
-}: {
-  typebotId: string;
-  workspaceId: string;
-}) => {
-  await removeObjectsRecursively(
-    `public/workspaces/${workspaceId}/typebots/${typebotId}/`,
-  );
-};
-
 export const removeObjectsFromUser = async (userId: string) => {
   await removeObjectsRecursively(`public/users/${userId}/`);
 };

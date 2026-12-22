@@ -1,11 +1,6 @@
-import { ORPCError } from "@orpc/server";
-import { removeObjectsFromTypebot } from "@typebot.io/lib/s3/removeObjectsRecursively";
-import prisma from "@typebot.io/prisma";
-import { archiveResults } from "@typebot.io/results/archiveResults";
-import type { Typebot } from "@typebot.io/typebot/schemas/typebot";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
-import { isWriteTypebotForbidden } from "../helpers/isWriteTypebotForbidden";
+import { deleteTypebotData } from "@/features/results/api/deleteTypebotData";
 
 export const deleteTypebotInputSchema = z.object({
   typebotId: z
@@ -22,64 +17,6 @@ export const handleDeleteTypebot = async ({
   input: z.infer<typeof deleteTypebotInputSchema>;
   context: { user: Pick<User, "id"> };
 }) => {
-  const existingTypebot = await prisma.typebot.findFirst({
-    where: {
-      id: typebotId,
-    },
-    select: {
-      id: true,
-      groups: true,
-      workspace: {
-        select: {
-          id: true,
-          isSuspended: true,
-          isPastDue: true,
-          members: {
-            select: {
-              userId: true,
-              role: true,
-            },
-          },
-        },
-      },
-      collaborators: {
-        select: {
-          userId: true,
-          type: true,
-        },
-      },
-    },
-  });
-  if (
-    !existingTypebot?.id ||
-    (await isWriteTypebotForbidden(existingTypebot, user))
-  )
-    throw new ORPCError("NOT_FOUND", { message: "Typebot not found" });
-
-  const { success } = await archiveResults(prisma)({
-    typebot: {
-      id: typebotId,
-      workspaceId: existingTypebot.workspace.id,
-      groups: existingTypebot.groups as Typebot["groups"],
-    },
-    resultsFilter: { typebotId },
-  });
-  if (!success)
-    throw new ORPCError("INTERNAL_SERVER_ERROR", {
-      message: "Failed to archive results",
-    });
-  await prisma.publicTypebot.deleteMany({
-    where: { typebotId },
-  });
-  await prisma.typebot.updateMany({
-    where: { id: typebotId },
-    data: { isArchived: true, publicId: null, customDomain: null },
-  });
-  await removeObjectsFromTypebot({
-    workspaceId: existingTypebot.workspace.id,
-    typebotId,
-  });
-  return {
-    message: "success" as const,
-  };
+  await deleteTypebotData(typebotId, user, { deleteBot: true });
+  return { message: "success" as const };
 };

@@ -37,6 +37,7 @@ export const handleStartExportJob = async ({
   const typebot = await prisma.typebot.findUnique({
     where: {
       id: typebotId,
+      isArchived: false,
     },
     select: {
       id: true,
@@ -64,7 +65,11 @@ export const handleStartExportJob = async ({
       },
     },
   });
-  if (!typebot || (await isReadTypebotForbidden(typebot, user)))
+  if (
+    !typebot ||
+    typebot.id !== typebotId ||
+    (await isReadTypebotForbidden(typebot, user))
+  )
     throw new ORPCError("NOT_FOUND", { message: "Typebot not found" });
 
   const workflowId = `${typebotId}:${createId()}`;

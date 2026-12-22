@@ -1,4 +1,12 @@
+import { fileDeletionStores } from "@typebot.io/lib/s3/fileDeletionStores";
 import prisma from "@typebot.io/prisma";
+import { hasFileDeletionSchema } from "@typebot.io/prisma/hasFileDeletionSchema";
+import { lockWorkspace } from "@typebot.io/prisma/lockWorkspace";
+import { retryTransaction } from "@typebot.io/prisma/retryTransaction";
+import { archiveResults } from "@typebot.io/results/archiveResults";
+import { checkFileDeletionHold } from "@typebot.io/results/checkFileDeletionHold";
+import { queueFileDeletion } from "@typebot.io/results/queueFileDeletion";
+import { retryFileDeletions } from "@typebot.io/results/retryFileDeletions";
 import {
   assertProductionEnvironment,
   confirmAction,
@@ -8,6 +16,9 @@ import {
 
 const deleteResultsRange = async () => {
   assertProductionEnvironment();
+  if (!(await hasFileDeletionSchema()))
+    throw new Error("File deletion migration required");
+  fileDeletionStores({ requireBoth: true });
   const typebotId = await getRequiredInput({
     message: "Typebot ID?",
     name: "typebot-id",
@@ -43,38 +54,55 @@ const deleteResultsRange = async () => {
 
   if (
     !(await confirmAction({
-      message: `Delete these ${totalResultsToDelete} production results?`,
+      message: `Archive these ${totalResultsToDelete} production results and delete their files?`,
     }))
   )
     return;
 
+  const target = await prisma.typebot.findUniqueOrThrow({
+    where: { id: typebotId, isArchived: false },
+    select: { id: true, workspaceId: true },
+  });
+  const { workspaceId } = target;
+  checkFileDeletionHold(workspaceId);
+  if (target.id !== typebotId) throw new Error("Non-canonical typebot ID");
   let deletedCount = 0;
-
   while (deletedCount < totalResultsToDelete) {
-    // Fetch IDs of next batch
-    const resultsToDelete = await prisma.result.findMany({
-      where: whereClause,
-      select: { id: true },
-      take: 1000,
-      orderBy: {
-        createdAt: "desc",
-      },
-    });
-
-    if (resultsToDelete.length === 0) break;
-
-    // Delete by specific IDs
-    const deleted = await prisma.result.deleteMany({
-      where: {
-        id: {
-          in: resultsToDelete.map((r) => r.id),
-        },
-      },
-    });
-
-    deletedCount += deleted.count;
-    console.log(`Deleted ${deletedCount} / ${totalResultsToDelete} results...`);
+    const deleted = await retryTransaction(() =>
+      prisma.$transaction(async (tx) => {
+        if (!(await lockWorkspace(tx, workspaceId)))
+          throw new Error("Workspace not found");
+        const bot = await tx.typebot.findUniqueOrThrow({
+          where: { id: typebotId, workspaceId, isArchived: false },
+          select: {
+            id: true,
+            workspaceId: true,
+            updatedAt: true,
+            resultsExportVersion: true,
+          },
+        });
+        const results = await tx.result.findMany({
+          where: whereClause,
+          select: { id: true },
+          take: Math.min(100, totalResultsToDelete - deletedCount),
+          orderBy: { createdAt: "desc" },
+        });
+        if (!results.length) return 0;
+        const ids = results.map((r) => r.id);
+        const archivedIds = await archiveResults(tx, bot.id, ids);
+        if (archivedIds.length !== ids.length)
+          throw new Error("Result set changed");
+        await queueFileDeletion(tx, bot, archivedIds, false);
+        return archivedIds.length;
+      }),
+    );
+    if (!deleted) break;
+    deletedCount += deleted;
+    console.log(
+      `Archived ${deletedCount} / ${totalResultsToDelete} results...`,
+    );
   }
+  while (await retryFileDeletions({ workspaceId, typebotId })) {}
 };
 
 const validateDate = (value: string) =>

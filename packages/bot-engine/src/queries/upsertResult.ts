@@ -1,6 +1,10 @@
+import { ORPCError } from "@orpc/server";
 import type { ContinueChatResponse } from "@typebot.io/chat-api/schemas";
 import type { TypebotInSession } from "@typebot.io/chat-session/schemas";
-import { JsonNull } from "@typebot.io/prisma/enum";
+import {
+  JsonNull,
+  PrismaClientKnownRequestError,
+} from "@typebot.io/prisma/enum";
 import type { Prisma } from "@typebot.io/prisma/types";
 import { filterNonSessionVariablesWithValues } from "@typebot.io/variables/filterVariablesWithValues";
 import type { SetVariableHistoryItem } from "@typebot.io/variables/schemas";
@@ -77,30 +81,42 @@ export const upsertResult = (
   return withResultWrite(
     { typebotId: typebot.id },
     (tx) =>
-      tx.result.upsert({
-        where: { id: resultId },
-        update: {
-          isCompleted: isCompleted ? true : undefined,
-          hasStarted,
-          variables: variablesWithValue,
-          lastChatSessionId,
-          logs: logsToCreate,
-          setVariableHistory: setVariableHistoryToCreate,
-          edges: visitedEdgesToCreate,
-        },
-        create: {
-          id: resultId,
-          typebotId: typebot.id,
-          isCompleted,
-          hasStarted,
-          variables: variablesWithValue,
-          lastChatSessionId,
-          logs: logsToCreate,
-          setVariableHistory: setVariableHistoryToCreate,
-          edges: visitedEdgesToCreate,
-        },
-        select: { id: true },
-      }),
+      tx.result
+        .upsert({
+          where: {
+            id: resultId,
+            OR: [{ isArchived: false }, { isArchived: null }],
+          },
+          update: {
+            isCompleted: isCompleted ? true : undefined,
+            hasStarted,
+            variables: variablesWithValue,
+            lastChatSessionId,
+            logs: logsToCreate,
+            setVariableHistory: setVariableHistoryToCreate,
+            edges: visitedEdgesToCreate,
+          },
+          create: {
+            id: resultId,
+            typebotId: typebot.id,
+            isCompleted,
+            hasStarted,
+            variables: variablesWithValue,
+            lastChatSessionId,
+            logs: logsToCreate,
+            setVariableHistory: setVariableHistoryToCreate,
+            edges: visitedEdgesToCreate,
+          },
+          select: { id: true },
+        })
+        .catch((error: unknown) => {
+          if (
+            error instanceof PrismaClientKnownRequestError &&
+            error.code === "P2002"
+          )
+            throw new ORPCError("NOT_FOUND", { message: "Session not found." });
+          throw error;
+        }),
     transaction,
   );
 };

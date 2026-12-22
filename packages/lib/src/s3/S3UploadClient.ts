@@ -25,6 +25,7 @@ type UploadBody = Buffer | Readable | Stream.Stream<Uint8Array, unknown>;
 export class S3UploadClient extends ServiceMap.Service<
   S3UploadClient,
   {
+    removeObject: (key: string) => Effect.Effect<void, S3ClientUploadError>;
     uploadObject: (params: {
       key: string;
       body: UploadBody;
@@ -81,6 +82,14 @@ export class S3UploadClient extends ServiceMap.Service<
 
       return S3UploadClient.of({
         uploadObject,
+        removeObject: (key) =>
+          Effect.tryPromise({
+            try: () => client.removeObject(bucket, key),
+            catch: () =>
+              new S3ClientUploadError({
+                message: "Could not remove invalidated export",
+              }),
+          }),
       });
     }),
   );

@@ -4,6 +4,7 @@ import { updateSession } from "@typebot.io/chat-session/queries/updateSession";
 import { upsertSession } from "@typebot.io/chat-session/queries/upsertSession";
 import type { ChatSession } from "@typebot.io/chat-session/schemas";
 import prisma from "@typebot.io/prisma";
+import { retryTransaction } from "@typebot.io/prisma/retryTransaction";
 import type { Prisma } from "@typebot.io/prisma/types";
 import type { SetVariableHistoryItem } from "@typebot.io/variables/schemas";
 import { upsertResult } from "./queries/upsertResult";
@@ -57,47 +58,42 @@ export const saveStateToDatabase = async ({
     );
   };
 
-  const session =
-    sessionId.type === "existing"
-      ? { state, id: sessionId.id }
-      : sessionId.type === "newPreview"
-        ? await prisma.chatSession.create({
-            data: {
-              id: sessionId.id,
-              state,
-              isReplying: isWaitingForExternalEvent ?? false,
-            },
-          })
-        : await upsertSession(sessionId.id, {
-            state,
-            isReplying: isWaitingForExternalEvent ?? false,
-          });
+  const saveSession = async (tx: Prisma.Prisma.TransactionClient) => {
+    if (sessionId.type === "existing") {
+      await saveExistingSession(tx);
+      return { state, id: sessionId.id };
+    }
+    const data = { state, isReplying: isWaitingForExternalEvent ?? false };
+    if (sessionId.type === "newPreview")
+      return tx.chatSession.create({ data: { id: sessionId.id, ...data } });
+    return upsertSession(sessionId.id, data, tx);
+  };
 
-  if (!resultId) {
-    if (sessionId.type === "existing") await saveExistingSession(prisma);
-    return session;
-  }
+  if (!resultId) return saveSession(prisma);
 
   const answers = state.typebotsQueue[0].answers;
 
-  await prisma.$transaction(async (tx) => {
-    if (sessionId.type === "existing") await saveExistingSession(tx);
-    await upsertResult(
-      {
-        resultId,
-        typebot: state.typebotsQueue[0].typebot,
-        isCompleted: Boolean(
-          !input && !containsSetVariableClientSideAction && answers.length > 0,
-        ),
-        hasStarted: answers.length > 0,
-        lastChatSessionId: session.id,
-        logs,
-        visitedEdges,
-        setVariableHistory,
-      },
-      tx,
-    );
-  });
-
-  return session;
+  // Deletion also locks the workspace and result before the chat session.
+  return retryTransaction(() =>
+    prisma.$transaction(async (tx) => {
+      await upsertResult(
+        {
+          resultId,
+          typebot: state.typebotsQueue[0].typebot,
+          isCompleted: Boolean(
+            !input &&
+              !containsSetVariableClientSideAction &&
+              answers.length > 0,
+          ),
+          hasStarted: answers.length > 0,
+          lastChatSessionId: sessionId.id,
+          logs,
+          visitedEdges,
+          setVariableHistory,
+        },
+        tx,
+      );
+      return saveSession(tx);
+    }),
+  );
 };

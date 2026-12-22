@@ -1,6 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { getFileTempUrl } from "@typebot.io/lib/s3/getFileTempUrl";
 import prisma from "@typebot.io/prisma";
+import { hasFileDeletionSchema } from "@typebot.io/prisma/hasFileDeletionSchema";
 import { isReadTypebotForbidden } from "@typebot.io/typebot/helpers/isReadTypebotForbidden";
 import { z } from "zod";
 
@@ -24,9 +25,12 @@ const pathAuthorizationCheckers: Record<
       const typebot = await prisma.typebot.findFirst({
         where: {
           id: params.typebotId,
+          workspaceId: params.workspaceId,
+          isArchived: false,
         },
         select: {
-          whatsAppCredentialsId: true,
+          id: true,
+          resultsExportVersion: await hasFileDeletionSchema(),
           collaborators: {
             where: { userId: user.id },
             select: {
@@ -51,7 +55,15 @@ const pathAuthorizationCheckers: Record<
       });
 
       return Boolean(
-        typebot?.workspace && !(await isReadTypebotForbidden(typebot, user)),
+        typebot?.workspace &&
+          typebot.id === params.typebotId &&
+          typebot.workspace.id === params.workspaceId &&
+          params.exportId.startsWith(
+            typebot.resultsExportVersion
+              ? `${typebot.resultsExportVersion}--typebot-`
+              : "typebot-",
+          ) &&
+          !(await isReadTypebotForbidden(typebot, user)),
       );
     },
 };

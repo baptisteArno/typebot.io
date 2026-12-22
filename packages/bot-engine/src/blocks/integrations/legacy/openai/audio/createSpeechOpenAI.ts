@@ -10,6 +10,7 @@ import { createOpenAISpeechUrl } from "@typebot.io/openai-block/shared/createOpe
 import type { SessionStore } from "@typebot.io/runtime-session-store";
 import { parseVariables } from "@typebot.io/variables/parseVariables";
 import { Effect, Result } from "effect";
+import { uploadTemporaryFile } from "../../../../../forge/uploadTemporaryFile";
 import type { ExecuteIntegrationResponse } from "../../../../../types";
 import { updateVariablesInSession } from "../../../../../updateVariablesInSession";
 
@@ -95,6 +96,7 @@ export const createSpeechOpenAI = async (
 
   const speechUrlResult = await Effect.runPromise(
     createOpenAISpeechUrl({
+      uploadTemporaryFile: uploadTemporaryFile(state),
       apiKey,
       baseUrl: options.baseUrl ?? defaultOpenAIOptions.baseUrl,
       apiVersion: options.apiVersion,

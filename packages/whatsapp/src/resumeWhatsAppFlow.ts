@@ -159,7 +159,12 @@ export const resumeWhatsAppFlow = async ({
       workspaceId,
       credentials,
       typebotId,
-      resultId: session?.state?.typebotsQueue[0].resultId,
+      resultId: isSessionExpired
+        ? undefined
+        : session?.state?.typebotsQueue[0].resultId,
+      uploadOwnerId: session?.state?.typebotsQueue.findLast(
+        (entry) => entry.resultId === session?.state?.typebotsQueue[0].resultId,
+      )?.typebot.id,
       block,
     });
   const reply = await convertMessages(currentTypebot?.id);

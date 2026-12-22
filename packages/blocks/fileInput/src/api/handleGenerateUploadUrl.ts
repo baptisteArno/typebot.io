@@ -47,7 +47,13 @@ export const handleGenerateUploadUrl = async ({
       message: "Can't find session",
     });
 
-  const typebotId = session.state.typebotsQueue[0].typebot.id;
+  const current = session.state.typebotsQueue[0];
+  // Linked bots may share their parent's result.
+  const typebotId = current.resultId
+    ? (session.state.typebotsQueue.findLast(
+        (entry) => entry.resultId === current.resultId,
+      )?.typebot.id ?? current.typebot.id)
+    : current.typebot.id;
 
   const isPreview = !session.state.typebotsQueue[0].resultId;
 
@@ -127,7 +133,7 @@ export const handleGenerateUploadUrl = async ({
         )}/typebots/${typebotPathSegment}/results/${parseUploadPathSegment(
           resultId,
         )}/blocks/${blockPathSegment}/${uploadFileName}`
-      : `public/tmp/typebots/${typebotPathSegment}/blocks/${blockPathSegment}/${uploadFileName}`;
+      : `public/tmp/${session.state.isTemplatePreview ? "templates" : "typebots"}/${typebotPathSegment}/blocks/${blockPathSegment}/${uploadFileName}`;
 
   const {
     presignedUrl,

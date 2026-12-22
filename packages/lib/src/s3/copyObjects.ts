@@ -5,6 +5,7 @@ import { isS3Configured } from "./isS3Configured";
 
 export const copyObjects = async (
   filesToCopy: { oldName: string; newName: string }[],
+  withOwner: <A>(name: string, upload: () => Promise<A>) => Promise<A>,
 ) => {
   if (filesToCopy.length === 0 || !isS3Configured()) return;
 
@@ -13,11 +14,13 @@ export const copyObjects = async (
   const conds = new CopyConditions();
   return Promise.all(
     filesToCopy.map((fileToCopy) =>
-      minioClient.copyObject(
-        env.S3_BUCKET,
-        fileToCopy.newName,
-        `${env.S3_BUCKET}/${fileToCopy.oldName}`,
-        conds,
+      withOwner(fileToCopy.newName, () =>
+        minioClient.copyObject(
+          env.S3_BUCKET,
+          fileToCopy.newName,
+          `${env.S3_BUCKET}/${fileToCopy.oldName}`,
+          conds,
+        ),
       ),
     ),
   );

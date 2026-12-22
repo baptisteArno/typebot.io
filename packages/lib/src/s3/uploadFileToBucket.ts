@@ -20,7 +20,10 @@ export const uploadFileToBucket = async ({
 
   await minioClient.putObject(env.S3_BUCKET, `${visibility}/${key}`, file, {
     "Content-Type": mimeType,
-    "Cache-Control": "public, max-age=86400",
+    "Cache-Control":
+      key.startsWith("tmp/") || key.includes("/results/")
+        ? "no-store"
+        : "public, max-age=86400",
   });
 
   if (visibility === "public") return `${parseS3PublicBaseUrl()}/public/${key}`;

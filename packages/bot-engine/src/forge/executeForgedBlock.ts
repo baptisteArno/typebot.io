@@ -25,6 +25,7 @@ import type { SetVariableHistoryItem } from "@typebot.io/variables/schemas";
 import { getNextBlock } from "../getNextBlock";
 import type { ExecuteIntegrationResponse } from "../types";
 import { updateVariablesInSession } from "../updateVariablesInSession";
+import { uploadTemporaryFile } from "./uploadTemporaryFile";
 
 export const executeForgedBlock = async (
   block: ForgedBlock,
@@ -169,6 +170,7 @@ export const executeForgedBlock = async (
     options: parsedOptions,
     variables,
     logs: logsStore,
+    uploadTemporaryFile: uploadTemporaryFile(state),
     sessionStore,
   });
 

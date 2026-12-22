@@ -77,6 +77,9 @@ const runCreateSpeechHandler = async ({
     variables: createVariablesStore(variables),
     logs: createLogsStore(logs),
     sessionStore: Object.create(null),
+    uploadTemporaryFile: async () => {
+      throw new Error("Unexpected upload");
+    },
   });
   return { variables, logs };
 };

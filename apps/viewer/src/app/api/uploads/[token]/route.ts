@@ -3,6 +3,7 @@ import {
   SignedUploadProxyError,
   uploadFileFromSignedUploadProxyToken,
 } from "@typebot.io/lib/s3/signedUploadProxy";
+import { withUploadOwner } from "@typebot.io/typebot/helpers/withUploadOwner";
 
 type RouteContext = {
   params: Promise<{ token: string }>;
@@ -22,7 +23,11 @@ export const PUT = async (request: Request, context: RouteContext) =>
 const handleUploadRequest = async (request: Request, context: RouteContext) => {
   try {
     const { token } = await context.params;
-    await uploadFileFromSignedUploadProxyToken({ token, request });
+    await uploadFileFromSignedUploadProxyToken({
+      token,
+      request,
+      withOwner: withUploadOwner,
+    });
 
     return new Response(null, {
       status: 204,

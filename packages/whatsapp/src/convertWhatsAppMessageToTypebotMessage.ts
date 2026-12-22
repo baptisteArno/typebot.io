@@ -4,7 +4,9 @@ import type { Message } from "@typebot.io/chat-api/schemas";
 import type { WhatsAppCredentials } from "@typebot.io/credentials/schemas";
 import { env } from "@typebot.io/env";
 import { extensionFromMimeType } from "@typebot.io/lib/extensionFromMimeType";
+import { parseUploadPathSegment } from "@typebot.io/lib/s3/createUploadFilePath";
 import { uploadFileToBucket } from "@typebot.io/lib/s3/uploadFileToBucket";
+import { withUploadOwner } from "@typebot.io/typebot/helpers/withUploadOwner";
 import { Effect } from "effect";
 import { downloadMedia } from "./downloadMedia";
 import type { WhatsAppIncomingMessage } from "./schemas";
@@ -15,6 +17,7 @@ export const convertWhatsAppMessageToTypebotMessage = async ({
   workspaceId,
   credentials,
   typebotId,
+  uploadOwnerId = typebotId,
   resultId,
   block,
 }: {
@@ -22,6 +25,7 @@ export const convertWhatsAppMessageToTypebotMessage = async ({
   workspaceId?: string;
   credentials: WhatsAppCredentials["data"];
   typebotId?: string;
+  uploadOwnerId?: string;
   resultId?: string;
   block?: Block;
 }): Promise<Message | undefined> => {
@@ -121,15 +125,18 @@ export const convertWhatsAppMessageToTypebotMessage = async ({
             }),
           );
           const extension = getExtensionFromMimeType(mimeType);
-          const url = await uploadFileToBucket({
-            file,
-            key:
-              resultId && workspaceId && typebotId
-                ? `workspaces/${workspaceId}/typebots/${typebotId}/results/${resultId}/${mediaId}${extension ? `.${extension}` : ""}`
-                : `tmp/whatsapp/media/${mediaId}${extension ? `.${extension}` : ""}`,
-            mimeType,
-          });
-          fileUrl = url;
+          const fileName = parseUploadPathSegment(
+            `${mediaId}${extension ? `.${extension}` : ""}`,
+          );
+          const key =
+            resultId && workspaceId && uploadOwnerId
+              ? `workspaces/${workspaceId}/typebots/${uploadOwnerId}/results/${resultId}/${fileName}`
+              : typebotId
+                ? `tmp/typebots/${typebotId}/whatsapp/${fileName}`
+                : `tmp/whatsapp/media/${fileName}`;
+          fileUrl = await withUploadOwner(`public/${key}`, () =>
+            uploadFileToBucket({ file, key, mimeType }),
+          );
         }
         if (message.type === "audio" && block?.type !== InputBlockType.FILE)
           return {

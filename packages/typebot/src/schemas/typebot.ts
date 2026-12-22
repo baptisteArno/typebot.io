@@ -59,7 +59,7 @@ export const typebotV5Schema = z.object({
   whatsAppCredentialsId: z.string().nullable(),
   riskLevel: z.number().nullable(),
   spaceId: z.string().nullable(),
-}) satisfies z.ZodType<Prisma.Typebot>;
+}) satisfies z.ZodType<Omit<Prisma.Typebot, "resultsExportVersion">>;
 export type TypebotV5 = z.infer<typeof typebotV5Schema>;
 
 export const typebotV6Schema = typebotV5Schema.extend({

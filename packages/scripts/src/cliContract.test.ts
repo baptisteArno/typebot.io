@@ -101,6 +101,7 @@ const destructiveEntryPoints = [
   "createChatsPrices.ts",
   "deleteChatSession.ts",
   "deleteResultsRange.ts",
+  "fileCleanup.ts",
   "deleteS3Object.ts",
   "insertUsersInBrevoList.ts",
   "migrateSubscriptionItemPriceId.ts",

@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
+import primary from "@typebot.io/prisma";
 import prisma from "@typebot.io/prisma/withReadReplica";
 import { archiveResults } from "@typebot.io/results/archiveResults";
-import type { Typebot } from "@typebot.io/typebot/schemas/typebot";
 
 export const cleanArchivedData = async () => {
   console.log("🧹 Starting archived data cleanup...");
@@ -87,7 +87,7 @@ const deleteResultsFromArchivedTypebotsIfAny = async (
   typebotIds: { id: string }[],
 ) => {
   console.log("   🔎 Checking for typebots with remaining results...");
-  const archivedTypebotsWithResults = (await prisma.typebot.findMany({
+  const archivedTypebotsWithResults = await prisma.typebot.findMany({
     where: {
       id: {
         in: typebotIds.map((typebot) => typebot.id),
@@ -99,10 +99,8 @@ const deleteResultsFromArchivedTypebotsIfAny = async (
     },
     select: {
       id: true,
-      groups: true,
-      workspaceId: true,
     },
-  })) as Pick<Typebot, "groups" | "id" | "workspaceId">[];
+  });
   if (archivedTypebotsWithResults.length === 0) {
     console.log("   No results to archive in this chunk.");
     return;
@@ -112,13 +110,13 @@ const deleteResultsFromArchivedTypebotsIfAny = async (
   );
   for (let i = 0; i < archivedTypebotsWithResults.length; i++) {
     const archivedTypebot = archivedTypebotsWithResults[i]!;
-    // @ts-expect-error
-    await archiveResults(prisma)({
-      typebot: archivedTypebot,
-      resultsFilter: {
-        typebotId: archivedTypebot.id,
-      },
-    });
+    // Historical archives have no new file deletion authorization.
+    while (true) {
+      const ids = await primary.$transaction((tx) =>
+        archiveResults(tx, archivedTypebot.id),
+      );
+      if (!ids.length) break;
+    }
     while (true) {
       const batch = await prisma.$primary().result.findMany({
         where: { typebotId: archivedTypebot.id },

@@ -6,6 +6,7 @@ import prisma from "@typebot.io/prisma";
 import { Plan } from "@typebot.io/prisma/enum";
 import { trackEvents } from "@typebot.io/telemetry/trackEvents";
 import { getTemplateWithTypebotBySlug } from "@typebot.io/templates/typebots";
+import { withUploadOwner } from "@typebot.io/typebot/helpers/withUploadOwner";
 import { migrateTypebot } from "@typebot.io/typebot/migrations/migrateTypebot";
 import { preprocessTypebot } from "@typebot.io/typebot/preprocessTypebot";
 import {
@@ -204,7 +205,7 @@ export const handleImportTypebot = async ({
 
   const parsedNewTypebot = typebotV6Schema.parse(newTypebot);
 
-  await copyObjects(newUploadUrlsResponse.filesToCopy);
+  await copyObjects(newUploadUrlsResponse.filesToCopy, withUploadOwner);
 
   await trackEvents([
     {

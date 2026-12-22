@@ -20,6 +20,10 @@ const mocks = vi.hoisted(() => ({
   ),
 }));
 
+vi.mock("@typebot.io/typebot/helpers/withUploadOwner", () => ({
+  withUploadOwner: (_key: string, upload: () => Promise<string>) => upload(),
+}));
+
 vi.mock("@typebot.io/env", () => ({ env: mocks.env }));
 
 vi.mock("./downloadMedia", () => ({

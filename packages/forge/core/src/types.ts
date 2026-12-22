@@ -3,6 +3,11 @@ import type { WithoutVariables } from "@typebot.io/variables/types";
 import type { JSX, SVGProps } from "react";
 import type { z } from "zod";
 
+export type UploadTemporaryFile = (
+  file: Uint8Array,
+  mimeType: "image/png" | "audio/mpeg",
+) => Promise<string>;
+
 export type VariableStore = {
   get: (variableId: string) => string | (string | null)[] | null | undefined;
   set: (variables: { id: string; value: unknown }[]) => void;
@@ -65,6 +70,7 @@ export type ActionHandler<
     variables: VariableStore;
     logs: LogsStore;
     sessionStore: SessionStore;
+    uploadTemporaryFile?: UploadTemporaryFile;
   }) => Promise<void> | void;
   /**
    * Used to stream a text bubble. Will only be used if the block following the integration block is a text bubble containing the variable returned by `getStreamVariableId`.

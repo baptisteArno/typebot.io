@@ -4,7 +4,13 @@ import { createSpeech } from "../actions/createSpeech";
 import { createOpenAISpeechUrl } from "../shared/createOpenAISpeechUrl";
 
 export const createSpeechHandler = createActionHandler(createSpeech, {
-  server: async ({ credentials: { apiKey }, options, variables, logs }) => {
+  server: async ({
+    credentials: { apiKey },
+    options,
+    variables,
+    logs,
+    uploadTemporaryFile,
+  }) => {
     const { saveUrlInVariableId } = options;
     if (!saveUrlInVariableId)
       return logs.add("Create speech save variable is empty");
@@ -25,6 +31,7 @@ export const createSpeechHandler = createActionHandler(createSpeech, {
 
     const speechUrlResult = await Effect.runPromise(
       createOpenAISpeechUrl({
+        uploadTemporaryFile,
         apiKey,
         baseUrl: options.baseUrl,
         apiVersion: options.apiVersion,

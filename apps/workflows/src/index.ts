@@ -16,6 +16,7 @@ import { removeWorkspaceObjectsOrThrow } from "@typebot.io/lib/s3/removeObjectsR
 import { S3UploadClientLayer } from "@typebot.io/lib/s3/S3UploadClient";
 import prisma from "@typebot.io/prisma";
 import { PrismaClientService, PrismaService } from "@typebot.io/prisma/effect";
+import { retryFileDeletions } from "@typebot.io/results/retryFileDeletions";
 import { ResultsServiceLayer } from "@typebot.io/results/services/ResultsService";
 import {
   ExportResultsWorkflowLayer,
@@ -42,8 +43,8 @@ import { deleteWorkspaceWorkflowLayer } from "@typebot.io/workspaces/workflows/d
 import { WorkspaceDeletionDispatcher } from "@typebot.io/workspaces/workflows/dispatchPendingWorkspaceDeletions";
 import { requestSubscriptionCancellation } from "@typebot.io/workspaces/workflows/requestSubscriptionCancellation";
 import { WorkspacesWorkflowsRpcLayer } from "@typebot.io/workspaces/workflows/rpc";
-import { Effect, Layer } from "effect";
-import { ClusterWorkflowEngine } from "effect/unstable/cluster";
+import { Effect, Layer, Schedule } from "effect";
+import { ClusterWorkflowEngine, Singleton } from "effect/unstable/cluster";
 import { reportFatalCauseToSentry } from "./reportFatalCauseToSentry";
 import { WorkflowsHttpServer } from "./WorkflowsHttpServer";
 
@@ -125,7 +126,20 @@ const UsersWorkflowsRpcLayer = UsersWorkflowsRpc.toLayer(
   }),
 );
 
-const Main = Layer.merge(WorkflowsHttpServer, WorkspaceDeletionDispatcher).pipe(
+const fileDeletionDispatcher = Singleton.make(
+  "RetryFileDeletions",
+  Effect.tryPromise(() => retryFileDeletions()).pipe(
+    Effect.catchCause(() => Effect.logError("File deletion retry failed")),
+    Effect.repeat(Schedule.spaced("1 minute")),
+    Effect.asVoid,
+  ),
+);
+
+const Main = Layer.mergeAll(
+  WorkflowsHttpServer,
+  WorkspaceDeletionDispatcher,
+  fileDeletionDispatcher,
+).pipe(
   Layer.provide(WorkspacesWorkflowsRpcLayer),
   Layer.provide(ResultsWorkflowsRpcLayer),
   Layer.provide(UsersWorkflowsRpcLayer),

@@ -7,7 +7,6 @@ import { initClient } from "./initClient";
 import { parseS3PublicBaseUrl } from "./parseS3PublicBaseUrl";
 
 const uploadUrlExpiresInMs = 10 * 60 * 1000;
-const cacheControl = "public, max-age=86400";
 
 const signedUploadPayloadSchema = z.object({
   filePath: z
@@ -72,9 +71,11 @@ export const generateSignedUploadProxyUrl = ({
 export const uploadFileFromSignedUploadProxyToken = async ({
   token,
   request,
+  withOwner,
 }: {
   token: string;
   request: Request;
+  withOwner: (key: string, upload: () => Promise<void>) => Promise<void>;
 }) => {
   const payload = verifySignedUploadProxyToken(token);
   if (Date.now() > payload.expiresAt)
@@ -83,7 +84,9 @@ export const uploadFileFromSignedUploadProxyToken = async ({
   if (request.method !== "PUT")
     throw new SignedUploadProxyError("Method not allowed", 405);
 
-  await uploadRawRequest({ request, payload });
+  await withOwner(payload.filePath, () =>
+    uploadRawRequest({ request, payload }),
+  );
 };
 
 const createSignedUploadProxyToken = (payload: SignedUploadPayload) => {
@@ -169,7 +172,11 @@ const uploadObject = async ({
   try {
     await minioClient.putObject(env.S3_BUCKET, payload.filePath, body, size, {
       "Content-Type": payload.fileType,
-      "Cache-Control": cacheControl,
+      "Cache-Control":
+        payload.filePath.startsWith("public/tmp/") ||
+        payload.filePath.includes("/results/")
+          ? "no-store"
+          : "public, max-age=86400",
       ...(payload.contentDisposition
         ? { "Content-Disposition": payload.contentDisposition }
         : {}),

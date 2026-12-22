@@ -5,21 +5,21 @@ import { sessionStateSchema } from "@typebot.io/chat-session/schemas";
 const db = new Database(":memory:");
 db.exec(`
   CREATE TABLE Workspace(id TEXT PRIMARY KEY, isSuspended INTEGER);
-  CREATE TABLE Typebot(id TEXT PRIMARY KEY, workspaceId TEXT);
-  CREATE TABLE Result(id TEXT PRIMARY KEY, typebotId TEXT);
+  CREATE TABLE Typebot(id TEXT PRIMARY KEY, workspaceId TEXT, isArchived INTEGER DEFAULT 0);
+  CREATE TABLE Result(id TEXT PRIMARY KEY, typebotId TEXT, isArchived INTEGER DEFAULT 0);
   CREATE TABLE PublicTypebot(id TEXT PRIMARY KEY, typebotId TEXT);
   CREATE TABLE RuntimeMediaIdCache(publicTypebotId TEXT);
   INSERT INTO PublicTypebot VALUES ('first','bot'),('second','other');
   CREATE TABLE AnswerV2(resultId TEXT, content TEXT);
   INSERT INTO Workspace VALUES ('target',0),('safe',0);
-  INSERT INTO Typebot VALUES ('bot','target'),('other','safe');
+  INSERT INTO Typebot(id,workspaceId) VALUES ('bot','target'),('other','safe');
 `);
 const tx = {
   $queryRaw: (strings: TemplateStringsArray, id: string) =>
     db.query(strings.join("?").replace("FOR SHARE", "")).all(id),
   result: {
-    upsert: ({ create }: { create: { id: string; typebotId: string } }) =>
-      db.run("INSERT OR REPLACE INTO Result VALUES (?,?)", [
+    upsert: async ({ create }: { create: { id: string; typebotId: string } }) =>
+      db.run("INSERT OR REPLACE INTO Result(id,typebotId) VALUES (?,?)", [
         create.id,
         create.typebotId,
       ]),
@@ -101,6 +101,12 @@ it("does not recreate results or leave orphan answers when a MySQL chat outlives
   const target = chat("bot", "target");
   const other = chat("other", "safe");
   await target.save();
+  db.run("UPDATE Result SET isArchived = 1 WHERE id = 'bot'");
+  await expect(target.answer()).rejects.toMatchObject({ code: "NOT_FOUND" });
+  db.run("UPDATE Typebot SET isArchived = 1 WHERE id = 'bot'");
+  await expect(target.save()).rejects.toMatchObject({ code: "NOT_FOUND" });
+  db.run("UPDATE Typebot SET isArchived = 0");
+  db.run("UPDATE Result SET isArchived = 0");
   db.run("UPDATE Workspace SET isSuspended = 1 WHERE id = 'target'");
   await cacheUpload("first");
   await expect(target.answer()).rejects.toMatchObject({ code: "NOT_FOUND" });

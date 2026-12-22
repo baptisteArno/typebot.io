@@ -116,6 +116,9 @@ export const executeSendEmailBlock = async ({
       replyTo: options.replyTo
         ? parseVariables(options.replyTo, { variables, sessionStore })
         : undefined,
+      uploadOwnerId:
+        state.typebotsQueue.findLast((entry) => entry.resultId === resultId)
+          ?.typebot.id ?? id,
       fileUrls: getFileUrls(variables)(options.attachmentsVariableId),
       isCustomBody: options.isCustomBody,
       isBodyCode: options.isBodyCode,
@@ -146,6 +149,7 @@ const sendEmail = async ({
   isBodyCode,
   isCustomBody,
   fileUrls,
+  uploadOwnerId,
   workspaceId,
   resultId,
   sessionStore,
@@ -162,6 +166,7 @@ const sendEmail = async ({
   typebot: Pick<TypebotInSession, "id" | "variables">;
   answers: AnswerInSessionState[];
   fileUrls?: string | string[];
+  uploadOwnerId: string;
   workspaceId: string;
   resultId: string;
   sessionStore: SessionStore;
@@ -213,7 +218,7 @@ const sendEmail = async ({
     subject,
     attachments: await parseEmailAttachments({
       fileUrls,
-      typebotId: typebot.id,
+      typebotId: uploadOwnerId,
       resultId,
     }),
     disableFileAccess: true,

@@ -1,6 +1,5 @@
-import { createId } from "@typebot.io/lib/createId";
+import type { UploadTemporaryFile } from "@typebot.io/forge/types";
 import { parseUnknownErrorSync } from "@typebot.io/lib/parseUnknownError";
-import { uploadFileToBucket } from "@typebot.io/lib/s3/uploadFileToBucket";
 import { Effect } from "effect";
 import * as Socket from "effect/unstable/socket/Socket";
 import { defaultOpenAIOptions, type openAIVoices } from "../constants";
@@ -13,6 +12,7 @@ import { resolveOpenAIBaseUrl } from "./resolveOpenAIBaseUrl";
 
 export const createOpenAISpeechUrl = Effect.fn("createOpenAISpeechUrl")(
   function* ({
+    uploadTemporaryFile,
     apiKey,
     baseUrl,
     apiVersion,
@@ -21,6 +21,7 @@ export const createOpenAISpeechUrl = Effect.fn("createOpenAISpeechUrl")(
     input,
     instructions,
   }: {
+    uploadTemporaryFile: UploadTemporaryFile | undefined;
     apiKey: string;
     baseUrl?: string;
     apiVersion?: string;
@@ -29,6 +30,10 @@ export const createOpenAISpeechUrl = Effect.fn("createOpenAISpeechUrl")(
     input: string;
     instructions?: string;
   }) {
+    if (!uploadTemporaryFile)
+      return yield* new OpenAISpeechError({
+        message: "Storage is unavailable",
+      });
     const effectiveBaseUrl = resolveOpenAIBaseUrl(baseUrl);
     const realtimeModel = getOpenAIRealtimeSpeechModel({
       baseUrl: effectiveBaseUrl,
@@ -55,12 +60,7 @@ export const createOpenAISpeechUrl = Effect.fn("createOpenAISpeechUrl")(
           instructions,
         });
     return yield* Effect.tryPromise({
-      try: () =>
-        uploadFileToBucket({
-          file: mp3,
-          key: `tmp/openai/audio/${createId() + createId()}.mp3`,
-          mimeType: "audio/mpeg",
-        }),
+      try: () => uploadTemporaryFile(mp3, "audio/mpeg"),
       catch: (err) =>
         new OpenAISpeechError({
           message: "Couldn't store the generated audio file",

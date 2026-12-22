@@ -1,123 +1,71 @@
-import type { Group } from "@typebot.io/groups/schemas";
-import {
-  removeAllObjectsFromResult,
-  removeObjectsFromResult,
-} from "@typebot.io/lib/s3/removeObjectsRecursively";
-import { isDefined } from "@typebot.io/lib/utils";
-import type { Prisma } from "@typebot.io/prisma/types";
+import { Prisma } from "@prisma/client";
+import { postgresTable } from "@typebot.io/prisma/postgresTable";
 
-type ArchiveResultsProps = {
-  typebot: {
-    groups: Group[];
-    workspaceId: string;
-    id: string;
+export const archiveResults = async (
+  tx: Prisma.TransactionClient,
+  typebotId: string,
+  ids?: string[],
+  cutoff?: Date,
+) => {
+  const active = {
+    typebotId,
+    createdAt: cutoff && { lt: cutoff },
+    OR: [{ isArchived: false }, { isArchived: null }],
   };
-  resultsFilter?: Omit<Prisma.Prisma.ResultWhereInput, "typebotId"> & {
-    typebotId: string;
-  };
-};
+  const batch = await tx.result.findMany({
+    where: { ...active, id: ids && { in: ids } },
+    select: { id: true, lastChatSessionId: true },
+    take: 100,
+  });
+  const resultIds = batch.map(({ id }) => id);
+  if (!resultIds.length) return resultIds;
 
-export const archiveResults =
-  (prisma: Prisma.PrismaClient) =>
-  async ({ typebot, resultsFilter }: ArchiveResultsProps) => {
-    const batchSize = 100;
+  const { count } = await tx.result.updateMany({
+    where: { ...active, id: { in: resultIds } },
+    data: { isArchived: true, variables: [] },
+  });
+  if (count !== resultIds.length) throw new Error("Result set changed");
 
-    let currentTotalResults = 0;
-
-    const resultsCount = await prisma.result.count({
-      where: {
-        ...resultsFilter,
-        OR: [{ isArchived: false }, { isArchived: null }],
-      },
-    });
-
-    if (resultsCount === 0) return { success: true };
-
-    let progress = 0;
-
-    const isDeletingAllResults = resultsFilter?.id === undefined;
-
-    do {
-      progress += batchSize;
-      console.log(`Archiving ${progress} / ${resultsCount} results...`);
-      const resultsToDelete = await prisma.result.findMany({
-        where: {
-          ...resultsFilter,
-          OR: [{ isArchived: false }, { isArchived: null }],
-        },
-        select: {
-          id: true,
-          lastChatSessionId: true,
-        },
-        take: batchSize,
-      });
-
-      if (resultsToDelete.length === 0) break;
-
-      currentTotalResults = resultsToDelete.length;
-
-      const resultIds = resultsToDelete.map((result) => result.id);
-
-      await prisma.$transaction([
-        prisma.log.deleteMany({
-          where: {
-            resultId: { in: resultIds },
-          },
-        }),
-        prisma.answer.deleteMany({
-          where: {
-            resultId: { in: resultIds },
-          },
-        }),
-        prisma.answerV2.deleteMany({
-          where: {
-            resultId: { in: resultIds },
-          },
-        }),
-        prisma.visitedEdge.deleteMany({
-          where: {
-            resultId: { in: resultIds },
-          },
-        }),
-        prisma.setVariableHistoryItem.deleteMany({
-          where: {
-            resultId: { in: resultIds },
-          },
-        }),
-        prisma.chatSession.deleteMany({
-          where: {
-            id: {
-              in: resultsToDelete
-                .map((r) => r.lastChatSessionId)
-                .filter(isDefined),
-            },
-          },
-        }),
-        prisma.result.updateMany({
-          where: {
-            id: { in: resultIds },
-          },
-          data: {
-            isArchived: true,
-            variables: [],
-          },
-        }),
-      ]);
-      if (!isDeletingAllResults) {
-        await removeObjectsFromResult({
-          workspaceId: typebot.workspaceId,
-          resultIds: resultIds,
-          typebotId: typebot.id,
-        });
-      }
-    } while (currentTotalResults >= batchSize);
-
-    if (isDeletingAllResults) {
-      await removeAllObjectsFromResult({
-        workspaceId: typebot.workspaceId,
-        typebotId: typebot.id,
-      });
+  if (process.env.DATABASE_URL?.startsWith("mysql://")) {
+    // Prisma relation emulation selects every child ID before deleteMany.
+    // Even a single result can exceed the server's row limit.
+    const ids = Prisma.join(resultIds);
+    for (const table of [
+      Prisma.sql`Log`,
+      Prisma.sql`Answer`,
+      Prisma.sql`AnswerV2`,
+      Prisma.sql`VisitedEdge`,
+      Prisma.sql`SetVariableHistoryItem`,
+    ]) {
+      let count: number;
+      do {
+        count =
+          await tx.$executeRaw`DELETE FROM ${table} WHERE resultId IN (${ids}) LIMIT 5000`;
+      } while (count === 5000);
     }
+  } else {
+    const where = { resultId: { in: resultIds } };
+    await tx.log.deleteMany({ where });
+    await tx.answer.deleteMany({ where });
+    await tx.answerV2.deleteMany({ where });
+    await tx.visitedEdge.deleteMany({ where });
+    await tx.setVariableHistoryItem.deleteMany({ where });
+  }
 
-    return { success: true };
-  };
+  // A WhatsApp session ID can already be in use by a different conversation.
+  const sessions = batch.flatMap(({ id, lastChatSessionId }) =>
+    lastChatSessionId ? [{ resultId: id, id: lastChatSessionId }] : [],
+  );
+  if (sessions.length) {
+    if (process.env.DATABASE_URL?.startsWith("mysql://")) {
+      await tx.$executeRaw`DELETE FROM ChatSession
+        WHERE id IN (${Prisma.join(sessions.map((s) => s.id))})
+        AND JSON_UNQUOTE(JSON_EXTRACT(state, '$.typebotsQueue[0].resultId')) IN (${Prisma.join(resultIds)})`;
+    } else {
+      await tx.$executeRaw`DELETE FROM ${postgresTable("ChatSession")}
+        WHERE id IN (${Prisma.join(sessions.map((s) => s.id))})
+        AND state #>> '{typebotsQueue,0,resultId}' IN (${Prisma.join(resultIds)})`;
+    }
+  }
+  return resultIds;
+};

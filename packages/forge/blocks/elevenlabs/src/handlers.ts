@@ -1,7 +1,5 @@
 import { createActionHandler, createFetcherHandler } from "@typebot.io/forge";
-import { createId } from "@typebot.io/lib/createId";
 import { parseUnknownError } from "@typebot.io/lib/parseUnknownError";
-import { uploadFileToBucket } from "@typebot.io/lib/s3/uploadFileToBucket";
 import got from "ky";
 import {
   convertTextToSpeech,
@@ -13,12 +11,19 @@ import type { ModelsResponse, VoicesResponse } from "./type";
 
 export default [
   createActionHandler(convertTextToSpeech, {
-    server: async ({ credentials, options, variables, logs }) => {
+    server: async ({
+      credentials,
+      options,
+      variables,
+      logs,
+      uploadTemporaryFile,
+    }) => {
       if (!options.voiceId) return logs.add("Voice ID is missing");
       if (!options.text) return logs.add("Text is missing");
       if (!options.saveUrlInVariableId)
         return logs.add("Save variable is missing");
 
+      if (!uploadTemporaryFile) return logs.add("Storage is unavailable");
       try {
         const response = await got
           .post(`${baseUrl}/v1/text-to-speech/${options.voiceId}`, {
@@ -34,11 +39,10 @@ export default [
           })
           .arrayBuffer();
 
-        const url = await uploadFileToBucket({
-          file: Buffer.from(response),
-          key: `tmp/elevenlabs/audio/${createId() + createId()}.mp3`,
-          mimeType: "audio/mpeg",
-        });
+        const url = await uploadTemporaryFile(
+          new Uint8Array(response),
+          "audio/mpeg",
+        );
 
         variables.set([{ id: options.saveUrlInVariableId, value: url }]);
       } catch (err) {

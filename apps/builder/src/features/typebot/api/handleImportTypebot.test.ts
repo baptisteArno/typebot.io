@@ -92,7 +92,7 @@ describe("handleImportTypebot uploaded files", () => {
     expect(listObjects.mock.calls[0]?.[1]).toBe(
       "public/workspaces/source-workspace/typebots/source-bot/",
     );
-    expect(copyObjects).toHaveBeenCalledWith([
+    expect(copyObjects.mock.calls[0]?.[0]).toEqual([
       {
         oldName:
           "public/workspaces/source-workspace/typebots/source-bot/background",
@@ -153,7 +153,7 @@ describe("handleImportTypebot uploaded files", () => {
     });
 
     expect(listObjects).not.toHaveBeenCalled();
-    expect(copyObjects).toHaveBeenCalledWith([]);
+    expect(copyObjects.mock.calls[0]?.[0]).toEqual([]);
     expect(JSON.stringify(typebot.groups)).toContain(sourceUploadUrl);
   });
 
@@ -163,7 +163,7 @@ describe("handleImportTypebot uploaded files", () => {
     await importTypebot({ id: "deleted-bot", workspaceId: "source-workspace" });
 
     expect(listObjects).not.toHaveBeenCalled();
-    expect(copyObjects).toHaveBeenCalledWith([]);
+    expect(copyObjects.mock.calls[0]?.[0]).toEqual([]);
   });
 
   it.each([
@@ -190,7 +190,7 @@ describe("handleImportTypebot uploaded files", () => {
     await importTypebot({ id: "source-bot", workspaceId: "source-workspace" });
 
     expect(listObjects).not.toHaveBeenCalled();
-    expect(copyObjects).toHaveBeenCalledWith([]);
+    expect(copyObjects.mock.calls[0]?.[0]).toEqual([]);
   });
 
   it("does not copy files when creating from a template", async () => {

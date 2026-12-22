@@ -336,6 +336,12 @@ const s3Env = {
     S3_ENDPOINT: z.string().min(1).optional(),
     S3_SSL: boolean.optional().default(true),
     S3_REGION: z.string().min(1).optional(),
+    S3_FILE_DELETION_HOLD_WORKSPACE_IDS: z.string().min(1).optional(),
+    S3_CLEANUP_ENDPOINT: z.string().min(1).optional(),
+    S3_CLEANUP_ACCESS_KEY: z.string().min(1).optional(),
+    S3_CLEANUP_SECRET_KEY: z.string().min(1).optional(),
+    S3_CLEANUP_BUCKET: z.string().min(1).optional(),
+    S3_CLEANUP_REGION: z.string().min(1).optional(),
     S3_PUBLIC_CUSTOM_DOMAIN: z.string().url().optional(),
   },
 };

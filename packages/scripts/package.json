@@ -288,6 +288,7 @@
     "addHttpProxyCredentials": "bun run run:prod:mysql src/addHttpProxyCredentials.ts",
     "deleteS3Object": "bun run run:prod:mysql src/deleteS3Object.ts",
     "cron:hourly": "SKIP_ENV_CHECK=true tsx --tsconfig ./tsconfig.json src/cronJobs/hourly.tsx",
+    "files:cleanup": "tsx --tsconfig ./tsconfig.json src/fileCleanup.ts",
     "workspace:cleanup": "tsx --tsconfig ./tsconfig.json src/workspaceCleanup.ts",
     "cron:daily": "SKIP_ENV_CHECK=true tsx --tsconfig ./tsconfig.json src/cronJobs/daily.tsx",
     "cron:monthly": "SKIP_ENV_CHECK=true tsx --tsconfig ./tsconfig.json src/cronJobs/monthly.tsx",

@@ -8,6 +8,7 @@ import {
 } from "@typebot.io/lib/nodemailer/NodemailerClient";
 import { RedisClient } from "@typebot.io/lib/redis/RedisClient";
 import { S3UploadClient } from "@typebot.io/lib/s3/S3UploadClient";
+import { hasFileDeletionSchema } from "@typebot.io/prisma/hasFileDeletionSchema";
 import { reportWorkflowFailureToSentry } from "@typebot.io/telemetry/reportWorkflowFailureToSentry";
 import { TypebotService } from "@typebot.io/typebot/services/TypebotService";
 import { Effect, Layer, Option, Ref, Schema, ServiceMap } from "effect";
@@ -28,6 +29,12 @@ export class PrismaConnectionError extends Schema.TaggedErrorClass<PrismaConnect
     message: Schema.String,
   },
 ) {}
+
+const fileDeletionSchema = Effect.tryPromise({
+  try: hasFileDeletionSchema,
+  catch: () =>
+    new PrismaConnectionError({ message: "Unable to check export schema" }),
+});
 
 export class TypebotNotFoundError extends Schema.TaggedErrorClass<TypebotNotFoundError>()(
   "@typebot/TypebotNotFoundError",
@@ -114,6 +121,7 @@ export const ExportResultsWorkflowLayer = ExportResultsWorkflow.toLayer(
           publicId: Schema.NullOr(Schema.String),
           resultsTablePreferences: Schema.Any,
           workspaceId: Schema.String,
+          resultsExportVersion: Schema.optional(Schema.NullOr(Schema.String)),
         }),
         execute: Effect.gen(function* () {
           const totalAttempts = yield* Activity.CurrentAttempt;
@@ -126,6 +134,7 @@ export const ExportResultsWorkflowLayer = ExportResultsWorkflow.toLayer(
           const typebot = yield* typebotService.findUnique({
             where: {
               id: payload.typebotId,
+              isArchived: false,
             },
             select: {
               id: true,
@@ -136,6 +145,7 @@ export const ExportResultsWorkflowLayer = ExportResultsWorkflow.toLayer(
               variables: true,
               workspaceId: true,
               resultsTablePreferences: true,
+              resultsExportVersion: yield* fileDeletionSchema,
             },
           });
 
@@ -167,7 +177,8 @@ export const ExportResultsWorkflowLayer = ExportResultsWorkflow.toLayer(
         payload.timeFilter,
       );
 
-      const s3Key = `private/tmp/workspaces/${typebot.workspaceId}/typebots/${payload.typebotId}/results-exports/${fileName}`;
+      const version = typebot.resultsExportVersion ?? null;
+      const s3Key = `private/tmp/workspaces/${typebot.workspaceId}/typebots/${typebot.id}/results-exports/${version ? `${version}--` : ""}${fileName}`;
 
       yield* Activity.make({
         name: "ExportResultsToS3",
@@ -190,6 +201,28 @@ export const ExportResultsWorkflowLayer = ExportResultsWorkflow.toLayer(
             });
           }
 
+          const service = yield* TypebotService;
+          const getCurrentVersion = () =>
+            Effect.gen(function* () {
+              const migrated = yield* fileDeletionSchema;
+              if (!migrated && version) return null;
+              return yield* service.findUnique({
+                where: {
+                  id: typebot.id,
+                  workspaceId: typebot.workspaceId,
+                  isArchived: false,
+                  resultsExportVersion: migrated ? version : undefined,
+                },
+                select: { id: true },
+              });
+            });
+          // GetTypebot may have been replayed from an earlier workflow run.
+          // Revalidate inside the retried activity before generating any bytes.
+          if (!(yield* getCurrentVersion()))
+            return yield* new S3UploadError({
+              message: "Results changed before export",
+            });
+
           const { csvStream, totalRowsExportedRef } =
             yield* streamResultsToCsvV2(typebot, {
               includeDeletedBlocks: payload.includeDeletedBlocks,
@@ -205,6 +238,7 @@ export const ExportResultsWorkflowLayer = ExportResultsWorkflow.toLayer(
               body: csvStream,
               metadata: {
                 "Content-Type": "text/csv",
+                "Cache-Control": "no-store",
                 "Content-Disposition": `attachment; filename="${fileName}"`,
               },
             })
@@ -219,6 +253,20 @@ export const ExportResultsWorkflowLayer = ExportResultsWorkflow.toLayer(
               ),
             );
 
+          if (!(yield* getCurrentVersion())) {
+            if (yield* fileDeletionSchema)
+              yield* s3UploadClient.removeObject(s3Key).pipe(
+                Effect.mapError(
+                  () =>
+                    new S3UploadError({
+                      message: "Invalidated export cleanup failed",
+                    }),
+                ),
+              );
+            return yield* new S3UploadError({
+              message: "Results changed during export",
+            });
+          }
           const totalRowsExported = yield* Ref.get(totalRowsExportedRef);
 
           return { totalRowsExported };

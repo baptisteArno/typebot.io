@@ -1,4 +1,5 @@
 import type { TypebotInSession } from "@typebot.io/chat-session/schemas";
+import { filterNonSessionVariablesWithValues } from "@typebot.io/variables/filterVariablesWithValues";
 import { withResultWrite } from "./withResultWrite";
 
 type Props = {
@@ -27,7 +28,7 @@ export const createResultIfNotExist = async ({
           typebotId: typebot.id,
           isCompleted: !!isCompleted,
           hasStarted,
-          variables: typebot.variables,
+          variables: filterNonSessionVariablesWithValues(typebot.variables),
         },
       ],
     });

@@ -133,3 +133,31 @@ To set up an S3 bucket policy from the command line, you can use the AWS Command
    ```
 
    After running the command, AWS will respond with the policy's JSON representation if the operation is successful. You should see the response output confirming the policy has been added to the bucket.
+
+## Deleting files with bots and results
+
+Configure the same buckets in the builder and every cleanup worker. The primary bucket uses the regular S3 settings. If a second bucket holds copies under the same keys, set all five server-side variables below before accepting deletions.
+
+| Variable | Value |
+| --- | --- |
+| `S3_CLEANUP_ENDPOINT` | HTTPS host without a scheme, e.g. `<account>.eu.r2.cloudflarestorage.com` for R2 in the EU |
+| `S3_CLEANUP_REGION` | Bucket region, or `auto` for R2 |
+| `S3_CLEANUP_BUCKET` | Second bucket name |
+| `S3_CLEANUP_ACCESS_KEY` | Access key scoped to the second bucket |
+| `S3_CLEANUP_SECRET_KEY` | Matching secret key |
+
+Grant the cleanup process permission to list and delete objects in the relevant prefixes. Test both stores with disposable files before rollout. The second bucket is only used for deletion. Keep each configured endpoint and bucket available until its pending deletions finish.
+
+Pause new deletions and wait for existing requests to finish before applying the migration. Confirm the storage settings and any retention holds first. The new builder can run against the previous schema. In that state, it only cleans up public bot and result files in the primary bucket. Those requests will not be queued retroactively. A partially migrated schema blocks the operation. The application database user must be able to see the schema metadata of the tables it uses.
+
+The migration activates the full cleanup process. The builder queues work in the same transaction as the archive and attempts cleanup after commit. If storage is unavailable, retry the queued work. Repeating a bulk deletion could include newer results. The workflows service checks the queue every minute. Without that service, schedule the following command every minute from the repository root with the same database and storage settings.
+
+```sh
+bunx nx run @typebot.io/scripts:files:cleanup -- --confirm
+```
+
+Monitor overdue rows in `PendingFileDeletion`. A successful pass schedules another check one hour later for uploads that were already in progress. Deleting a result invalidates earlier exports of that bot. Existing cached responses, retained object versions and external copies have separate retention policies.
+
+To pause bot and result deletions for specific workspaces, set `S3_FILE_DELETION_HOLD_WORKSPACE_IDS` to a comma-separated list of workspace IDs in the builder, scripts and workers before they start. This also pauses queued retries. It does not stop work already in progress, workspace deletion, bucket lifecycle rules or other maintenance. Preserve required evidence separately before rollout.
+
+The migration does not scan historical archives. Review older unowned temporary files separately. Configure a lifecycle policy for temporary template previews under `public/tmp/templates/` after checking retention requirements.
