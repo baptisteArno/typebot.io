@@ -5,6 +5,7 @@ import { folderSchema } from "@typebot.io/schemas/features/folder";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
 import { getUserModeInWorkspace } from "@/features/workspace/helpers/getUserRoleInWorkspace";
+import { assertParentFolderInWorkspace } from "../helpers/assertParentFolderInWorkspace";
 
 export const updateFolderInputSchema = z.object({
   folderId: z.string(),
@@ -36,6 +37,11 @@ export const handleUpdateFolder = async ({
     throw new ORPCError("FORBIDDEN", {
       message: "You need to upgrade to a paid plan to update folders",
     });
+
+  await assertParentFolderInWorkspace({
+    parentFolderId: folder.parentFolderId,
+    workspaceId,
+  });
 
   try {
     const updatedFolder = await prisma.dashboardFolder.update({

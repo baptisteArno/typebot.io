@@ -7,6 +7,7 @@ import { trackEvents } from "@typebot.io/telemetry/trackEvents";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
 import { getUserModeInWorkspace } from "@/features/workspace/helpers/getUserRoleInWorkspace";
+import { assertParentFolderInWorkspace } from "../helpers/assertParentFolderInWorkspace";
 
 export const createFolderInputSchema = z.object({
   id: z.cuid2().optional(),
@@ -34,6 +35,8 @@ export const handleCreateFolder = async ({
     throw new ORPCError("FORBIDDEN", {
       message: "You need to upgrade to a paid plan to create folders",
     });
+
+  await assertParentFolderInWorkspace({ parentFolderId, workspaceId });
 
   const newFolder = await prisma.dashboardFolder.create({
     data: {
