@@ -58,6 +58,10 @@ const nextConfig = {
   ],
   reactStrictMode: true,
   agentRules: false,
+  experimental: {
+    // tsc needs the declarations of every workspace package, which a build doesn't emit
+    useTypeScriptCli: false,
+  },
   output: "standalone",
   i18n: {
     defaultLocale: "en",
