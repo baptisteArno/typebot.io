@@ -89,7 +89,7 @@ Interested in self-hosting Typebot on your server? Take a look at the [self-host
 
 ## How to Contribute
 
-You are awesome, let's build great software together. Head over to the [Contribute docs](https://docs.typebot.io/contribute/overview) to get started. 💪
+Typebot is in maintenance mode. Bug fixes, security fixes and compatibility updates are very welcome, but new features and new blocks are no longer accepted. Head over to the [Contribute docs](https://docs.typebot.io/contribute/overview) to get started. 💪
 
 ## Run the project locally
 
