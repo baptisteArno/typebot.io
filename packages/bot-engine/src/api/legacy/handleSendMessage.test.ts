@@ -66,6 +66,7 @@ const makeState = (resultId: string | undefined): SessionState => ({
 
 let settings: Settings;
 let hasHeadCode: boolean;
+let allowedOrigins: string[] | undefined;
 let session: { id: string; updatedAt: Date; state: SessionState } | null;
 const savedLogs: (LogInSession[] | undefined)[] = [];
 
@@ -89,9 +90,10 @@ mock.module("../../startSession", () => ({
           },
         ]
       : undefined,
-    newSessionState: makeState(
-      startParams.type === "live" ? "result-id" : undefined,
-    ),
+    newSessionState: {
+      ...makeState(startParams.type === "live" ? "result-id" : undefined),
+      allowedOrigins,
+    },
   }),
 }));
 mock.module("../../continueBotFlow", () => ({
@@ -124,9 +126,12 @@ mock.module("../../saveStateToDatabase", () => ({
 const { chatRouter } = await import("../router");
 const { sendMessageInputSchema } = await import("../../schemas/legacy/schema");
 
-const makeContext = (user: { id: string; email: string } | null) => ({
+const makeContext = (
+  user: { id: string; email: string } | null,
+  headers?: Record<string, string>,
+) => ({
   context: createContext({
-    req: new Request("https://viewer.example.com/api/sendMessage"),
+    req: new Request("https://viewer.example.com/api/sendMessage", { headers }),
     authenticate: async () => user,
   }),
 });
@@ -141,6 +146,7 @@ const endpoints = [
 beforeEach(() => {
   settings = { ...publicSettings, ...withheldSettings };
   hasHeadCode = true;
+  allowedOrigins = undefined;
   session = null;
   savedLogs.length = 0;
 });
@@ -178,6 +184,32 @@ for (const { version, procedure } of endpoints) {
 
       expect(reply.logs).toEqual([visitorLog]);
       expect(savedLogs).toEqual([logs]);
+    });
+
+    it("starts a chat only from the origins the bot allows", async () => {
+      allowedOrigins = ["https://allowed.example.com"];
+      const start = (headers?: Record<string, string>) =>
+        call(
+          procedure,
+          sendMessageInputSchema.parse({
+            startParams: { typebot: "bot-public-id" },
+          }),
+          makeContext(null, headers),
+        );
+
+      await expect(
+        start({ origin: "https://other.example.com" }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(savedLogs).toEqual([]);
+
+      await start({ origin: "https://allowed.example.com" });
+      await start({
+        origin: "https://viewer.example.com",
+        "x-typebot-iframe-referrer-origin": "https://allowed.example.com",
+      });
+      // Server-side integrations send no origin.
+      await start();
+      expect(savedLogs).toHaveLength(3);
     });
 
     it("keeps every log in a builder preview", async () => {

@@ -105,12 +105,10 @@ export const handleSendMessageV1 = async ({
             },
       });
 
-      if (startParams.isPreview) {
-        assertOriginIsAllowed(origin, {
-          allowedOrigins: newSessionState.allowedOrigins,
-          iframeReferrerOrigin,
-        });
-      }
+      assertOriginIsAllowed(origin, {
+        allowedOrigins: newSessionState.allowedOrigins,
+        iframeReferrerOrigin,
+      });
 
       const allLogs = clientLogs ? [...(logs ?? []), ...clientLogs] : logs;
 
