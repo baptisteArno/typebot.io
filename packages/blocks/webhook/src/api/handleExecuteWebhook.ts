@@ -135,8 +135,7 @@ export const handleExecuteWebhook = async ({
     const from = chatSession.id.split("-").at(-1);
     if (!from)
       throw new ORPCError("INTERNAL_SERVER_ERROR", {
-        message:
-          "Expected session ID to be in format: wa-{phoneNumberId}-{receivedMessage.from}",
+        message: "Expected session ID to end with -{receivedMessage.from}",
       });
 
     await resumeWhatsAppFlow({

@@ -23,6 +23,9 @@ vi.mock("next/server", () => ({
 vi.mock("../resumeWhatsAppFlow", () => ({
   resumeWhatsAppFlow: mocks.resumeWhatsAppFlow,
 }));
+vi.mock("../getWhatsAppProductionSessionId", () => ({
+  getWhatsAppProductionSessionId: async () => "session-id",
+}));
 vi.mock("../forwardWhatsAppWebhooks", () => ({
   forwardWhatsAppWebhooks: mocks.forwardWhatsAppWebhooks,
 }));

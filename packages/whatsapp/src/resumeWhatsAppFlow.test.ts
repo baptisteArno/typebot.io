@@ -96,6 +96,7 @@ vi.mock("./sendWhatsAppTypingIndicator", () => ({
 const contact = { name: "Jane", phoneNumber: "33612345678" };
 
 const webSessionState = {
+  workspaceId: "workspace-id",
   currentBlockId: "block-id",
   typebotsQueue: [
     { resultId: "result-id", typebot: { id: "typebot-id", groups: [] } },
@@ -152,8 +153,7 @@ const publicTypebot = {
 };
 
 const productionProps = {
-  sessionId: "wa-phone-number-id-33612345678",
-  phoneNumberId: "phone-number-id",
+  sessionId: "whatsapp-credentials-id-phone-number-id-33612345678",
   workspaceId: "workspace-id",
   credentialsId: "credentials-id",
   credentialsData,
