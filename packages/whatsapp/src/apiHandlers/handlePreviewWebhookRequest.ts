@@ -23,7 +23,7 @@ export const handlePreviewWebhookRequest = async (
     return response;
   }
 
-  const entry = await parseWhatsAppWebhookBody(request);
+  const entry = parseWhatsAppWebhookBody(await request.text());
 
   if (!entry) return response;
 

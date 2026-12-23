@@ -1,15 +1,14 @@
-import type { NextRequest } from "next/server";
 import {
   type WhatsAppWebhookRequestBody,
   whatsAppWebhookRequestBodySchema,
 } from "./schemas";
 
-export const parseWhatsAppWebhookBody = async (
-  request: NextRequest,
-): Promise<WhatsAppWebhookRequestBody["entry"] | undefined> => {
+export const parseWhatsAppWebhookBody = (
+  rawBody: string,
+): WhatsAppWebhookRequestBody["entry"] | undefined => {
   let body: unknown;
   try {
-    body = await request.json();
+    body = JSON.parse(rawBody);
   } catch {
     console.warn("Invalid JSON body");
     return;
