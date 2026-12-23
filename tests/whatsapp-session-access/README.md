@@ -7,9 +7,12 @@ continuation/streaming callers. No public input can opt out. The public
 generate-upload-url endpoint applies the same rule; its regression lives in
 `packages/blocks/fileInput/src/api/handleGenerateUploadUrl.test.ts`.
 
-This deliberately leaves `getSession`, internal WhatsApp resume and authorized
-webhook paths unchanged. Existing WhatsApp sessions are protected without an ID
-migration. The test phoneNumberId is synthetic Meta metadata, distinct from the
+The reverse holds too: internal WhatsApp resume only continues a session that
+started as a WhatsApp session. Any other session stored under the same ID is
+replaced by the contact's bot.
+
+This deliberately leaves `getSession` and authorized webhook paths unchanged.
+Existing WhatsApp sessions are protected without an ID migration. The test phoneNumberId is synthetic Meta metadata, distinct from the
 contact phone number; this fix does not assume it is a public telephone number.
 
 Run from this worktree:
@@ -31,7 +34,7 @@ into other suites. It reuses bot-engine's existing isolated-vm test preload.
 
 Coverage includes refusal with missing, allowed and disallowed Origin, legacy
 startParams alongside an existing session, random WhatsApp IDs, no side effects,
-web and web-preview continuation/streaming, web client logs, the existing origin
+web sessions sharing a WhatsApp ID, web and web-preview continuation/streaming, web client logs, the existing origin
 restriction, missing sessions, internal WhatsApp resume (ordinary and webhook),
 and the actual viewer streaming route. The upstream engine and Meta delivery are
 mocked: these are executed boundary regressions, not database-backed or provider
@@ -41,8 +44,8 @@ supply that chat backend.
 
 Compatibility: clients that previously drove WhatsApp sessions through public
 chat APIs must use the WhatsApp integration. Web sessions, including legacy IDs
-beginning with wa-, retain their existing bearer-ID semantics. WhatsApp preview
-sessions are likewise internal; ordinary web previews remain public by random
+beginning with wa-, retain their existing bearer-ID semantics until a WhatsApp
+message arrives for the same ID. WhatsApp preview sessions are likewise internal; ordinary web previews remain public by random
 session capability. The legacy viewer streaming route still uses HTTP 200 with
 `{status:404,message:"Could not find session"}` for errors; no stream is exposed.
 No change to Origin policy, ID format, schema or webhook authentication is made.

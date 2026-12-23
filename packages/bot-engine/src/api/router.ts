@@ -12,6 +12,7 @@ import {
 import { z } from "zod";
 import {
   chatReplySchema,
+  chatReplyV1Schema,
   sendMessageInputSchema,
 } from "../schemas/legacy/schema";
 import {
@@ -171,7 +172,7 @@ export const chatRouter = {
       tags: ["Chat"],
     })
     .input(sendMessageInputSchema)
-    .output(chatReplySchema)
+    .output(chatReplyV1Schema)
     .handler(handleSendMessageV1),
   sendMessageV2Procedure: procedureWithOptionalUser
     .route({

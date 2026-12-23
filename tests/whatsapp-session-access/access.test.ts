@@ -12,7 +12,7 @@ const makeSession = (whatsApp: boolean, resultId: string | undefined) => ({
       ? { contact: { name: "Synthetic contact", phoneNumber: "33600000000" } }
       : undefined,
     allowedOrigins: ["https://allowed.example"],
-    expiryTimeout: 14400000,
+    expiryTimeout: whatsApp ? 14400000 : undefined,
     typebotsQueue: [
       { resultId, typebot: { id: "test-bot", groups: [], variables: [] } },
     ],
@@ -277,32 +277,86 @@ test("web allowed-origin policy still rejects an unrelated origin", async () => 
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   expect(continueFlow).not.toHaveBeenCalled();
 });
+const receiveWhatsAppMessage = (
+  props: Pick<
+    Parameters<typeof resumeWhatsAppFlow>[0],
+    "sessionId" | "callFrom" | "contact"
+  >,
+) =>
+  resumeWhatsAppFlow({
+    ...props,
+    credentialsData: {
+      provider: "meta",
+      phoneNumberId: "109321812345678",
+      systemUserAccessToken: "synthetic-not-a-token",
+    },
+    phoneNumberId: "109321812345678",
+    workspaceId: "test-workspace",
+    credentialsId: "test-credentials",
+    receivedMessages: [
+      {
+        type: "text",
+        text: { body: "test reply" },
+        from: "33600000000",
+        id: "test-message",
+        timestamp: String(Math.floor(Date.now() / 1000)),
+      },
+    ],
+  });
 for (const callFrom of [undefined, "webhook"] as const) {
   test(`internal WhatsApp continuation remains available, callFrom=${callFrom}`, async () => {
-    await resumeWhatsAppFlow({
-      sessionId: session!.id,
-      credentialsData: {
-        provider: "meta",
-        phoneNumberId: "109321812345678",
-        systemUserAccessToken: "synthetic-not-a-token",
-      },
-      phoneNumberId: "109321812345678",
-      workspaceId: "test-workspace",
-      credentialsId: "test-credentials",
-      callFrom,
-      receivedMessages: [
-        {
-          type: "text",
-          text: { body: "test reply" },
-          from: "33600000000",
-          id: "test-message",
-          timestamp: String(Math.floor(Date.now() / 1000)),
-        },
-      ],
-    });
+    await receiveWhatsAppMessage({ sessionId: session!.id, callFrom });
     expect(continueFlow).toHaveBeenCalledTimes(1);
     expect(saveState).toHaveBeenCalledTimes(1);
     expect(sendReply).toHaveBeenCalledTimes(1);
+  });
+}
+
+for (const [version, handler] of [
+  ["v1", handleSendMessageV1],
+  ["v2", handleSendMessageV2],
+] as const) {
+  test(`a web session sharing a WhatsApp ID is not a WhatsApp conversation, sendMessage ${version}`, async () => {
+    const webSession = makeSession(false, "result");
+    session = null;
+    startSession.mockResolvedValueOnce({
+      messages: [],
+      newSessionState: webSession.state,
+      visitedEdges: [],
+      setVariableHistory: [],
+    });
+    const storeSession = async ({ sessionId, session: saved }) => {
+      session = { ...webSession, id: sessionId.id, state: saved.state };
+      return { id: sessionId.id };
+    };
+    saveState
+      .mockImplementationOnce(storeSession)
+      .mockImplementationOnce(storeSession);
+    await handler({
+      input: {
+        sessionId: webSession.id,
+        startParams: { typebot: "other-bot" },
+      },
+      context: { user: null },
+    });
+    expect(session?.id).toBe(webSession.id);
+
+    findTypebotToStart.mockResolvedValueOnce({
+      settings: {},
+      typebot: { id: "contact-bot", publicId: "contact-bot" },
+    });
+    startSession.mockResolvedValueOnce({
+      messages: [],
+      newSessionState: makeSession(true, "contact-result").state,
+      visitedEdges: [],
+      setVariableHistory: [],
+    });
+    await receiveWhatsAppMessage({
+      sessionId: webSession.id,
+      contact: { name: "Synthetic contact", phoneNumber: "33600000000" },
+    });
+
+    expect(session?.state.typebotsQueue[0].resultId).toBe("contact-result");
   });
 }
 

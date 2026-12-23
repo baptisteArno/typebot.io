@@ -145,14 +145,23 @@ export const handleSendMessageV1 = async ({
           ? {
               id: typebot.id,
               theme: typebot.theme,
-              settings: typebot.settings,
+              settings: {
+                ...typebot.settings,
+                metadata: {
+                  customHeadCode: clientSideActions?.find(
+                    (action) => action.type === "startPropsToInject",
+                  )?.startPropsToInject.customHeadCode,
+                },
+              },
             }
           : undefined,
         messages,
         input,
         resultId,
         dynamicTheme,
-        logs,
+        logs: startParams.isPreview
+          ? logs
+          : logs?.filter(filterPotentiallySensitiveLogs),
         clientSideActions,
       };
     }

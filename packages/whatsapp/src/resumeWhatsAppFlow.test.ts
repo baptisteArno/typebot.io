@@ -22,7 +22,10 @@ const mocks = vi.hoisted(() => {
           state: null,
           isReplying: null,
           ...sessions.get(id),
-          ...data,
+          // Like Prisma, an undefined field is left as it is.
+          ...(data.state === undefined
+            ? { isReplying: data.isReplying }
+            : data),
           updatedAt: new Date(),
         });
       },
@@ -86,11 +89,19 @@ vi.mock("./sendWhatsAppTypingIndicator", () => ({
   sendWhatsAppTypingIndicator: mocks.sendWhatsAppTypingIndicator,
 }));
 
-const sessionState = {
+const contact = { name: "Jane", phoneNumber: "33612345678" };
+
+const webSessionState = {
   currentBlockId: "block-id",
   typebotsQueue: [
     { resultId: "result-id", typebot: { id: "typebot-id", groups: [] } },
   ],
+};
+
+const sessionState = {
+  ...webSessionState,
+  whatsApp: { contact },
+  expiryTimeout: 60 * 60 * 1000,
 };
 
 const flowResponse = {
@@ -106,7 +117,7 @@ const flowResponse = {
 const expiredSession = () => ({
   updatedAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
   isReplying: false,
-  state: { ...sessionState, expiryTimeout: 60 * 60 * 1000 },
+  state: sessionState,
 });
 
 const credentialsData = {
@@ -114,8 +125,6 @@ const credentialsData = {
   systemUserAccessToken: "system-user-token",
   phoneNumberId: "phone-number-id",
 };
-
-const contact = { name: "Jane", phoneNumber: "33612345678" };
 
 const textMessage = (id: string) => ({
   from: "33612345678",
@@ -145,6 +154,13 @@ const productionProps = {
   credentialsId: "credentials-id",
   credentialsData,
   contact,
+};
+
+const previewProps = {
+  ...productionProps,
+  sessionId: "wa-preview-33612345678",
+  workspaceId: undefined,
+  credentialsId: undefined,
 };
 
 describe("resumeWhatsAppFlow", () => {
@@ -425,6 +441,139 @@ describe("resumeWhatsAppFlow", () => {
       finishStart(flowResponse);
       await firstMessage;
       expect(mocks.startWhatsAppSession).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("continues a preview the builder started before its first reply", async () => {
+    mocks.sessions.set(previewProps.sessionId, {
+      updatedAt: new Date(),
+      isReplying: false,
+      state: { ...webSessionState, previewUserId: "user-id" },
+    });
+
+    await resumeWhatsAppFlow({
+      ...previewProps,
+      receivedMessages: [textMessage("wamid.first")],
+    });
+
+    expect(mocks.continueBotFlow).toHaveBeenCalledTimes(1);
+  });
+
+  describe("when the stored session was not started from WhatsApp", () => {
+    it.each([
+      { case: "idle", isReplying: false, state: webSessionState },
+      { case: "replying", isReplying: true, state: webSessionState },
+      {
+        case: "already resumed once",
+        isReplying: false,
+        state: { ...webSessionState, whatsApp: { contact } },
+      },
+    ])("starts the contact's bot instead of continuing it ($case)", async ({
+      isReplying,
+      state,
+    }) => {
+      mocks.sessions.set(productionProps.sessionId, {
+        updatedAt: new Date(),
+        isReplying,
+        state,
+      });
+      mocks.findPublicTypebotToStart.mockResolvedValue(publicTypebot);
+
+      await resumeWhatsAppFlow({
+        ...productionProps,
+        receivedMessages: [textMessage("wamid.first")],
+      });
+
+      expect(mocks.startWhatsAppSession).toHaveBeenCalledWith(
+        expect.objectContaining({ publicTypebot, contact }),
+      );
+      expect(mocks.continueBotFlow).not.toHaveBeenCalled();
+    });
+
+    it("starts the contact's bot once when a second message arrives meanwhile", async () => {
+      mocks.sessions.set(productionProps.sessionId, {
+        updatedAt: new Date(),
+        isReplying: false,
+        state: webSessionState,
+      });
+      mocks.findPublicTypebotToStart.mockResolvedValue(publicTypebot);
+      const { promise: startedFlow, resolve: finishStart } =
+        Promise.withResolvers<typeof flowResponse>();
+      mocks.startWhatsAppSession.mockReturnValue(startedFlow);
+
+      const firstMessage = resumeWhatsAppFlow({
+        ...productionProps,
+        receivedMessages: [textMessage("wamid.first")],
+      });
+      await vi.waitFor(() =>
+        expect(mocks.startWhatsAppSession).toHaveBeenCalled(),
+      );
+      await expect(
+        resumeWhatsAppFlow({
+          ...productionProps,
+          receivedMessages: [textMessage("wamid.second")],
+        }),
+      ).rejects.toThrowError("Session is empty");
+
+      finishStart(flowResponse);
+      await firstMessage;
+      expect(mocks.startWhatsAppSession).toHaveBeenCalledTimes(1);
+    });
+
+    it("starts the contact's bot on the message that follows a webhook response", async () => {
+      mocks.sessions.set(productionProps.sessionId, {
+        updatedAt: new Date(),
+        isReplying: true,
+        state: { ...webSessionState, whatsApp: { contact } },
+      });
+      mocks.findPublicTypebotToStart.mockResolvedValue(publicTypebot);
+
+      await expect(
+        resumeWhatsAppFlow({
+          ...productionProps,
+          contact: undefined,
+          receivedMessages: [
+            {
+              from: "33612345678",
+              timestamp: new Date().toISOString(),
+              type: "webhook",
+              webhook: { data: "{}" },
+            },
+          ],
+          callFrom: "webhook",
+        }),
+      ).rejects.toThrowError(WhatsAppError);
+      expect(mocks.continueBotFlow).not.toHaveBeenCalled();
+
+      await resumeWhatsAppFlow({
+        ...productionProps,
+        receivedMessages: [textMessage("wamid.first")],
+      });
+      expect(mocks.startWhatsAppSession).toHaveBeenCalledWith(
+        expect.objectContaining({ publicTypebot, contact }),
+      );
+    });
+
+    it("does not continue it from the preview number", async () => {
+      mocks.sessions.set(previewProps.sessionId, {
+        updatedAt: new Date(),
+        isReplying: false,
+        state: webSessionState,
+      });
+      mocks.findPublicTypebotToStart.mockRejectedValue(
+        new WhatsAppError(
+          "Can't start WhatsApp session without workspaceId or credentialsId",
+        ),
+      );
+
+      await expect(
+        resumeWhatsAppFlow({
+          ...previewProps,
+          receivedMessages: [textMessage("wamid.first")],
+        }),
+      ).rejects.toThrowError(WhatsAppError);
+
+      expect(mocks.continueBotFlow).not.toHaveBeenCalled();
     });
   });
 });

@@ -152,7 +152,9 @@ export const handleSendMessageV2 = async ({
         input,
         resultId,
         dynamicTheme,
-        logs,
+        logs: startParams.isPreview
+          ? logs
+          : logs?.filter(filterPotentiallySensitiveLogs),
         clientSideActions,
       };
     }

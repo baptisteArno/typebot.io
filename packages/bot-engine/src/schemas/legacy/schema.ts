@@ -6,8 +6,10 @@ import { clientSideActionSchema } from "@typebot.io/chat-api/clientSideAction";
 import {
   chatBubbleSchema,
   runtimeOptionsSchema,
+  startChatResponseSchema,
 } from "@typebot.io/chat-api/schemas";
 import { logInSessionSchema } from "@typebot.io/logs/schemas";
+import { metadataSchema } from "@typebot.io/settings/schemas";
 import { dynamicThemeSchema } from "@typebot.io/theme/schemas";
 import {
   typebotV5Schema,
@@ -87,6 +89,12 @@ export const sendMessageInputSchema = z.object({
     .describe("Logs while executing client side actions"),
 });
 
+const chatReplyTypebotSchema = z.object({
+  id: z.string(),
+  theme: z.union([typebotV5Schema.shape.theme, typebotV6Schema.shape.theme]),
+  settings: startChatResponseSchema.shape.typebot.shape.settings,
+});
+
 export const chatReplySchema = z.object({
   messages: z.array(chatBubbleSchema),
   input: z
@@ -100,19 +108,7 @@ export const chatReplySchema = z.object({
     .optional(),
   clientSideActions: z.array(clientSideActionSchema).optional(),
   sessionId: z.string().optional(),
-  typebot: z
-    .object({
-      id: z.string(),
-      theme: z.union([
-        typebotV5Schema.shape.theme,
-        typebotV6Schema.shape.theme,
-      ]),
-      settings: z.union([
-        typebotV5Schema.shape.settings,
-        typebotV6Schema.shape.settings,
-      ]),
-    })
-    .optional(),
+  typebot: chatReplyTypebotSchema.optional(),
   resultId: z.string().optional(),
   dynamicTheme: dynamicThemeSchema.optional(),
   logs: z.array(logInSessionSchema).optional(),
@@ -122,4 +118,16 @@ export const chatReplySchema = z.object({
     .describe(
       "The sent message is validated and formatted on the backend. This is set only if the message differs from the formatted version.",
     ),
+});
+
+export const chatReplyV1Schema = chatReplySchema.extend({
+  typebot: chatReplyTypebotSchema
+    .extend({
+      settings: chatReplyTypebotSchema.shape.settings.extend({
+        // Embeds up to @typebot.io/js 0.0.65 read `metadata.customHeadCode`
+        // without checking that `metadata` exists.
+        metadata: metadataSchema.pick({ customHeadCode: true }),
+      }),
+    })
+    .optional(),
 });

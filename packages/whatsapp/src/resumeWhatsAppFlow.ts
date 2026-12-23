@@ -95,6 +95,17 @@ export const resumeWhatsAppFlow = async ({
 
   let session = await getSession(sessionId);
 
+  if (
+    session?.state &&
+    !isStartedAsWhatsAppSession(session.state, { isPreview })
+  ) {
+    if (callFrom === "webhook")
+      throw new WhatsAppError(
+        "Webhook response targets a session not started from WhatsApp",
+      );
+    session = null;
+  }
+
   if (session && !session.state) {
     if (
       session.updatedAt.getTime() + RESET_EMPTY_SESSION_AFTER_MS <
@@ -131,10 +142,19 @@ export const resumeWhatsAppFlow = async ({
           }),
         });
 
+  const markSessionAsReplying = () =>
+    upsertSession(sessionId, {
+      isReplying: true,
+      // Clears a stored state this conversation does not continue, so that a
+      // parallel message finds an empty session.
+      state: session?.state ? undefined : null,
+    });
+
   const aggregationResponse =
     await aggregateParallelMediaMessagesIfRedisEnabled({
       receivedMessages,
       sessionId,
+      markSessionAsReplying,
     });
 
   if (aggregationResponse.status === "found newer message")
@@ -142,11 +162,8 @@ export const resumeWhatsAppFlow = async ({
 
   if (!isSessionExpired && session?.isReplying && callFrom !== "webhook")
     throw new WhatsAppError("Is in reply state");
-  if (aggregationResponse.status === "treat as unique message") {
-    await upsertSession(sessionId, {
-      isReplying: true,
-    });
-  }
+  if (aggregationResponse.status === "treat as unique message")
+    await markSessionAsReplying();
 
   const currentTypebot = session?.state?.typebotsQueue[0].typebot;
   const { block } =
@@ -236,6 +253,14 @@ export const resumeWhatsAppFlow = async ({
   }
 };
 
+// `whatsApp` proves nothing here: resuming adds it to any state. These fields
+// are only set when the session starts, and a web preview, which also has a
+// `previewUserId`, never runs under an ID its caller chose.
+const isStartedAsWhatsAppSession = (
+  state: SessionState,
+  { isPreview }: { isPreview: boolean },
+) => isDefined(isPreview ? state.previewUserId : state.expiryTimeout);
+
 const getWhatsAppCredentials = async ({
   credentialsId,
   workspaceId,
@@ -276,9 +301,11 @@ const getWhatsAppCredentials = async ({
 const aggregateParallelMediaMessagesIfRedisEnabled = async ({
   receivedMessages,
   sessionId,
+  markSessionAsReplying,
 }: {
   receivedMessages: WhatsAppIncomingMessage[];
   sessionId: string;
+  markSessionAsReplying: () => Promise<unknown>;
 }): Promise<
   | {
       status: "treat as unique message";
@@ -303,11 +330,7 @@ const aggregateParallelMediaMessagesIfRedisEnabled = async ({
         JSON.stringify(receivedMessages[0]),
       );
 
-      if (len === 1) {
-        await upsertSession(sessionId, {
-          isReplying: true,
-        });
-      }
+      if (len === 1) await markSessionAsReplying();
 
       await new Promise((resolve) =>
         setTimeout(resolve, INCOMING_MEDIA_MESSAGE_DEBOUNCE),

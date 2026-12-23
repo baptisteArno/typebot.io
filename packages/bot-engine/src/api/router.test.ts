@@ -32,7 +32,12 @@ describe("HTTP request to execute on the client", () => {
       "~standard"
     ].validate({
       sessionId: "session",
-      typebot: { id: "bot", version: "6.1", theme: {}, settings: {} },
+      typebot: {
+        id: "bot",
+        version: "6.1",
+        theme: {},
+        settings: { metadata: {} },
+      },
       messages: [],
       clientSideActions: [
         {
