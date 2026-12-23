@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import type { LogsStore, VariableStore } from "@typebot.io/forge/types";
 import type {
   ResponseCreateAndStreamParams,
@@ -13,17 +13,18 @@ import { maxToolCalls } from "../constants";
 
 process.env.SKIP_ENV_CHECK = "true";
 
+// Bun cannot load the native module.
+mock.module("isolated-vm", () => ({ default: {}, Reference: class {} }));
+
 const { askModelHandler } = await import("./askModelHandler");
 
-const streamSpies: { mockRestore: () => void }[] = [];
-
 afterEach(() => {
-  for (const streamSpy of streamSpies.splice(0)) streamSpy.mockRestore();
+  mock.restore();
 });
 
 describe("askModelHandler", () => {
   it("answers the function calls left at the limit before saving the response id", async () => {
-    const requests = mockResponsesApiAlwaysCallingFunctions();
+    const requests = mockResponsesApiCallingFunctionsUntilToolsDisabled();
     const variables = new Map<string, unknown>();
     const logs: Parameters<LogsStore["add"]>[0][] = [];
 
@@ -60,8 +61,7 @@ describe("askModelHandler", () => {
   });
 });
 
-// Every response asks for another function call, unless the request disables tools.
-const mockResponsesApiAlwaysCallingFunctions = () => {
+const mockResponsesApiCallingFunctionsUntilToolsDisabled = () => {
   const requests: ResponseCreateAndStreamParams[] = [];
   const streamSpy = spyOn(Responses.prototype, "stream");
   streamSpy.mockImplementation(
@@ -91,7 +91,6 @@ const mockResponsesApiAlwaysCallingFunctions = () => {
       ]);
     },
   );
-  streamSpies.push(streamSpy);
   return requests;
 };
 
