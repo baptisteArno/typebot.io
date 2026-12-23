@@ -1,10 +1,9 @@
-import { describe, expect, it } from "bun:test";
+import { expect, it } from "bun:test";
 import {
   type TypebotV6,
   typebotV6Schema,
 } from "@typebot.io/typebot/schemas/typebot";
 import { mergeSavedTypebot } from "./mergeSavedTypebot";
-import { pickTypebotToOverwriteWith } from "./pickTypebotToOverwriteWith";
 import { updateTypebotIfStillOpen } from "./updateTypebotIfStillOpen";
 
 const typebot = typebotV6Schema.parse({
@@ -76,6 +75,12 @@ it("keeps edits made after a refetch that landed before the save answer", () => 
   expect(merge(editedAfterRefetch, saved)).toEqual(editedAfterRefetch);
 });
 
+it("ignores the answer of an earlier save that arrives late", () => {
+  const edited = { ...typebot, name: "Newer name", updatedAt: savedAt };
+  const lateAnswer = { ...typebot, updatedAt: new Date(700) };
+  expect(merge(edited, lateAnswer, savedAt)).toBe(edited);
+});
+
 it("replaces a version reloaded from someone else with the saved one", () => {
   const saved = { ...typebot, updatedAt: savedAt };
   expect(merge(theirVersion, saved)).toEqual(saved);
@@ -90,28 +95,4 @@ it("leaves another bot opened during the save untouched", () => {
   // The same reference tells useUndo that nothing changed.
   expect(adoptSaved(openedBot)).toBe(openedBot);
   expect(adoptSaved(typebot)).toEqual(saved);
-});
-
-describe("overwriting after a conflict", () => {
-  const pick = (openTypebot: TypebotV6 | undefined, lastSavedAt?: Date) =>
-    pickTypebotToOverwriteWith({
-      openTypebot,
-      conflictingTypebot: typebot,
-      lastSavedAt,
-    }).name;
-
-  it("sends the edits made since the conflict", () => {
-    expect(pick({ ...typebot, name: "Newer name" })).toBe("Newer name");
-    expect(
-      pick({ ...typebot, name: "Newer name", updatedAt: savedAt }, savedAt),
-    ).toBe("Newer name");
-  });
-
-  it("never sends someone else's version or another bot", () => {
-    expect(pick(theirVersion)).toBe("Saved name");
-    expect(pick({ ...typebot, id: "opened-bot", name: "Other bot" })).toBe(
-      "Saved name",
-    );
-    expect(pick(undefined)).toBe("Saved name");
-  });
 });

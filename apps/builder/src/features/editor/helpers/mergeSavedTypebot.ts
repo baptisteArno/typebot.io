@@ -13,6 +13,9 @@ export const mergeSavedTypebot = ({
   savedTypebot: TypebotV6;
   lastSavedAt: Date | undefined;
 }): TypebotV6 => {
+  const isAnswerFromOlderSave = openTypebot.updatedAt > savedTypebot.updatedAt;
+  if (isAnswerFromOlderSave) return openTypebot;
+
   const isAlreadyReloadedFromThisSave =
     openTypebot.updatedAt.getTime() === savedTypebot.updatedAt.getTime();
   if (

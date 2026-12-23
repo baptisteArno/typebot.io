@@ -86,12 +86,13 @@ export const useUndo = <T extends { updatedAt: Date }>(
         typeof newPresentArg === "function" &&
         newPresent === presentRef.current;
       if (isUnchanged) return;
+      // `present` is outdated when a save started earlier calls this.
       if (
         newPresent &&
-        present &&
+        presentRef.current &&
         dequal(
           JSON.parse(JSON.stringify(newPresent)),
-          JSON.parse(JSON.stringify(present)),
+          JSON.parse(JSON.stringify(presentRef.current)),
         )
       ) {
         return;
