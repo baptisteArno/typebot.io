@@ -63,6 +63,8 @@ export const updateExistingRecord = createAction({
       if (!tableId) return logs.add("Table ID is required");
       if (!filter?.comparisons || filter.comparisons.length === 0)
         return logs.add("At least one filter is required");
+      const whereClause = convertFilterToWhereClause(filter);
+      if (whereClause.status === "refused") return logs.add(whereClause.reason);
       try {
         const listData = await ky
           .get(
@@ -72,7 +74,7 @@ export const updateExistingRecord = createAction({
                 "xc-token": apiKey,
               },
               searchParams: parseSearchParams({
-                where: convertFilterToWhereClause(filter),
+                where: whereClause.where,
                 viewId,
                 limit: defaultLimitForSearch,
               }),
