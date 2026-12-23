@@ -1,5 +1,52 @@
 # Changelog
 
+<a name="3.20.0"></a>
+## 3.20.0 (2026-12-23)
+
+### Before you upgrade
+
+- **Database:** this release adds four PostgreSQL migrations. Back up your database first. The builder image applies them on startup: check in its logs that they succeeded before you upgrade the viewer, because the builder starts even if a migration fails. One migration indexes the answers table, so the first start can take longer on a large database. For manual installs, run `bunx nx db:migrate prisma` before you start the new version. On PlanetScale, [push the schema](https://docs.typebot.io/self-hosting/guides/planetscale) first.
+- **Workflows server:** if you run one, upgrade it right after the builder, once the database migrations have succeeded. Give it the same database and S3 settings as the builder, and set its `NEXTAUTH_URL` to the builder's URL. Workspace deletions requested in the meantime stay pending and resume once it is upgraded.
+- **File deletion:** deleting a bot or a result now also deletes its private uploads, temporary files and exports, not only its public files. Stop deletions while you upgrade. Check your retention rules, and that the S3 key can list and delete objects under `public/` and `private/`. If storage fails, the deletion returns an error but the data is already archived: don't repeat it. The builder cleans up right away. Without a workflows server, schedule the file cleanup command for retries and late uploads. Run it from a checkout of the repository: the Docker images don't include it. See [Deleting files with bots and results](https://docs.typebot.io/self-hosting/guides/s3#deleting-files-with-bots-and-results).
+- **OpenAI base URL:** OpenAI blocks no longer use a base URL set on the block itself, only the one saved with the OpenAI account. If a block names another provider, such as Azure OpenAI or a compatible server, set that URL on the account in your workspace settings. Otherwise the block is skipped and logs how to fix it.
+- **Create speech:** Create speech blocks that call OpenAI with `tts-1`, `tts-1-hd`, `gpt-4o-mini-tts` or no model switch to `gpt-realtime-2.1-mini` as soon as you upgrade. Allow outbound WebSocket connections to `api.openai.com` on port 443. The `fable`, `nova` and `onyx` voices become `echo`, `coral` and `ash`. Create speech uses the account's base URL only when the block also names another provider.
+- **Custom domains:** a custom domain now only starts the bots published on it. If an embed or an API call uses it for another bot, switch to your viewer URL.
+- **API tokens:** creating a token through the API with another token no longer works. Create tokens from the builder.
+- **WhatsApp preview:** media sent to a preview bot is ignored unless `WHATSAPP_PREVIEW_APP_SECRET` is set. Text messages keep working.
+
+### New features
+
+- 👌 Generate speech with `gpt-realtime-2.1-mini`. OpenAI retires `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` on 2027-01-06: upgrade before that date to keep Create speech working with OpenAI.
+- 👌 Reconnect Google Sheets and Gmail accounts, and replace WhatsApp credentials, without republishing bots.
+- 👌 Update the model suggestions of the AI blocks.
+- 👌 Give each workspace settings tab a shareable URL.
+
+### Fixed
+
+- 🐛 Keep bot edits when a save fails, conflicts with another one or finishes after you leave the bot.
+- 🐛 Delete large workspaces reliably, including on PlanetScale.
+- 🐛 Keep the chat going when a streamed AI block has no usable account, and clear the variables it saves.
+- 🐛 Keep an unanswered WhatsApp message from blocking the contact's next one, and send the typing indicator only when a bot answers.
+- 🐛 Keep Google connections working when OAuth credentials change.
+- 🐛 Fix result transcripts with audio replies or On Reply events.
+- 🐛 Stop showing an empty bubble when a text bubble's only variable is empty.
+- 🐛 Return actionable errors when a request or a third-party credential is invalid.
+
+### Security
+
+- 🐛 Send the OpenAI API key only to OpenAI or to the base URL saved with the account.
+- 🐛 Require a signed-in session to create API tokens.
+- 🔒 Copy uploaded files on import only when the user can read the source bot.
+- 🐛 Restrict custom domains to their own published bots.
+- 🐛 Keep the WhatsApp system token off non-Meta hosts.
+- 🐛 Keep SMTP credentials out of Send email logs.
+- 🐛 Refuse folders from another workspace.
+- 🐛 Pin Node.js 24.22.1 in the Docker images for CVE-2026-111497.
+
+### Maintenance
+
+- 🔧 Support staged rotation of the credentials encryption key. Existing installations can keep using only `ENCRYPTION_SECRET`. Converting credentials that are already saved requires your own migration. See [Credential key rotation](https://docs.typebot.io/self-hosting/configuration#credential-key-rotation).
+
 <a name="3.19.1"></a>
 ## 3.19.1 (2026-10-20)
 
