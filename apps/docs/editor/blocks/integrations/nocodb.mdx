@@ -44,3 +44,7 @@ Common punctuation works in a filter value, for example `Acme (Paris)` or `Dupon
 - with `Contains`, `Starts with` or `Ends with`, a `%` or `_` stands where text is expected, such as `%Acme` with `Starts with`
 - with `Contains` or `Starts with`, the value ends with `\`
 - with `Not equal`, the value is empty
+
+## `Starts with` and `Ends with`
+
+Since version `2026.10.2`, NocoDB can no longer search for the start or the end of a text. On these versions, `Starts with` and `Ends with` find no record. Use `Contains` or `Equal to` instead.
