@@ -174,3 +174,52 @@ test("Should correctly parse metadata", async ({ page }) => {
     ),
   ).toBe("John Doe");
 });
+
+test("Custom head code should run once per page load", async ({ page }) => {
+  const typebotId = createId();
+  await createTypebots([
+    {
+      id: typebotId,
+      settings: {
+        general: { rememberUser: { isEnabled: true, storage: "session" } },
+        metadata: {
+          customHeadCode:
+            "<script>document.documentElement.dataset.headCodeRuns = String(Number(document.documentElement.dataset.headCodeRuns ?? 0) + 1)</script>",
+        },
+      },
+      groups: [
+        {
+          id: "group1",
+          title: "Group #1",
+          graphCoordinates: { x: 0, y: 0 },
+          blocks: [
+            { id: "block1", type: InputBlockType.TEXT },
+            { id: "block2", type: InputBlockType.TEXT },
+          ],
+        },
+      ],
+    },
+  ]);
+  const input = page.getByPlaceholder(
+    defaultTextInputOptions.labels.placeholder,
+  );
+  const expectSingleRun = () =>
+    expect(page.locator("html")).toHaveAttribute("data-head-code-runs", "1");
+
+  await page.goto(`/${typebotId}-public`);
+  await expect(input).toBeVisible();
+  await expectSingleRun();
+
+  await page.reload();
+  await expect(input).toBeVisible();
+  await expectSingleRun();
+
+  await input.fill("Hello");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("Hello")).toBeVisible();
+  await expect(input).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Hello")).toBeVisible();
+  await expect(input).toBeVisible();
+  await expectSingleRun();
+});

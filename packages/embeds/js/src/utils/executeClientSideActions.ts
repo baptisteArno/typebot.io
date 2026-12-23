@@ -14,7 +14,6 @@ import { executeSetVariable } from "../features/blocks/logic/setVariable/execute
 import { executeWait } from "../features/blocks/logic/wait/utils/executeWait";
 import { listenForWebhook } from "../features/blocks/logic/webhook/listenForWebhook";
 import type { ClientSideActionContext } from "../types";
-import { injectStartProps } from "./injectStartProps";
 
 type ClientSideActionResponse =
   | { blockedPopupUrl: string }
@@ -97,10 +96,6 @@ export const executeClientSideAction = async ({
       context.isPreview,
     );
     return { replyToSend: response };
-  }
-  if ("startPropsToInject" in clientSideAction) {
-    await injectStartProps(clientSideAction.startPropsToInject);
-    return;
   }
   if ("pixel" in clientSideAction) {
     await executePixel(clientSideAction.pixel);

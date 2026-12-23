@@ -41,6 +41,7 @@ import { mergeThemes } from "../../utils/dynamicTheme";
 import { isNetworkError } from "../../utils/error";
 import { executeClientSideAction } from "../../utils/executeClientSideActions";
 import { getAnswerContent } from "../../utils/getAnswerContent";
+import { injectStartPropsOncePerPageLoad } from "../../utils/injectStartPropsOncePerPageLoad";
 import { migrateLegacyChatChunks } from "../../utils/migrateLegacyChatChunks";
 import { persist } from "../../utils/persist";
 import { setGeneralBackground } from "../../utils/setCssVariablesValue";
@@ -101,6 +102,10 @@ export const ChatContainer = (props: Props) => {
 
   onMount(() => {
     window.addEventListener("message", processIncomingEvent);
+    // The action queue of a restored chat no longer holds the start props.
+    for (const action of props.initialChatReply.clientSideActions ?? [])
+      if ("startPropsToInject" in action)
+        injectStartPropsOncePerPageLoad(action.startPropsToInject);
     (async () => {
       const isRecoveredFromStorage = chatChunks().length > 1;
       if (isRecoveredFromStorage) {

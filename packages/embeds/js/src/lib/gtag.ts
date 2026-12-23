@@ -14,33 +14,23 @@ declare const window: {
   ) => void;
 };
 
-export const initGoogleAnalytics = (id: string): Promise<void> => {
-  if (isDefined(window.gtag)) return Promise.resolve();
-  return new Promise((resolve) => {
-    const existingScript = document.getElementById("gtag");
-    if (!existingScript) {
-      const script = document.createElement("script");
-      script.src = `https://www.googletagmanager.com/gtag/js?id=${id}`;
-      script.id = "gtag";
-      const initScript = document.createElement("script");
-      initScript.innerHTML = `window.dataLayer = window.dataLayer || [];
+export const initGoogleAnalytics = (id: string) => {
+  if (isDefined(window.gtag) || document.getElementById("gtag")) return;
+  const script = document.createElement("script");
+  script.src = `https://www.googletagmanager.com/gtag/js?id=${id}`;
+  script.id = "gtag";
+  script.onerror = () => {
+    console.error("Failed to load Google Analytics script");
+  };
+  const initScript = document.createElement("script");
+  initScript.innerHTML = `window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
 
       gtag('config', '${id}');
       `;
-      document.body.appendChild(script);
-      document.body.appendChild(initScript);
-      script.onload = () => {
-        resolve();
-      };
-      script.onerror = () => {
-        console.error("Failed to load Google Analytics script");
-        resolve();
-      };
-    }
-    if (existingScript) resolve();
-  });
+  document.body.appendChild(script);
+  document.body.appendChild(initScript);
 };
 
 export const sendGaEvent = (options: GoogleAnalyticsBlock["options"]) => {
