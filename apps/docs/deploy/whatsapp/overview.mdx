@@ -41,9 +41,9 @@ WhatsApp environment have some limitations that you need to keep in mind when bu
 - WhatsApp only allows to display 3 buttons at a time. So we work around that by adding "..." messages to display more buttons.
 - Cards input block can only display 3 buttons per card at a time.
 - Buttons content can't be longer than 20 characters. If the content is longer, it will be truncated.
+- The Payment input block can't be displayed on WhatsApp. Since the bot only continues once the payment succeeded, it stops at this block. To take WhatsApp users around it, check the [environment name](/editor/blocks/logic/set-variable#environment-name) with a Condition block.
 - Incompatible blocks, if present, they will be skipped:
 
-  - Payment input block
   - Chatwoot block
   - Script or Set Variable block with `Execute on client` option enabled
   - Google Analytics block

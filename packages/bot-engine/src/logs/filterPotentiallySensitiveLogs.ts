@@ -1,4 +1,5 @@
 import type { LogInSession } from "@typebot.io/logs/schemas";
+import { paymentCheckErrorDescription } from "../blocks/inputs/payment/verifyPaymentReply";
 import {
   webhookErrorDescription,
   webhookSuccessDescription,
@@ -14,4 +15,5 @@ export const filterPotentiallySensitiveLogs = (log: LogInSession) =>
     webhookSuccessDescription,
     sendEmailErrorDescription,
     sendEmailSuccessDescription,
+    paymentCheckErrorDescription,
   ].includes(log.description);

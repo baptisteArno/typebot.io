@@ -9,6 +9,7 @@ import type { z } from "zod";
 import { continueBotFlow } from "../../continueBotFlow";
 import { assertOriginIsAllowed } from "../../helpers/assertOriginIsAllowed";
 import type { RequestHost } from "../../helpers/isRequestOnViewerHost";
+import { filterPotentiallySensitiveLogs } from "../../logs/filterPotentiallySensitiveLogs";
 import { parseDynamicTheme } from "../../parseDynamicTheme";
 import { saveStateToDatabase } from "../../saveStateToDatabase";
 import type { sendMessageInputSchema } from "../../schemas/legacy/schema";
@@ -214,7 +215,9 @@ export const handleSendMessageV1 = async ({
       input,
       clientSideActions,
       dynamicTheme,
-      logs,
+      logs: newSessionState.typebotsQueue[0].resultId
+        ? logs?.filter(filterPotentiallySensitiveLogs)
+        : logs,
       lastMessageNewFormat,
     };
   });

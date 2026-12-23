@@ -54,3 +54,9 @@ Once you have a Stripe account, you can select it and configure your input:
 Make sure to enable any payment method you'd like to appear in your Stripe dashboard at this URL: https://dashboard.stripe.com/settings/payment_methods.
 
 This is where you can enable Cards, Apple Pay, Google Pay, Alipay, WeChat Pay etc.
+
+## Payment confirmation
+
+The bot only continues once Stripe confirms that the payment succeeded.
+
+Some payment methods, such as bank debits, can take several days to be confirmed, and the bot stays on the Payment block until then. Only enable payment methods that are confirmed immediately, such as cards, if your users should continue right away.

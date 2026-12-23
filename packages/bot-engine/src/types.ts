@@ -36,6 +36,8 @@ export type SkipReply = {
 
 type FailReply = {
   status: "fail";
+  retryMessage?: string;
+  logs?: ContinueChatResponse["logs"];
 };
 
 export type ParsedReply = SuccessReply | SkipReply | FailReply;
