@@ -120,10 +120,10 @@ const deleteResultsFromArchivedTypebotsIfAny = async (
     const archivedTypebot = archivedTypebotsWithResults[i]!;
     // Historical archives have no new file deletion authorization.
     while (true) {
-      const ids = await primary.$transaction((tx) =>
-        archiveResults(tx, archivedTypebot.id),
+      const { hasMore } = await primary.$transaction((tx) =>
+        archiveResults(tx, archivedTypebot.id, "all"),
       );
-      if (!ids.length) break;
+      if (!hasMore) break;
     }
     while (true) {
       const batch = await prisma.$primary().result.findMany({

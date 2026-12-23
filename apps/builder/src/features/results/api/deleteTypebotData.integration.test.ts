@@ -85,9 +85,12 @@ it.skipIf(!ports)(
     const { initClient } = await import("@typebot.io/lib/s3/initClient");
     const client = initClient();
     const buckets = [bucket, secondary];
+    let isStorageInvalid = false;
     mock.module("@typebot.io/lib/s3/fileDeletionStores", () => ({
-      fileDeletionStores: () =>
-        buckets.map((bucket) => ({ id: bucket, client, bucket })),
+      fileDeletionStores: () => {
+        if (isStorageInvalid) throw new Error("Invalid storage");
+        return buckets.map((bucket) => ({ id: bucket, client, bucket }));
+      },
     }));
     const { default: prisma } = await import("@typebot.io/prisma");
     const { handleDeleteResults } = await import("./handleDeleteResults");
@@ -175,7 +178,7 @@ it.skipIf(!ports)(
       return keys.sort();
     };
     const context = { user };
-    const input = { typebotId, resultIds: `${resultId},${thirdParty}` };
+    const input = { typebotId, resultIds: [resultId, thirdParty] };
     await client.makeBucket(bucket, "us-east-1");
     await put(bucket, [...stale, ...assets, ...other]);
     await expect(
@@ -265,6 +268,20 @@ it.skipIf(!ports)(
       await prisma.$disconnect();
       return;
     }
+    // Enough rows for the deletion to need several transactions.
+    await prisma.log.createMany({
+      data: Array.from({ length: 5000 }, () => ({
+        resultId,
+        status: "error",
+        description: "Test",
+      })),
+    });
+    isStorageInvalid = true;
+    await expect(handleDeleteResults({ input, context })).rejects.toThrow(
+      "Invalid storage",
+    );
+    expect(await prisma.log.count({ where: { resultId } })).toBe(5000);
+    isStorageInvalid = false;
     // Simulate an unavailable second store, then retry after the SQL commit.
     await expect(handleDeleteResults({ input, context })).rejects.toThrow(
       "File cleanup is pending",
@@ -367,7 +384,10 @@ it.skipIf(!ports)(
     for (const b of buckets) await put(b, [futureFile]);
     await expect(
       withUploadOwner(current[0], async () => {
-        await handleDeleteResults({ input: { typebotId }, context });
+        await handleDeleteResults({
+          input: { typebotId, deleteAll: true },
+          context,
+        });
         await put(bucket, [current[0]]);
       }),
     ).rejects.toMatchObject({ statusCode: 403 });

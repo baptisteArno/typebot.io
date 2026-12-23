@@ -1,3 +1,4 @@
+import { documentInputAsQuery } from "@typebot.io/config/orpc/builder/documentInputAsQuery";
 import { authenticatedProcedure } from "@typebot.io/config/orpc/builder/middlewares";
 import {
   customDomainSchema,
@@ -49,6 +50,7 @@ export const customDomainsRouter = {
       operationId: "customDomains-deleteCustomDomain",
       summary: "Delete custom domain",
       tags: ["Custom domains"],
+      spec: documentInputAsQuery,
     })
     .input(deleteCustomDomainInputSchema)
     .output(

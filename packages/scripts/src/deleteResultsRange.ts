@@ -3,7 +3,10 @@ import prisma from "@typebot.io/prisma";
 import { hasFileDeletionSchema } from "@typebot.io/prisma/hasFileDeletionSchema";
 import { lockWorkspace } from "@typebot.io/prisma/lockWorkspace";
 import { retryTransaction } from "@typebot.io/prisma/retryTransaction";
-import { archiveResults } from "@typebot.io/results/archiveResults";
+import {
+  ARCHIVE_BATCH_SIZE,
+  archiveResults,
+} from "@typebot.io/results/archiveResults";
 import { checkFileDeletionHold } from "@typebot.io/results/checkFileDeletionHold";
 import { queueFileDeletion } from "@typebot.io/results/queueFileDeletion";
 import { retryFileDeletions } from "@typebot.io/results/retryFileDeletions";
@@ -84,19 +87,23 @@ const deleteResultsRange = async () => {
         const results = await tx.result.findMany({
           where: whereClause,
           select: { id: true },
-          take: Math.min(100, totalResultsToDelete - deletedCount),
+          take: Math.min(
+            ARCHIVE_BATCH_SIZE,
+            totalResultsToDelete - deletedCount,
+          ),
           orderBy: { createdAt: "desc" },
         });
-        if (!results.length) return 0;
+        if (!results.length) return;
         const ids = results.map((r) => r.id);
-        const archivedIds = await archiveResults(tx, bot.id, ids);
-        if (archivedIds.length !== ids.length)
+        const { resultIds, hasMore } = await archiveResults(tx, bot.id, ids);
+        if (!resultIds.length && hasMore) return 0;
+        if (resultIds.length !== ids.length)
           throw new Error("Result set changed");
-        await queueFileDeletion(tx, bot, archivedIds, false);
-        return archivedIds.length;
+        await queueFileDeletion(tx, bot, resultIds, false);
+        return resultIds.length;
       }),
     );
-    if (!deleted) break;
+    if (deleted === undefined) break;
     deletedCount += deleted;
     console.log(
       `Archived ${deletedCount} / ${totalResultsToDelete} results...`,

@@ -14,6 +14,7 @@ import {
   openApiSchemaConverters,
   openApiSpecGenerateOptions,
 } from "../openApiSpecGenerateOptions";
+import { readDeleteInput } from "../readDeleteInput";
 import { appRouter } from "../router";
 
 type RouteContext<_T> = {
@@ -40,6 +41,27 @@ const handler = new OpenAPIHandler(appRouter, {
       }),
   ],
   rootInterceptors: [
+    (options) => {
+      const { method, url } = options.request;
+      const rawContext = Reflect.get(options.context, RAW_REQUEST_CONTEXT);
+      if (
+        method !== "DELETE" ||
+        url.searchParams.size === 0 ||
+        !isRawRequestContext(rawContext)
+      )
+        return options.next();
+
+      return options.next({
+        ...options,
+        request: {
+          ...options.request,
+          body: () =>
+            readDeleteInput(url.searchParams, () =>
+              rawContext.fetchRequest.text(),
+            ),
+        },
+      });
+    },
     (options) => {
       const needsRawBody =
         options.request.url.pathname.includes("/stripe/webhook") ||

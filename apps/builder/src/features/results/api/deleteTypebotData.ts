@@ -1,6 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { env } from "@typebot.io/env";
 import { deleteArchivedFiles } from "@typebot.io/lib/s3/deleteArchivedFiles";
+import { fileDeletionStores } from "@typebot.io/lib/s3/fileDeletionStores";
 import { initClient } from "@typebot.io/lib/s3/initClient";
 import { isS3Configured } from "@typebot.io/lib/s3/isS3Configured";
 import prisma from "@typebot.io/prisma";
@@ -16,11 +17,13 @@ import { isWriteTypebotForbidden } from "@/features/typebot/helpers/isWriteTypeb
 export const deleteTypebotData = async (
   typebotId: string,
   user: { id: string },
-  request: { deleteBot: true } | { deleteBot: false; resultIds?: string[] },
+  request:
+    | { deleteBot: true }
+    | { deleteBot: false; resultIds: string[] | "all" },
 ) => {
   // A bulk deletion of results must not follow chats arriving between batches.
   const cutoff =
-    request.deleteBot || request.resultIds
+    request.deleteBot || request.resultIds !== "all"
       ? undefined
       : await getDatabaseTime();
   const target = await prisma.typebot.findUnique({
@@ -65,6 +68,9 @@ export const deleteTypebotData = async (
         if (bot.isArchived)
           return { done: true, deleteBot: false, resultIds: [] };
         checkFileDeletionHold(workspaceId);
+        // An invalid storage must fail before archiveResults deletes anything:
+        // it can need several transactions before the files are queued.
+        if (migrated) fileDeletionStores();
         if (
           request.deleteBot &&
           process.env.DATABASE_URL?.startsWith("mysql://")
@@ -81,14 +87,13 @@ export const deleteTypebotData = async (
           if (deleted === 5000)
             return { done: false, deleteBot: false, resultIds: [] };
         }
-        const resultIds = await archiveResults(
+        const { resultIds, hasMore } = await archiveResults(
           tx,
           bot.id,
-          request.deleteBot ? undefined : request.resultIds,
+          request.deleteBot ? "all" : request.resultIds,
           cutoff,
         );
-        const done = resultIds.length < 100;
-        const deleteBot = request.deleteBot && done;
+        const deleteBot = request.deleteBot && !hasMore;
         if (migrated && (resultIds.length || deleteBot))
           await queueFileDeletion(tx, bot, resultIds, deleteBot);
         if (deleteBot) {
@@ -98,7 +103,7 @@ export const deleteTypebotData = async (
             data: { isArchived: true, publicId: null, customDomain: null },
           });
         }
-        return { done, deleteBot, resultIds };
+        return { done: !hasMore, deleteBot, resultIds };
       }),
     );
     // Until the cloud migration, preserve the existing public-only scope.

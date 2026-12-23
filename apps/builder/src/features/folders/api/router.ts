@@ -1,3 +1,4 @@
+import { documentInputAsQuery } from "@typebot.io/config/orpc/builder/documentInputAsQuery";
 import { authenticatedProcedure } from "@typebot.io/config/orpc/builder/middlewares";
 import { folderSchema } from "@typebot.io/schemas/features/folder";
 import { z } from "zod";
@@ -72,6 +73,7 @@ export const folderRouter = {
       operationId: "folders-deleteFolder",
       summary: "Delete a folder",
       tags: ["Folder"],
+      spec: documentInputAsQuery,
     })
     .input(deleteFolderInputSchema)
     .output(

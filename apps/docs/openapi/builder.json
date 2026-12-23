@@ -59251,24 +59251,29 @@
               "type": "string",
               "description": "[Where to find my bot's ID?](../how-to#how-to-find-my-typebotid)"
             }
-          }
-        ],
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "resultIds": {
-                    "type": "string",
-                    "description": "Comma separated list of ids. If not provided, all results will be deleted. ⚠️"
-                  }
-                }
-              }
+          },
+          {
+            "name": "resultIds",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Comma separated list of the result IDs to delete. Required unless `deleteAll` is `true`."
+            }
+          },
+          {
+            "name": "deleteAll",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                true
+              ],
+              "description": "Set to `true` to delete all the results of the bot. ⚠️ Can't be combined with `resultIds`."
             }
           }
-        },
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -63321,26 +63326,16 @@
             "schema": {
               "type": "string"
             }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "workspaceId": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "workspaceId"
-                ]
-              }
+          },
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
             }
           }
-        },
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -65300,26 +65295,16 @@
             "schema": {
               "type": "string"
             }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "workspaceId": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "workspaceId"
-                ]
-              }
+          },
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
             }
           }
-        },
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -68722,26 +68707,16 @@
             "schema": {
               "type": "string"
             }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "workspaceId": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "workspaceId"
-                ]
-              }
+          },
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
             }
           }
-        },
+        ],
         "responses": {
           "200": {
             "description": "OK",

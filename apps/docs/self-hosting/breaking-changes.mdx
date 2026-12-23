@@ -6,6 +6,12 @@ This lists all the breaking changes introduced in each version of Typebot.
 
 Make sure to check all the intermediate versions as well. For example, if you are on **v2.21** and would like to upgrade to **v2.29**, you should apply all the breaking changes from **v2.21** to **v2.29**.
 
+## v3.21
+
+`DELETE /v1/typebots/{typebotId}/results` used to delete all the results of the bot when it didn't receive any `resultIds`. It now answers with a `400` error, unless you set `deleteAll=true` in the query string. An empty `resultIds` or an unknown parameter is also rejected.
+
+From v3.16 to v3.20, the API ignored `resultIds` in the query string and deleted all the results instead. It now reads the query string again.
+
 ## v3.6
 
 Existing chat sessions will crash if you come from v3.4 or below as we deleted a deprecated prop in session state. Make sure to first upgrade to v3.5, let all the ongoing chat sessions end and then upgrade to v3.6.

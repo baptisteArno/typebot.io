@@ -7,6 +7,11 @@ export const postgresTable = (
     | "Typebot"
     | "Result"
     | "ChatSession"
+    | "Log"
+    | "Answer"
+    | "AnswerV2"
+    | "VisitedEdge"
+    | "SetVariableHistoryItem"
     | "PendingFileDeletion",
 ) => {
   const schema =

@@ -1,3 +1,4 @@
+import { documentInputAsQuery } from "@typebot.io/config/orpc/builder/documentInputAsQuery";
 import { authenticatedProcedure } from "@typebot.io/config/orpc/builder/middlewares";
 import { logSchema } from "@typebot.io/logs/schemas";
 import { resultWithAnswersSchema } from "@typebot.io/results/schemas/results";
@@ -115,6 +116,7 @@ export const resultsRouter = {
       operationId: "results-deleteResults",
       summary: "Delete results",
       tags: ["Results"],
+      spec: documentInputAsQuery,
     })
     .input(deleteResultsInputSchema)
     .output(z.void())

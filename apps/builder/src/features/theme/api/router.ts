@@ -1,3 +1,4 @@
+import { documentInputAsQuery } from "@typebot.io/config/orpc/builder/documentInputAsQuery";
 import { authenticatedProcedure } from "@typebot.io/config/orpc/builder/middlewares";
 import { themeTemplateSchema } from "@typebot.io/theme/schemas";
 import { z } from "zod";
@@ -60,6 +61,7 @@ export const themeRouter = {
       operationId: "theme-deleteThemeTemplate",
       summary: "Delete a theme template",
       tags: ["Theme template"],
+      spec: documentInputAsQuery,
     })
     .input(deleteThemeTemplateInputSchema)
     .output(
