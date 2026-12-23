@@ -64,6 +64,14 @@ If you are using the amazon console online you should paste it like this :
   }
   ```
 
+- Dedicated hostname: serve the bucket from its own hostname, such as `storage.domain.com`, and not from the hostname of your builder or viewer. This also applies to `S3_PUBLIC_CUSTOM_DOMAIN`.
+
+<Note>
+  Anyone filling in a bot can upload files to the bucket. If it has to share a
+  hostname with your builder or viewer, configure your reverse proxy to remove
+  the query string from `GET` and `HEAD` requests to files under `public/`.
+</Note>
+
 ## How to set up CORS policy?
 
 Some S3 providers like AWS provide a user interface that allows you to directly enter a bucket policy. However, other providers might not provide such an interface. In this case, you can set up the CORS policy from the command line.

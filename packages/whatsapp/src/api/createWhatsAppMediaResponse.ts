@@ -1,4 +1,4 @@
-import { normalizeUploadFileType } from "@typebot.io/lib/s3/createUploadFilePath";
+import { resolveInlineFileType } from "@typebot.io/lib/s3/resolveInlineFileType";
 import { z } from "zod";
 
 // oRPC drops the headers this schema does not declare.
@@ -18,11 +18,7 @@ export const createWhatsAppMediaResponse = ({
   file: Uint8Array;
   mimeType: string;
 }): z.infer<typeof whatsAppMediaResponseSchema> => {
-  const normalizedMimeType = normalizeUploadFileType(mimeType);
-  const inlineMimeType =
-    normalizedMimeType && inlineMimeTypes.has(normalizedMimeType)
-      ? normalizedMimeType
-      : undefined;
+  const inlineMimeType = resolveInlineFileType(mimeType);
   const contentType = inlineMimeType ?? "application/octet-stream";
 
   return {
@@ -35,33 +31,3 @@ export const createWhatsAppMediaResponse = ({
     body: new Blob([new Uint8Array(file)], { type: contentType }),
   };
 };
-
-const inlineMimeTypes = new Set([
-  "application/pdf",
-  "audio/aac",
-  "audio/amr",
-  "audio/mp3",
-  "audio/mp4",
-  "audio/mpeg",
-  "audio/ogg",
-  "audio/opus",
-  "audio/wav",
-  "audio/wave",
-  "audio/webm",
-  "image/avif",
-  "image/bmp",
-  "image/gif",
-  "image/heic",
-  "image/heif",
-  "image/jpeg",
-  "image/jpg",
-  "image/png",
-  "image/tiff",
-  "image/webp",
-  "video/3gpp",
-  "video/mp4",
-  "video/mpeg",
-  "video/ogg",
-  "video/quicktime",
-  "video/webm",
-]);
