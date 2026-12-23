@@ -1,5 +1,5 @@
 import prisma from "@typebot.io/prisma";
-import { isReadTypebotForbidden } from "@typebot.io/typebot/helpers/isReadTypebotForbidden";
+import { isReadTypebotDesignForbidden } from "@typebot.io/typebot/helpers/isReadTypebotDesignForbidden";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
 
@@ -52,10 +52,10 @@ const isWellFormedTypebotId = (typebotId: string) =>
 // A source bot whose stored settings no longer parse is treated as unreadable:
 // the import goes on without its files instead of failing.
 const isSourceReadForbidden = async (
-  ...args: Parameters<typeof isReadTypebotForbidden>
+  ...args: Parameters<typeof isReadTypebotDesignForbidden>
 ) => {
   try {
-    return await isReadTypebotForbidden(...args);
+    return await isReadTypebotDesignForbidden(...args);
   } catch (error) {
     if (error instanceof z.ZodError) return true;
     throw error;

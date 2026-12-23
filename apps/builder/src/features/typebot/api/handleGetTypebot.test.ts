@@ -34,6 +34,7 @@ describe("handleGetTypebot", () => {
   it("does not expose typebot content to a non-collaborating guest", async () => {
     typebotFindFirst.mockResolvedValue({
       id: "typebot-id",
+      settings: {},
       collaborators: [],
       workspace: {
         isSuspended: false,

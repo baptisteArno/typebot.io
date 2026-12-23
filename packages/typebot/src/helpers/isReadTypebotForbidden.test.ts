@@ -1,14 +1,16 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, mock } from "bun:test";
 import { WorkspaceRole } from "@typebot.io/prisma/enum";
 
 process.env.SKIP_ENV_CHECK = "true";
 process.env.ENCRYPTION_SECRET = "12345678901234567890123456789012";
 process.env.NEXTAUTH_URL = "https://app.typebot.io";
-process.env.ADMIN_EMAIL = "admin@example.com";
 
-const { isReadTypebotForbidden } = await import(
-  "@typebot.io/typebot/helpers/isReadTypebotForbidden"
-);
+// SKIP_ENV_CHECK bypasses env transformations, including the ADMIN_EMAIL array.
+mock.module("@typebot.io/env", () => ({
+  env: { ...process.env, ADMIN_EMAIL: ["admin@example.com"] },
+}));
+
+const { isReadTypebotForbidden } = await import("./isReadTypebotForbidden");
 
 const activeWorkspace = {
   isSuspended: false,

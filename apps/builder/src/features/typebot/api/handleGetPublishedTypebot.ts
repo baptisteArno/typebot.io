@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import prisma from "@typebot.io/prisma";
-import { isReadTypebotForbidden } from "@typebot.io/typebot/helpers/isReadTypebotForbidden";
+import { isReadTypebotDesignForbidden } from "@typebot.io/typebot/helpers/isReadTypebotDesignForbidden";
 import { migratePublicTypebot } from "@typebot.io/typebot/migrations/migrateTypebot";
 import { publicTypebotSchema } from "@typebot.io/typebot/schemas/publicTypebot";
 import type { Typebot } from "@typebot.io/typebot/schemas/typebot";
@@ -56,7 +56,7 @@ export const handleGetPublishedTypebot = async ({
   });
   if (
     !existingTypebot?.id ||
-    (await isReadTypebotForbidden(existingTypebot, user))
+    (await isReadTypebotDesignForbidden(existingTypebot, user))
   )
     throw new ORPCError("NOT_FOUND", { message: "Typebot not found" });
 

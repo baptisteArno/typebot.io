@@ -121,6 +121,24 @@ describe("handleImportTypebot uploaded files", () => {
     expect(copyObjects.mock.calls[0]?.[0]).toHaveLength(2);
   });
 
+  it("copies the bot assets, never the respondents' uploads, of a publicly shared source bot", async () => {
+    findTypebot.mockResolvedValue({
+      ...sourceTypebotRecord({}),
+      settings: { publicShare: { isEnabled: true } },
+    });
+
+    await importTypebot({ id: "source-bot", workspaceId: "source-workspace" });
+
+    expect(
+      copyObjects.mock.calls[0]?.[0].map(
+        ({ oldName }: { oldName: string }) => oldName,
+      ),
+    ).toEqual([
+      "public/workspaces/source-workspace/typebots/source-bot/background",
+      "public/workspaces/source-workspace/typebots/source-bot/blocks/image/photo.png",
+    ]);
+  });
+
   it("lists the source bot's real workspace, not the one claimed by the JSON", async () => {
     findTypebot.mockResolvedValue(
       sourceTypebotRecord({
