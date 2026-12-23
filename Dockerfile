@@ -2,7 +2,7 @@
 
 ARG BUN_VERSION=1.3.9
 # Keep in sync with .node-version. Pinned so builds cannot reuse a stale, unpatched node:24 image.
-ARG NODE_VERSION=24.22.1
+ARG NODE_VERSION=24.24.0
 ARG SCOPE
 
 FROM oven/bun:${BUN_VERSION}-slim AS bun
