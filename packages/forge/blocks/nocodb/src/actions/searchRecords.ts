@@ -65,6 +65,16 @@ export const searchRecords = createAction({
       logs,
     }) => {
       if (!apiKey) return logs.add("API key is required");
+      const whereClause = convertFilterToWhereClause(filter);
+      if (whereClause.status === "refused") {
+        variables.set(
+          (responseMapping ?? [])
+            .map((mapping) => mapping.variableId)
+            .filter(isDefined)
+            .map((id) => ({ id, value: null })),
+        );
+        return logs.add(whereClause.reason);
+      }
       try {
         const data = await ky
           .get(
@@ -74,7 +84,7 @@ export const searchRecords = createAction({
                 "xc-token": apiKey,
               },
               searchParams: parseSearchParams({
-                where: convertFilterToWhereClause(filter),
+                where: whereClause.where,
                 viewId,
                 limit: defaultLimitForSearch,
               }),
