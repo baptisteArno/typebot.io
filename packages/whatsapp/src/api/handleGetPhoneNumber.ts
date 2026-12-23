@@ -1,13 +1,12 @@
 import { ORPCError } from "@orpc/server";
 import { decrypt } from "@typebot.io/credentials/decrypt";
 import { whatsAppCredentialsDataSchema } from "@typebot.io/credentials/schemas";
-import { env } from "@typebot.io/env";
-import { ky } from "@typebot.io/lib/ky";
 import prisma from "@typebot.io/prisma";
 import type { User } from "@typebot.io/user/schemas";
 import { isReadWorkspaceFobidden } from "@typebot.io/workspaces/isReadWorkspaceFobidden";
 import { z } from "zod";
 import { formatPhoneNumberDisplayName } from "../formatPhoneNumberDisplayName";
+import { getMetaDisplayPhoneNumber } from "../getMetaDisplayPhoneNumber";
 import { createMetaUserTokenORPCError } from "./createMetaUserTokenORPCError";
 
 export const getPhoneNumberInputSchema = z.object({
@@ -32,16 +31,9 @@ export const handleGetPhoneNumber = async ({
       name: credentials.phoneNumber,
     };
   try {
-    const { display_phone_number } = await ky
-      .get(`${env.WHATSAPP_CLOUD_API_URL}/v17.0/${credentials.phoneNumberId}`, {
-        headers: {
-          Authorization: `Bearer ${credentials.systemUserAccessToken}`,
-        },
-      })
-      .json<{ display_phone_number: string }>();
-
-    const formattedPhoneNumber =
-      formatPhoneNumberDisplayName(display_phone_number);
+    const formattedPhoneNumber = formatPhoneNumberDisplayName(
+      await getMetaDisplayPhoneNumber(credentials),
+    );
 
     return {
       name: formattedPhoneNumber,

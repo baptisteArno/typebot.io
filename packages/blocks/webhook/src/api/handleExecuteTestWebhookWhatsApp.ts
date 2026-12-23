@@ -8,7 +8,7 @@ import prisma from "@typebot.io/prisma";
 import type { Prisma } from "@typebot.io/prisma/types";
 import { isTypebotVersionAtLeastV6 } from "@typebot.io/schemas/helpers/isTypebotVersionAtLeastV6";
 import { isReadTypebotForbidden } from "@typebot.io/typebot/helpers/isReadTypebotForbidden";
-import { WHATSAPP_PREVIEW_SESSION_ID_PREFIX } from "@typebot.io/whatsapp/constants";
+import { getWhatsAppPreviewSessionId } from "@typebot.io/whatsapp/getWhatsAppPreviewSessionId";
 import { normalizeWhatsAppPreviewPhoneNumber } from "@typebot.io/whatsapp/normalizeWhatsAppPreviewPhoneNumber";
 import { resumeWhatsAppFlow } from "@typebot.io/whatsapp/resumeWhatsAppFlow";
 import { z } from "zod";
@@ -90,17 +90,17 @@ export const handleExecuteTestWebhookWhatsApp = async ({
       message: "Webhook block not found",
     });
 
-  const chatSession = await getSession(
-    `${WHATSAPP_PREVIEW_SESSION_ID_PREFIX}${phone}`,
-  );
+  const chatSession = await getSession(getWhatsAppPreviewSessionId(phone));
 
   if (
     !chatSession?.state?.whatsApp ||
+    chatSession.state.previewUserId !== user.id ||
     chatSession.state.typebotsQueue[0]?.typebot.id !== typebotId ||
     chatSession.state.currentBlockId !== blockId
   )
     throw new ORPCError("BAD_REQUEST", {
-      message: "Expected whatsapp chat session",
+      message:
+        "No WhatsApp preview you started is waiting at this webhook block on this phone number. Start it from your own account, then try again.",
     });
 
   await resumeWhatsAppFlow({
@@ -115,6 +115,7 @@ export const handleExecuteTestWebhookWhatsApp = async ({
       },
     ],
     sessionId: chatSession.id,
+    expectedSessionCreatedAt: chatSession.createdAt,
     callFrom: "webhook",
   });
 

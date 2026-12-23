@@ -21,6 +21,7 @@ type Props = {
   sessionId: {
     type: "existing" | "new" | "newPreview";
     id: string;
+    expectedCreatedAt?: Date;
   };
 };
 
@@ -51,6 +52,7 @@ export const saveStateToDatabase = async ({
     return updateSession(
       {
         id: sessionId.id,
+        expectedCreatedAt: sessionId.expectedCreatedAt,
         state,
         isReplying: isWaitingForExternalEvent ?? false,
       },

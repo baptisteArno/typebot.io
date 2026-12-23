@@ -66796,7 +66796,7 @@
           }
         ],
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
@@ -66804,7 +66804,7 @@
                 "properties": {
                   "to": {
                     "type": "string",
-                    "minLength": 1
+                    "description": "No longer supported: the preview starts on the phone that sends the message prefilled in `startUrl`."
                   },
                   "startFrom": {
                     "anyOf": [
@@ -66840,10 +66840,7 @@
                       }
                     ]
                   }
-                },
-                "required": [
-                  "to"
-                ]
+                }
               }
             }
           }
@@ -66856,12 +66853,13 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "message": {
-                      "type": "string"
+                    "startUrl": {
+                      "type": "string",
+                      "description": "Opens WhatsApp with a prefilled message. The preview starts on the phone that sends it. Valid for 24 hours; sending the message again restarts the preview."
                     }
                   },
                   "required": [
-                    "message"
+                    "startUrl"
                   ]
                 }
               }

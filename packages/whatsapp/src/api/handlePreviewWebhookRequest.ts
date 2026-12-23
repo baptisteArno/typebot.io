@@ -1,21 +1,22 @@
 import { ORPCError } from "@orpc/server";
 import * as Sentry from "@sentry/nextjs";
-import { deleteSession } from "@typebot.io/chat-session/queries/deleteSession";
 import { env } from "@typebot.io/env";
 import { parseUnknownError } from "@typebot.io/lib/parseUnknownError";
 import { after } from "next/server";
 import { z } from "zod";
-import {
-  incomingWebhookErrorCodes,
-  WEBHOOK_SUCCESS_MESSAGE,
-  WHATSAPP_PREVIEW_SESSION_ID_PREFIX,
-} from "../constants";
+import { WEBHOOK_SUCCESS_MESSAGE } from "../constants";
 import { extractErrorsFromEntry } from "../extractErrorsFromEntry";
+import { getWhatsAppPreviewSessionId } from "../getWhatsAppPreviewSessionId";
 import { groupIncomingWebhookEntriesPerUser } from "../groupIncomingWebhookEntriesPerUser";
 import { resumeWhatsAppFlow } from "../resumeWhatsAppFlow";
 import { whatsAppWebhookRequestBodySchema } from "../schemas";
+import { sendWhatsAppMessage } from "../sendWhatsAppMessage";
 import { verifyWhatsAppWebhookSignature } from "../verifyWhatsAppWebhookSignature";
 import { WhatsAppError } from "../WhatsAppError";
+import {
+  findWhatsAppPreviewToStart,
+  parseWhatsAppPreviewStartCode,
+} from "../whatsAppPreviewStartCode";
 
 export const previewWebhookRequestInputSchema = z.object({
   headers: z.object({
@@ -50,22 +51,7 @@ export const handlePreviewWebhookRequest = async ({
   const errors = extractErrorsFromEntry(entry);
 
   if (errors.length > 0) {
-    const unengagedUserError = errors.find(
-      (error) =>
-        error.code ===
-        incomingWebhookErrorCodes["Could not send message to unengaged user"],
-    );
-    if (unengagedUserError) {
-      console.warn(
-        "Received unengaged user error, deleting session",
-        unengagedUserError.details,
-      );
-      await deleteSession(
-        `${WHATSAPP_PREVIEW_SESSION_ID_PREFIX}${unengagedUserError.details}`,
-      );
-    } else {
-      console.warn("Incoming WhatsApp errors", errors);
-    }
+    console.warn("Incoming WhatsApp errors", errors);
   }
 
   const incomingMessagesDetails = groupIncomingWebhookEntriesPerUser(entry);
@@ -79,15 +65,29 @@ export const handlePreviewWebhookRequest = async ({
       }
       for (const [from, parsedEntries] of fromMap.entries()) {
         try {
+          const receivedMessages = parsedEntries.map(
+            (parsedEntry) => parsedEntry.receivedMessages,
+          );
+          const startCode = parseWhatsAppPreviewStartCode(receivedMessages);
+          const previewToStart = startCode
+            ? await findWhatsAppPreviewToStart(startCode)
+            : undefined;
+          if (startCode && !previewToStart) {
+            await sendUnusableStartCodeMessage(from);
+            continue;
+          }
           await resumeWhatsAppFlow({
-            receivedMessages: parsedEntries.map(
-              (parsedEntry) => parsedEntry.receivedMessages,
-            ),
-            sessionId: `${WHATSAPP_PREVIEW_SESSION_ID_PREFIX}${from}`,
+            receivedMessages,
+            previewToStart,
+            sessionId: getWhatsAppPreviewSessionId(from),
             contact: {
               name: parsedEntries[0].contactName,
               phoneNumber: parsedEntries[0].contactPhoneNumber,
             },
+          }).catch(async (error) => {
+            if (previewToStart && error instanceof ORPCError)
+              await sendUnusableStartCodeMessage(from);
+            throw error;
           });
         } catch (err) {
           await handleUnknownError(err);
@@ -96,6 +96,25 @@ export const handlePreviewWebhookRequest = async ({
     }
   });
   return WEBHOOK_SUCCESS_MESSAGE;
+};
+
+const sendUnusableStartCodeMessage = async (to: string) => {
+  if (!env.META_SYSTEM_USER_TOKEN || !env.WHATSAPP_PREVIEW_FROM_PHONE_NUMBER_ID)
+    return;
+  await sendWhatsAppMessage({
+    to,
+    message: {
+      type: "text",
+      text: {
+        body: "This preview link no longer works. Open your bot in Typebot and start the chat again.",
+      },
+    },
+    credentials: {
+      provider: "meta",
+      phoneNumberId: env.WHATSAPP_PREVIEW_FROM_PHONE_NUMBER_ID,
+      systemUserAccessToken: env.META_SYSTEM_USER_TOKEN,
+    },
+  });
 };
 
 const parseWebhookBody = (body: string) => {

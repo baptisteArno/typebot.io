@@ -3,6 +3,7 @@ import { resumeWhatsAppFlow } from "./resumeWhatsAppFlow";
 import { WhatsAppError } from "./WhatsAppError";
 
 type StoredSession = {
+  createdAt?: Date;
   state: unknown;
   updatedAt: Date;
   isReplying: boolean | null;
@@ -51,6 +52,9 @@ vi.mock("@typebot.io/env", () => ({ env: {} }));
 vi.mock("@typebot.io/lib/redis", () => ({ default: mocks.redis }));
 vi.mock("@typebot.io/chat-session/queries/getSession", () => ({
   getSession: mocks.getSession,
+}));
+vi.mock("@typebot.io/chat-session/queries/markSessionAsReplying", () => ({
+  markSessionAsReplying: async () => ({ isSessionReplaced: false }),
 }));
 vi.mock("@typebot.io/chat-session/queries/upsertSession", () => ({
   upsertSession: mocks.upsertSession,
@@ -284,6 +288,24 @@ describe("resumeWhatsAppFlow", () => {
     expect(mocks.sendWhatsAppTypingIndicator).not.toHaveBeenCalled();
   });
 
+  it("refuses a webhook block response meant for a session replaced since", async () => {
+    mocks.sessions.set(productionProps.sessionId, {
+      createdAt: new Date(2000),
+      updatedAt: new Date(),
+      isReplying: false,
+      state: sessionState,
+    });
+
+    await expect(
+      resumeWhatsAppFlow({
+        ...productionProps,
+        receivedMessages: [textMessage("wamid.first")],
+        callFrom: "webhook",
+        expectedSessionCreatedAt: new Date(1000),
+      }),
+    ).rejects.toThrowError("Session was replaced");
+  });
+
   it("sends the reply only after Meta acknowledged the typing indicator", async () => {
     const { promise: typingIndicatorSending, resolve: acknowledge } =
       Promise.withResolvers<void>();
@@ -444,7 +466,7 @@ describe("resumeWhatsAppFlow", () => {
     });
   });
 
-  it("continues a preview the builder started before its first reply", async () => {
+  it("continues a preview session", async () => {
     mocks.sessions.set(previewProps.sessionId, {
       updatedAt: new Date(),
       isReplying: false,

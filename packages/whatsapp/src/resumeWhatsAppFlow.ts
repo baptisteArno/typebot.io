@@ -1,7 +1,10 @@
 import { continueBotFlow } from "@typebot.io/bot-engine/continueBotFlow";
 import { saveStateToDatabase } from "@typebot.io/bot-engine/saveStateToDatabase";
+import { startSession } from "@typebot.io/bot-engine/startSession";
 import type { Message } from "@typebot.io/chat-api/schemas";
 import { getSession } from "@typebot.io/chat-session/queries/getSession";
+import { markSessionAsReplying } from "@typebot.io/chat-session/queries/markSessionAsReplying";
+import { replaceSession } from "@typebot.io/chat-session/queries/replaceSession";
 import { upsertSession } from "@typebot.io/chat-session/queries/upsertSession";
 import type { SessionState } from "@typebot.io/chat-session/schemas";
 import { decrypt } from "@typebot.io/credentials/decrypt";
@@ -25,6 +28,7 @@ import { sendChatReplyToWhatsApp } from "./sendChatReplyToWhatsApp";
 import { sendWhatsAppTypingIndicator } from "./sendWhatsAppTypingIndicator";
 import { startWhatsAppSession } from "./startWhatsAppSession";
 import { WhatsAppError } from "./WhatsAppError";
+import type { WhatsAppPreviewToStart } from "./whatsAppPreviewStartCode";
 
 type PublicTypebotToStart = Awaited<
   ReturnType<typeof findPublicTypebotToStart>
@@ -44,6 +48,8 @@ type Props = {
   contact?: NonNullable<SessionState["whatsApp"]>["contact"];
   referral?: WhatsAppMessageReferral;
   callFrom?: "webhook";
+  previewToStart?: WhatsAppPreviewToStart;
+  expectedSessionCreatedAt?: Date;
 };
 
 const areMessagesTooOld = (receivedMessages: WhatsAppIncomingMessage[]) => {
@@ -64,6 +70,8 @@ export const resumeWhatsAppFlow = async ({
   phoneNumberId,
   contact,
   callFrom,
+  previewToStart,
+  expectedSessionCreatedAt,
 }: Props) => {
   if (receivedMessages.length === 0)
     throw new WhatsAppError("Received messages is empty");
@@ -93,7 +101,13 @@ export const resumeWhatsAppFlow = async ({
       receivedPhoneNumberId: phoneNumberId,
     });
 
-  let session = await getSession(sessionId);
+  let session = previewToStart ? null : await getSession(sessionId);
+
+  if (
+    expectedSessionCreatedAt &&
+    session?.createdAt.getTime() !== expectedSessionCreatedAt.getTime()
+  )
+    throw new WhatsAppError("Session was replaced");
 
   if (
     session?.state &&
@@ -130,7 +144,7 @@ export const resumeWhatsAppFlow = async ({
   // keeps the typing indicator below for messages a bot answers, as Meta
   // recommends.
   const publicTypebotToStart =
-    isDefined(session?.state) && !isSessionExpired
+    previewToStart || (isDefined(session?.state) && !isSessionExpired)
       ? undefined
       : await findPublicTypebotToStart({
           workspaceId,
@@ -142,19 +156,28 @@ export const resumeWhatsAppFlow = async ({
           }),
         });
 
-  const markSessionAsReplying = () =>
-    upsertSession(sessionId, {
-      isReplying: true,
-      // Clears a stored state this conversation does not continue, so that a
-      // parallel message finds an empty session.
-      state: session?.state ? undefined : null,
+  const markAsReplying = async () => {
+    if (!isPreview || !session) {
+      await upsertSession(sessionId, {
+        isReplying: true,
+        // Clears a stored state this conversation does not continue, so that a
+        // parallel message finds an empty session.
+        state: session?.state ? undefined : null,
+      });
+      return;
+    }
+    const { isSessionReplaced } = await markSessionAsReplying({
+      id: sessionId,
+      expectedCreatedAt: session.createdAt,
     });
+    if (isSessionReplaced) throw new WhatsAppError("Session was replaced");
+  };
 
   const aggregationResponse =
     await aggregateParallelMediaMessagesIfRedisEnabled({
       receivedMessages,
       sessionId,
-      markSessionAsReplying,
+      markAsReplying,
     });
 
   if (aggregationResponse.status === "found newer message")
@@ -162,8 +185,12 @@ export const resumeWhatsAppFlow = async ({
 
   if (!isSessionExpired && session?.isReplying && callFrom !== "webhook")
     throw new WhatsAppError("Is in reply state");
-  if (aggregationResponse.status === "treat as unique message")
-    await markSessionAsReplying();
+  let sessionCreatedAt = session?.createdAt;
+  if (previewToStart) {
+    sessionCreatedAt = (await replaceSession(sessionId)).createdAt;
+  } else if (aggregationResponse.status === "treat as unique message") {
+    await markAsReplying();
+  }
 
   const currentTypebot = session?.state?.typebotsQueue[0].typebot;
   const { block } =
@@ -184,11 +211,16 @@ export const resumeWhatsAppFlow = async ({
       )?.typebot.id,
       block,
     });
-  const reply = await convertMessages(currentTypebot?.id);
+  // The message that starts a preview is not an answer to its first input.
+  const reply = previewToStart
+    ? undefined
+    : await convertMessages(currentTypebot?.id);
   // A new session has no typebot yet, so media URLs have to be rebuilt once
   // the typebot to start is known.
   const convertReply =
-    !session?.state || isSessionExpired ? convertMessages : undefined;
+    !previewToStart && (!session?.state || isSessionExpired)
+      ? convertMessages
+      : undefined;
 
   // Marking the latest message as read also marks the earlier ones.
   const latestIncomingMessageId = aggregationResponse.incomingMessages.findLast(
@@ -201,8 +233,14 @@ export const resumeWhatsAppFlow = async ({
       })
     : undefined;
 
+  // Turns of two previews can overlap on the same phone. The first to finish
+  // disposes its store, which must not be the one the other still uses.
+  const sessionStoreId = isPreview
+    ? `${sessionId}-${sessionCreatedAt?.getTime()}`
+    : sessionId;
+
   try {
-    await withSessionStore(sessionId, async (sessionStore) => {
+    await withSessionStore(sessionStoreId, async (sessionStore) => {
       const {
         input,
         logs,
@@ -222,6 +260,7 @@ export const resumeWhatsAppFlow = async ({
         sessionStore,
         contact,
         publicTypebotToStart,
+        previewToStart,
         referral,
       });
 
@@ -232,6 +271,7 @@ export const resumeWhatsAppFlow = async ({
         sessionId: {
           type: "existing",
           id: sessionId,
+          expectedCreatedAt: sessionCreatedAt,
         },
         session: {
           state: {
@@ -301,11 +341,11 @@ const getWhatsAppCredentials = async ({
 const aggregateParallelMediaMessagesIfRedisEnabled = async ({
   receivedMessages,
   sessionId,
-  markSessionAsReplying,
+  markAsReplying,
 }: {
   receivedMessages: WhatsAppIncomingMessage[];
   sessionId: string;
-  markSessionAsReplying: () => Promise<unknown>;
+  markAsReplying: () => Promise<void>;
 }): Promise<
   | {
       status: "treat as unique message";
@@ -330,7 +370,7 @@ const aggregateParallelMediaMessagesIfRedisEnabled = async ({
         JSON.stringify(receivedMessages[0]),
       );
 
-      if (len === 1) await markSessionAsReplying();
+      if (len === 1) await markAsReplying();
 
       await new Promise((resolve) =>
         setTimeout(resolve, INCOMING_MEDIA_MESSAGE_DEBOUNCE),
@@ -377,6 +417,7 @@ const resumeFlowAndSendWhatsAppMessages = async (props: {
   credentials: WhatsAppCredentials["data"];
   isSessionExpired: boolean | null;
   publicTypebotToStart: PublicTypebotToStart | undefined;
+  previewToStart: WhatsAppPreviewToStart | undefined;
 }) => {
   const resumeResponse = await resumeFlow(props);
 
@@ -436,6 +477,7 @@ const resumeFlow = ({
   contact,
   referral,
   publicTypebotToStart,
+  previewToStart,
   sessionStore,
 }: {
   convertReply?: (typebotId: string) => Promise<Message | undefined>;
@@ -446,6 +488,7 @@ const resumeFlow = ({
   state: SessionState | null | undefined;
   isSessionExpired: boolean | null;
   publicTypebotToStart: PublicTypebotToStart | undefined;
+  previewToStart: WhatsAppPreviewToStart | undefined;
   sessionStore: SessionStore;
 }) => {
   if (state && !isSessionExpired)
@@ -468,6 +511,19 @@ const resumeFlow = ({
           }
         : state,
       textBubbleContentFormat: "richText",
+    });
+  if (previewToStart && contact)
+    return startSession({
+      version: 2,
+      sessionStore,
+      startParams: {
+        type: "preview",
+        ...previewToStart,
+        isOnlyRegistering: false,
+        isStreamEnabled: false,
+        textBubbleContentFormat: "richText",
+      },
+      initialSessionState: { whatsApp: { contact } },
     });
   if (!publicTypebotToStart || !contact)
     throw new WhatsAppError(

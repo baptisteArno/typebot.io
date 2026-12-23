@@ -1,14 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
-import { isEmpty } from "@typebot.io/lib/utils";
-import { Alert } from "@typebot.io/ui/components/Alert";
 import { Button } from "@typebot.io/ui/components/Button";
-import { Field } from "@typebot.io/ui/components/Field";
-import { Input } from "@typebot.io/ui/components/Input";
 import { ArrowUpRight01Icon } from "@typebot.io/ui/icons/ArrowUpRight01Icon";
 import { Book02Icon } from "@typebot.io/ui/icons/Book02Icon";
-import { CheckmarkSquare02Icon } from "@typebot.io/ui/icons/CheckmarkSquare02Icon";
 import { cn } from "@typebot.io/ui/lib/cn";
-import { type FormEvent, useState } from "react";
+import QRCode from "qrcode";
+import { useState } from "react";
 import { ButtonLink } from "@/components/ButtonLink";
 import { useEditor } from "@/features/editor/providers/EditorProvider";
 import { useTypebot } from "@/features/editor/providers/TypebotProvider";
@@ -21,29 +17,22 @@ export const WhatsAppPreviewInstructions = ({
 }) => {
   const { typebot, save } = useTypebot();
   const { startPreviewFrom } = useEditor();
-  const [phoneNumber, setPhoneNumber] = useState("");
-  const [isSendingMessage, setIsSendingMessage] = useState(false);
-  const [isMessageSent, setIsMessageSent] = useState(false);
-  const [hasMessageBeenSent, setHasMessageBeenSent] = useState(false);
+  const [startLink, setStartLink] = useState<{ url: string; qrCode: string }>();
 
-  const { mutate } = useMutation(
+  const { mutate, isPending } = useMutation(
     orpc.whatsApp.startWhatsAppPreview.mutationOptions({
-      onMutate: () => setIsSendingMessage(true),
-      onSettled: () => setIsSendingMessage(false),
-      onSuccess: async () => {
-        setHasMessageBeenSent(true);
-        setIsMessageSent(true);
-        setTimeout(() => setIsMessageSent(false), 30000);
-      },
+      onSuccess: async ({ startUrl }) =>
+        setStartLink({
+          url: startUrl,
+          qrCode: await QRCode.toDataURL(startUrl, { width: 480, margin: 2 }),
+        }),
     }),
   );
 
-  const sendWhatsAppPreviewStartMessage = async (e: FormEvent) => {
-    e.preventDefault();
+  const createStartLink = async () => {
     if (!typebot) return;
     if ((await save()) === "failed") return;
     mutate({
-      to: phoneNumber,
       typebotId: typebot.id,
       startFrom:
         startPreviewFrom?.type === "group"
@@ -55,12 +44,11 @@ export const WhatsAppPreviewInstructions = ({
   };
 
   return (
-    <form
+    <div
       className={cn(
         "flex flex-col gap-4 overflow-y-auto w-full px-1",
         className,
       )}
-      onSubmit={sendWhatsAppPreviewStartMessage}
     >
       <div className="flex items-center gap-2 justify-end">
         <p className="text-sm">Need help?</p>
@@ -73,38 +61,30 @@ export const WhatsAppPreviewInstructions = ({
           Check the docs
         </ButtonLink>
       </div>
-      <Field.Root>
-        <Field.Label>Your phone number</Field.Label>
-        <Input
-          placeholder="+XXXXXXXXXXXX"
-          type="tel"
-          defaultValue={phoneNumber}
-          onValueChange={setPhoneNumber}
-        />
-      </Field.Root>
-      {!isMessageSent && (
-        <Button
-          disabled={isEmpty(phoneNumber) || isMessageSent || isSendingMessage}
-          type="submit"
-        >
-          {hasMessageBeenSent ? "Restart" : "Start"} the chat
-        </Button>
-      )}
-      {isMessageSent && (
-        <div className="flex flex-col gap-2 animate-in fade-in-0 slide-in-from-bottom-2">
-          <ButtonLink href={"https://web.whatsapp.com/"} target="_blank">
-            Open WhatsApp Web
+      {startLink ? (
+        <div className="flex flex-col items-center gap-4 animate-in fade-in-0 slide-in-from-bottom-2">
+          <img
+            src={startLink.qrCode}
+            alt="QR code that opens WhatsApp with the message to send"
+            className="size-60 rounded-lg border"
+          />
+          <p className="text-sm text-center text-balance">
+            Scan this code with your phone, then send the prefilled message to
+            start the chat.
+          </p>
+          <ButtonLink href={startLink.url} target="_blank" variant="secondary">
+            Open WhatsApp on this computer
             <ArrowUpRight01Icon />
           </ButtonLink>
-          <Alert.Root variant="success">
-            <CheckmarkSquare02Icon />
-            <Alert.Title>Chat started!</Alert.Title>
-            <Alert.Description>
-              The first message can take up to 2 min to be delivered.
-            </Alert.Description>
-          </Alert.Root>
+          <p className="text-sm text-center text-balance text-gray-11">
+            Edited your bot? Send the same message again to restart the chat.
+          </p>
         </div>
+      ) : (
+        <Button disabled={isPending} onClick={createStartLink}>
+          Start the chat
+        </Button>
       )}
-    </form>
+    </div>
   );
 };

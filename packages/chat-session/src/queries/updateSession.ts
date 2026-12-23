@@ -4,16 +4,17 @@ import type { SessionState } from "../schemas";
 
 type Props = {
   id: string;
+  expectedCreatedAt?: Date;
   state: SessionState;
   isReplying: boolean | undefined;
 };
 
 export const updateSession = (
-  { id, state, isReplying }: Props,
+  { id, expectedCreatedAt, state, isReplying }: Props,
   tx: Prisma.Prisma.TransactionClient = prisma,
 ) => {
   return tx.chatSession.updateMany({
-    where: { id },
+    where: { id, createdAt: expectedCreatedAt },
     data: {
       state,
       isReplying,

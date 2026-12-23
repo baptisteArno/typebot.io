@@ -37,6 +37,7 @@ vi.mock("./handleProductionWebhookRequest", async () => ({
 vi.mock("./handleStartWhatsAppPreview", async () => ({
   handleStartWhatsAppPreview: vi.fn(),
   startWhatsAppPreviewInputSchema: (await import("zod")).z.object({}),
+  startWhatsAppPreviewOutputSchema: (await import("zod")).z.object({}),
 }));
 
 const userId = UserId.makeUnsafe("member-id");

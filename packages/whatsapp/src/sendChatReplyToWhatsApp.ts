@@ -168,7 +168,6 @@ const getTypingDuration = ({
     case "audio":
     case "video":
     case "image":
-    case "template":
       return;
   }
 };

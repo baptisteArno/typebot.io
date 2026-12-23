@@ -38,6 +38,7 @@ import {
 import {
   handleStartWhatsAppPreview,
   startWhatsAppPreviewInputSchema,
+  startWhatsAppPreviewOutputSchema,
 } from "./handleStartWhatsAppPreview";
 import {
   handleSubscribePreviewWebhook,
@@ -96,11 +97,7 @@ export const builderWhatsAppRouter = {
       tags: ["WhatsApp"],
     })
     .input(startWhatsAppPreviewInputSchema)
-    .output(
-      z.object({
-        message: z.string(),
-      }),
-    )
+    .output(startWhatsAppPreviewOutputSchema)
     .handler(handleStartWhatsAppPreview),
 
   subscribePreviewWebhook: builderPublicProcedure
