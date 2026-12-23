@@ -2,10 +2,11 @@ import { continueBotFlow } from "@typebot.io/bot-engine/continueBotFlow";
 import { saveStateToDatabase } from "@typebot.io/bot-engine/saveStateToDatabase";
 import { startSession } from "@typebot.io/bot-engine/startSession";
 import type { Message } from "@typebot.io/chat-api/schemas";
-import { getSession } from "@typebot.io/chat-session/queries/getSession";
+import { claimSessionStart } from "@typebot.io/chat-session/queries/claimSessionStart";
+import { getSessionWithStoredCreatedAt } from "@typebot.io/chat-session/queries/getSession";
 import { markSessionAsReplying } from "@typebot.io/chat-session/queries/markSessionAsReplying";
+import { releaseSessionStart } from "@typebot.io/chat-session/queries/releaseSessionStart";
 import { replaceSession } from "@typebot.io/chat-session/queries/replaceSession";
-import { upsertSession } from "@typebot.io/chat-session/queries/upsertSession";
 import type { SessionState } from "@typebot.io/chat-session/schemas";
 import { decrypt } from "@typebot.io/credentials/decrypt";
 import { getCredentials } from "@typebot.io/credentials/getCredentials";
@@ -89,7 +90,10 @@ export const resumeWhatsAppFlow = async ({
     }));
   if (!credentials) throw new WhatsAppError("Could not find credentials");
 
-  let session = previewToStart ? null : await getSession(sessionId);
+  const { session: usableSession, storedCreatedAt } = previewToStart
+    ? { session: null, storedCreatedAt: undefined }
+    : await getSessionWithStoredCreatedAt(sessionId);
+  let session = usableSession;
 
   if (
     expectedSessionCreatedAt &&
@@ -128,10 +132,9 @@ export const resumeWhatsAppFlow = async ({
     isDefined(session.state.expiryTimeout) &&
     session?.updatedAt.getTime() + session.state.expiryTimeout < Date.now();
 
-  // Throws when no bot would answer, before anything marks the session as
-  // replying: a leftover mark would drop the contact's next message. It also
-  // keeps the typing indicator below for messages a bot answers, as Meta
-  // recommends.
+  // Throws when no bot would answer, before claiming the start: a leftover claim
+  // would drop the contact's next message. It also keeps the typing indicator
+  // below for messages a bot answers, as Meta recommends.
   const publicTypebotToStart =
     previewToStart || (isDefined(session?.state) && !isSessionExpired)
       ? undefined
@@ -145,16 +148,13 @@ export const resumeWhatsAppFlow = async ({
           }),
         });
 
+  const claimedCreatedAt = publicTypebotToStart
+    ? await claimSessionStart({ id: sessionId, storedCreatedAt })
+    : undefined;
+
   const markAsReplying = async () => {
-    if (!isPreview || !session) {
-      await upsertSession(sessionId, {
-        isReplying: true,
-        // Clears a stored state this conversation does not continue, so that a
-        // parallel message finds an empty session.
-        state: session?.state ? undefined : null,
-      });
-      return;
-    }
+    // Claiming the start already did.
+    if (!session || publicTypebotToStart) return;
     const { isSessionReplaced } = await markSessionAsReplying({
       id: sessionId,
       expectedCreatedAt: session.createdAt,
@@ -165,16 +165,24 @@ export const resumeWhatsAppFlow = async ({
   const aggregationResponse =
     await aggregateParallelMediaMessagesIfRedisEnabled({
       receivedMessages,
-      sessionId,
+      // Images that lost the start to a text must not join the ones the contact
+      // sends once the bot has started.
+      redisKey: `wasession:${sessionId}${publicTypebotToStart ? ":start" : ""}`,
+      claimedCreatedAt,
       markAsReplying,
     });
 
   if (aggregationResponse.status === "found newer message")
     throw new WhatsAppError("Found newer message, skipping this one");
 
+  if (publicTypebotToStart && !aggregationResponse.claimedCreatedAt)
+    throw new WhatsAppError("Another message is already starting the bot");
+
   if (!isSessionExpired && session?.isReplying && callFrom !== "webhook")
     throw new WhatsAppError("Is in reply state");
-  let sessionCreatedAt = session?.createdAt;
+  let sessionCreatedAt = publicTypebotToStart
+    ? aggregationResponse.claimedCreatedAt
+    : session?.createdAt;
   if (previewToStart) {
     sessionCreatedAt = (await replaceSession(sessionId)).createdAt;
   } else if (aggregationResponse.status === "treat as unique message") {
@@ -276,6 +284,15 @@ export const resumeWhatsAppFlow = async ({
         setVariableHistory,
       });
     });
+  } catch (error) {
+    if (publicTypebotToStart && sessionCreatedAt)
+      await releaseSessionStart({
+        id: sessionId,
+        claimedCreatedAt: sessionCreatedAt,
+      }).catch((releaseError) =>
+        console.error("Failed to release the session start:", releaseError),
+      );
+    throw error;
   } finally {
     // Keeps the request alive until Meta answered, even when the flow failed.
     await typingIndicatorSending;
@@ -329,16 +346,19 @@ const getWhatsAppCredentials = async ({
  */
 const aggregateParallelMediaMessagesIfRedisEnabled = async ({
   receivedMessages,
-  sessionId,
+  redisKey,
+  claimedCreatedAt,
   markAsReplying,
 }: {
   receivedMessages: WhatsAppIncomingMessage[];
-  sessionId: string;
+  redisKey: string;
+  claimedCreatedAt: Date | undefined;
   markAsReplying: () => Promise<void>;
 }): Promise<
   | {
       status: "treat as unique message";
       incomingMessages: WhatsAppIncomingMessage[];
+      claimedCreatedAt: Date | undefined;
     }
   | {
       status: "found newer message";
@@ -346,17 +366,17 @@ const aggregateParallelMediaMessagesIfRedisEnabled = async ({
   | {
       status: "ready to reply";
       incomingMessages: WhatsAppIncomingMessage[];
+      claimedCreatedAt: Date | undefined;
     }
 > => {
   if (
     redis &&
     ["document", "video", "image"].includes(receivedMessages[0].type)
   ) {
-    const redisKey = `wasession:${sessionId}`;
     try {
       const len = await redis.rpush(
         redisKey,
-        JSON.stringify(receivedMessages[0]),
+        JSON.stringify({ ...receivedMessages[0], claimedCreatedAt }),
       );
 
       if (len === 1) await markAsReplying();
@@ -367,16 +387,25 @@ const aggregateParallelMediaMessagesIfRedisEnabled = async ({
 
       const newMessagesResponse = await redis.lrange(redisKey, 0, -1);
 
-      if (!newMessagesResponse || newMessagesResponse.length > len)
+      // The list is empty once the message that replies has taken it.
+      if (!newMessagesResponse || newMessagesResponse.length !== len)
         return { status: "found newer message" };
 
       redis.del(redisKey).then();
 
+      const incomingMessages: (WhatsAppIncomingMessage & {
+        claimedCreatedAt?: string;
+      })[] = newMessagesResponse.map((msgStr) => JSON.parse(msgStr));
+      // The message that claimed the start is often not the last one, which
+      // replies to all of them.
+      const queuedClaim = incomingMessages.findLast(
+        (message) => message.claimedCreatedAt,
+      )?.claimedCreatedAt;
+
       return {
         status: "ready to reply",
-        incomingMessages: newMessagesResponse.map((msgStr) =>
-          JSON.parse(msgStr),
-        ),
+        incomingMessages,
+        claimedCreatedAt: queuedClaim ? new Date(queuedClaim) : undefined,
       };
     } catch (error) {
       console.error(
@@ -390,6 +419,7 @@ const aggregateParallelMediaMessagesIfRedisEnabled = async ({
   return {
     status: "treat as unique message",
     incomingMessages: receivedMessages,
+    claimedCreatedAt,
   };
 };
 

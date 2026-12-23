@@ -4,9 +4,11 @@ import { beforeEach, expect, mock, test } from "bun:test";
 // handlers and the internal WhatsApp resume orchestrator are imported unchanged.
 const makeSession = (whatsApp: boolean, resultId: string | undefined) => ({
   id: "wa-109321812345678-33600000000",
+  createdAt: new Date(),
   updatedAt: new Date(),
   isReplying: false,
   state: {
+    workspaceId: "test-workspace",
     currentBlockId: "block",
     whatsApp: whatsApp
       ? { contact: { name: "Synthetic contact", phoneNumber: "33600000000" } }
@@ -51,9 +53,16 @@ mock.module("@typebot.io/env", () => ({
 }));
 mock.module("@typebot.io/chat-session/queries/getSession", () => ({
   getSession: async () => session,
+  getSessionWithStoredCreatedAt: async () => ({
+    session,
+    storedCreatedAt: session?.createdAt,
+  }),
 }));
-mock.module("@typebot.io/chat-session/queries/upsertSession", () => ({
-  upsertSession: async () => ({}),
+mock.module("@typebot.io/chat-session/queries/claimSessionStart", () => ({
+  claimSessionStart: async () => new Date(),
+}));
+mock.module("@typebot.io/chat-session/queries/markSessionAsReplying", () => ({
+  markSessionAsReplying: async () => ({ isSessionReplaced: false }),
 }));
 mock.module("@typebot.io/chat-session/queries/updateSession", () => ({
   updateSession: async () => ({}),
@@ -290,7 +299,6 @@ const receiveWhatsAppMessage = (
       phoneNumberId: "109321812345678",
       systemUserAccessToken: "synthetic-not-a-token",
     },
-    phoneNumberId: "109321812345678",
     workspaceId: "test-workspace",
     credentialsId: "test-credentials",
     receivedMessages: [

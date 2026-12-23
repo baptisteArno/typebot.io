@@ -3,7 +3,7 @@ import { resumeWhatsAppFlow } from "./resumeWhatsAppFlow";
 import { WhatsAppError } from "./WhatsAppError";
 
 type StoredSession = {
-  createdAt?: Date;
+  createdAt: Date;
   state: unknown;
   updatedAt: Date;
   isReplying: boolean | null;
@@ -15,22 +15,30 @@ const mocks = vi.hoisted(() => {
   return {
     sessions,
     redisLists,
-    getSession: vi.fn(async (id: string) => sessions.get(id) ?? null),
-    upsertSession: vi.fn(
-      async (id: string, data: Partial<Omit<StoredSession, "updatedAt">>) => {
-        // Like Prisma's @updatedAt, every write refreshes updatedAt.
-        sessions.set(id, {
-          state: null,
-          isReplying: null,
-          ...sessions.get(id),
-          // Like Prisma, an undefined field is left as it is.
-          ...(data.state === undefined
-            ? { isReplying: data.isReplying }
-            : data),
-          updatedAt: new Date(),
-        });
-      },
-    ),
+    getSessionWithStoredCreatedAt: async (id: string) => {
+      const session = sessions.get(id) ?? null;
+      return { session, storedCreatedAt: session?.createdAt };
+    },
+    claimSessionStart: async ({
+      id,
+      storedCreatedAt,
+    }: {
+      id: string;
+      storedCreatedAt: Date | undefined;
+    }) => {
+      if (sessions.get(id)?.createdAt !== storedCreatedAt) return;
+      const createdAt = new Date();
+      sessions.set(id, {
+        createdAt,
+        updatedAt: createdAt,
+        state: null,
+        isReplying: true,
+      });
+      return createdAt;
+    },
+    releaseSessionStart: async ({ id }: { id: string }) => {
+      sessions.delete(id);
+    },
     redis: {
       rpush: async (key: string, value: string) => {
         const list = [...(redisLists.get(key) ?? []), value];
@@ -51,13 +59,16 @@ const mocks = vi.hoisted(() => {
 vi.mock("@typebot.io/env", () => ({ env: {} }));
 vi.mock("@typebot.io/lib/redis", () => ({ default: mocks.redis }));
 vi.mock("@typebot.io/chat-session/queries/getSession", () => ({
-  getSession: mocks.getSession,
+  getSessionWithStoredCreatedAt: mocks.getSessionWithStoredCreatedAt,
 }));
 vi.mock("@typebot.io/chat-session/queries/markSessionAsReplying", () => ({
   markSessionAsReplying: async () => ({ isSessionReplaced: false }),
 }));
-vi.mock("@typebot.io/chat-session/queries/upsertSession", () => ({
-  upsertSession: mocks.upsertSession,
+vi.mock("@typebot.io/chat-session/queries/claimSessionStart", () => ({
+  claimSessionStart: mocks.claimSessionStart,
+}));
+vi.mock("@typebot.io/chat-session/queries/releaseSessionStart", () => ({
+  releaseSessionStart: mocks.releaseSessionStart,
 }));
 vi.mock("@typebot.io/runtime-session-store", () => ({
   withSessionStore: async (
@@ -120,6 +131,7 @@ const flowResponse = {
 };
 
 const expiredSession = () => ({
+  createdAt: new Date(1000),
   updatedAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
   isReplying: false,
   state: sessionState,
@@ -173,6 +185,7 @@ describe("resumeWhatsAppFlow", () => {
     mocks.sessions.clear();
     mocks.redisLists.clear();
     mocks.sessions.set(productionProps.sessionId, {
+      createdAt: new Date(1000),
       updatedAt: new Date(),
       isReplying: false,
       state: sessionState,
@@ -468,6 +481,7 @@ describe("resumeWhatsAppFlow", () => {
 
   it("continues a preview session", async () => {
     mocks.sessions.set(previewProps.sessionId, {
+      createdAt: new Date(1000),
       updatedAt: new Date(),
       isReplying: false,
       state: { ...webSessionState, previewUserId: "user-id" },
@@ -495,6 +509,7 @@ describe("resumeWhatsAppFlow", () => {
       state,
     }) => {
       mocks.sessions.set(productionProps.sessionId, {
+        createdAt: new Date(1000),
         updatedAt: new Date(),
         isReplying,
         state,
@@ -514,6 +529,7 @@ describe("resumeWhatsAppFlow", () => {
 
     it("starts the contact's bot once when a second message arrives meanwhile", async () => {
       mocks.sessions.set(productionProps.sessionId, {
+        createdAt: new Date(1000),
         updatedAt: new Date(),
         isReplying: false,
         state: webSessionState,
@@ -544,6 +560,7 @@ describe("resumeWhatsAppFlow", () => {
 
     it("starts the contact's bot on the message that follows a webhook response", async () => {
       mocks.sessions.set(productionProps.sessionId, {
+        createdAt: new Date(1000),
         updatedAt: new Date(),
         isReplying: true,
         state: { ...webSessionState, whatsApp: { contact } },
@@ -578,6 +595,7 @@ describe("resumeWhatsAppFlow", () => {
 
     it("does not continue it from the preview number", async () => {
       mocks.sessions.set(previewProps.sessionId, {
+        createdAt: new Date(1000),
         updatedAt: new Date(),
         isReplying: false,
         state: webSessionState,
