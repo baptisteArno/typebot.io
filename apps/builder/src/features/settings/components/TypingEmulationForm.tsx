@@ -43,78 +43,74 @@ export const TypingEmulationForm = ({ typingEmulation, onUpdate }: Props) => {
   const updateDelayBetweenBubbles = (delayBetweenBubbles?: number) =>
     onUpdate({ ...typingEmulation, delayBetweenBubbles });
 
+  const isEnabled =
+    typingEmulation?.enabled ?? defaultSettings.typingEmulation.enabled;
+
   return (
     <div className="flex flex-col gap-6">
       <Field.Container>
         <Field.Root className="flex-row items-center">
-          <Switch
-            checked={
-              typingEmulation?.enabled ??
-              defaultSettings.typingEmulation.enabled
-            }
-            onCheckedChange={updateIsEnabled}
-          />
+          <Switch checked={isEnabled} onCheckedChange={updateIsEnabled} />
           <Field.Label>{t("settings.sideMenu.typing.emulation")}</Field.Label>
         </Field.Root>
-        {typingEmulation?.enabled ??
-          (defaultSettings.typingEmulation.enabled && (
-            <>
-              <Field.Root className="flex-row">
-                <Field.Label>
-                  {t("settings.sideMenu.typing.emulation.speed.label")}
-                </Field.Label>
-                <BasicNumberInput
-                  defaultValue={
-                    typingEmulation?.speed ??
-                    defaultSettings.typingEmulation.speed
-                  }
-                  onValueChange={updateSpeed}
-                  withVariableButton={false}
-                  className="max-w-40"
-                  step={30}
-                />
-              </Field.Root>
+        {isEnabled && (
+          <>
+            <Field.Root className="flex-row">
+              <Field.Label>
+                {t("settings.sideMenu.typing.emulation.speed.label")}
+              </Field.Label>
+              <BasicNumberInput
+                defaultValue={
+                  typingEmulation?.speed ??
+                  defaultSettings.typingEmulation.speed
+                }
+                onValueChange={updateSpeed}
+                withVariableButton={false}
+                className="max-w-40"
+                step={30}
+              />
+            </Field.Root>
 
-              <Field.Root className="flex-row inline-flex items-center">
-                <Field.Label>
-                  {t("settings.sideMenu.typing.emulation.maxDelay.label")}
-                </Field.Label>
-                <BasicNumberInput
-                  defaultValue={
-                    typingEmulation?.maxDelay ??
-                    defaultSettings.typingEmulation.maxDelay
-                  }
-                  className="max-w-40"
-                  onValueChange={updateMaxDelay}
-                  withVariableButton={false}
-                  min={0}
-                  max={maxTypingEmulationMaxDelay}
-                  step={0.1}
-                />
-                {t("seconds")}
-              </Field.Root>
+            <Field.Root className="flex-row inline-flex items-center">
+              <Field.Label>
+                {t("settings.sideMenu.typing.emulation.maxDelay.label")}
+              </Field.Label>
+              <BasicNumberInput
+                defaultValue={
+                  typingEmulation?.maxDelay ??
+                  defaultSettings.typingEmulation.maxDelay
+                }
+                className="max-w-40"
+                onValueChange={updateMaxDelay}
+                withVariableButton={false}
+                min={0}
+                max={maxTypingEmulationMaxDelay}
+                step={0.1}
+              />
+              {t("seconds")}
+            </Field.Root>
 
-              <Field.Root className="flex-row items-center">
-                <Switch
-                  checked={
-                    typingEmulation?.isDisabledOnFirstMessage ??
-                    defaultSettings.typingEmulation.isDisabledOnFirstMessage
-                  }
-                  onCheckedChange={updateIsDisabledOnFirstMessage}
-                />
-                <Field.Label>
+            <Field.Root className="flex-row items-center">
+              <Switch
+                checked={
+                  typingEmulation?.isDisabledOnFirstMessage ??
+                  defaultSettings.typingEmulation.isDisabledOnFirstMessage
+                }
+                onCheckedChange={updateIsDisabledOnFirstMessage}
+              />
+              <Field.Label>
+                {t(
+                  "settings.sideMenu.typing.emulation.disabledOnFirstMessage.label",
+                )}{" "}
+                <MoreInfoTooltip>
                   {t(
-                    "settings.sideMenu.typing.emulation.disabledOnFirstMessage.label",
-                  )}{" "}
-                  <MoreInfoTooltip>
-                    {t(
-                      "settings.sideMenu.typing.emulation.disabledOnFirstMessage.tooltip",
-                    )}
-                  </MoreInfoTooltip>
-                </Field.Label>
-              </Field.Root>
-            </>
-          ))}
+                    "settings.sideMenu.typing.emulation.disabledOnFirstMessage.tooltip",
+                  )}
+                </MoreInfoTooltip>
+              </Field.Label>
+            </Field.Root>
+          </>
+        )}
       </Field.Container>
       <Field.Root>
         <Field.Label>
