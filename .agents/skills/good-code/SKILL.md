@@ -26,7 +26,7 @@ Biome checks formatting and its generic rules. This skill holds the judgment it 
 
 ## 4. Every resource is authorized where it is used
 
-- A handler loads the resource with the access check of the action it performs, read or write, before acting on it, and answers `NOT_FOUND` to a caller who may not read it. Reuse the existing predicates (`isReadTypebotForbidden`, `isWriteTypebotForbidden`, `isReadWorkspaceFobidden`, `isWriteWorkspaceForbidden`, `isAdminWriteWorkspaceForbidden`) instead of rewriting their rules, since they cover guests and every collaborator type.
+- A handler loads the resource with the access check of the action it performs, read or write, before acting on it, and answers `NOT_FOUND` to a caller who may not read it. Reuse the existing predicates (`isReadTypebotForbidden`, `isReadTypebotDesignForbidden` for the design a public flow share opens, `isWriteTypebotForbidden`, `isReadWorkspaceFobidden`, `isWriteWorkspaceForbidden`, `isAdminWriteWorkspaceForbidden`) instead of rewriting their rules, since they cover guests and every collaborator type.
 - Whatever the input references by ID, such as credentials, uploads, a linked or source bot, a session, or a custom domain, is checked to belong to the caller's workspace or to the bot being run, and to be readable by the caller.
 - Compare hostnames and domains case-insensitively, and trust a forwarded header only from a proxy the deployment controls.
 
