@@ -25,14 +25,16 @@ services:
     image: minio/mc
     depends_on:
       - minio
-    entrypoint: >
-      /bin/sh -c "
-      sleep 10;
-      /usr/bin/mc alias set minio http://minio:9000 minio minio123;
-      /usr/bin/mc mb --ignore-existing minio/typebot;
-      /usr/bin/mc anonymous set public minio/typebot/public;
-      exit 0;
-      "
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        sleep 10
+        /usr/bin/mc alias set minio http://minio:9000 minio minio123
+        /usr/bin/mc mb --ignore-existing minio/typebot
+        echo '{"Version":"2012-10-17","Statement":[{"Sid":"PublicRead","Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::typebot/public/*"}]}' > /tmp/public-read.json
+        /usr/bin/mc anonymous set-json /tmp/public-read.json minio/typebot
   redis:
     image: redis:alpine
     restart: always

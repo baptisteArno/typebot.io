@@ -64,6 +64,8 @@ If you are using the amazon console online you should paste it like this :
   }
   ```
 
+  Don't grant anonymous users any other permission. Typebot signs its own uploads and deletions with your S3 keys. If you set up MinIO from our Docker example before v3.21, [secure your existing storage](../deploy/docker#secure-an-existing-storage).
+
 - Dedicated hostname: serve the bucket from its own hostname, such as `storage.domain.com`, and not from the hostname of your builder or viewer. This also applies to `S3_PUBLIC_CUSTOM_DOMAIN`.
 
 <Note>

@@ -196,8 +196,8 @@ services:
     ports:
       - "9000:9000"
     environment:
-      MINIO_ROOT_USER: minio
-      MINIO_ROOT_PASSWORD: minio123
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:?}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?}
     volumes:
       - s3-data:/data
   # This service just makes sure a bucket with the right policies is created
@@ -205,24 +205,33 @@ services:
     image: minio/mc
     depends_on:
       - minio
-    entrypoint: >
-      /bin/sh -c "
-      sleep 10;
-      /usr/bin/mc alias set minio http://minio:9000 minio minio123;
-      /usr/bin/mc mb --ignore-existing minio/typebot;
-      /usr/bin/mc anonymous set public minio/typebot/public;
-      exit 0;
-      "
+    environment:
+      MC_HOST_minio: http://${S3_ACCESS_KEY}:${S3_SECRET_KEY}@minio:9000
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        sleep 10
+        /usr/bin/mc mb --ignore-existing minio/typebot
+        echo '{"Version":"2012-10-17","Statement":[{"Sid":"PublicRead","Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::typebot/public/*"}]}' > /tmp/public-read.json
+        /usr/bin/mc anonymous set-json /tmp/public-read.json minio/typebot
 
 volumes:
   s3-data:
 ```
 
-And add the following variables to your `.env` file:
+The storage server is reachable from the internet, so generate your own secret key:
+
+```sh
+openssl rand -hex 32
+```
+
+And add the following variables to your `.env` file. The storage server and Typebot both read the keys from it:
 
 ```
-S3_ACCESS_KEY=minio
-S3_SECRET_KEY=minio123
+S3_ACCESS_KEY=typebot
+S3_SECRET_KEY=<your-generated-secret-key>
 S3_BUCKET=typebot
 S3_ENDPOINT=storage.domain.com
 ```
@@ -235,9 +244,44 @@ storage IN A <server_ip>
 
 You can merge this compose file with the main one.
 
+Visitors can open the files under `public/` if they have the link. Only Typebot can list, add, replace or delete files.
+
+#### Secure an existing storage
+
+Earlier versions of this example let anyone who could reach the storage server add, replace or delete files under `public/`, and used the same keys for everyone. Updating Typebot doesn't change the storage server. If you set it up from this page before v3.21:
+
+1. Replace the `environment` of `minio`, and the `environment` and `entrypoint` of `createbuckets`, with the ones above. Keep your volume. The new policy replaces the whole policy of the bucket: if you added rules of your own, add them to it.
+2. If your `.env` file still has `S3_SECRET_KEY=minio123`, or a key that contains `:`, set a new one.
+3. Apply the changes. Uploads fail for a few seconds while the services restart:
+
+   ```sh
+   docker-compose up -d
+   ```
+
+4. Check that the last line of the `createbuckets` logs says the policy was set. If it shows an error instead, run `docker-compose up createbuckets`:
+
+   ```sh
+   docker-compose logs createbuckets
+   ```
+
+5. Check that both of these commands, sent without any key, answer `403`, and that the link of an uploaded file still opens:
+
+   ```sh
+   curl -s -o /dev/null -w '%{http_code}\n' -X PUT -d 'test' https://storage.domain.com/typebot/public/access-check.txt
+   curl -s -o /dev/null -w '%{http_code}\n' -X DELETE https://storage.domain.com/typebot/public/access-check.txt
+   ```
+
+6. Look for files you don't recognize under `public/`, since they could have been added or replaced before the change.
+7. If your keys were `minio` and `minio123`, someone could also have created their own access to the storage server. Remove the users and access keys you don't recognize:
+
+   ```sh
+   docker-compose run --rm --entrypoint mc createbuckets admin user list minio
+   docker-compose run --rm --entrypoint mc createbuckets admin accesskey list minio --all
+   ```
+
 ## Config example with all the extras
 
-Here is a config example that spins up Typebot with HTTPS, SMTP and S3 storage.
+Here is a config example that spins up Typebot with HTTPS, SMTP and S3 storage. It reads the storage keys from the `.env` file, as described in [S3 storage](#s3-storage).
 
 ```yml
 services:
@@ -310,8 +354,8 @@ services:
     ports:
       - '9000:9000'
     environment:
-      MINIO_ROOT_USER: minio
-      MINIO_ROOT_PASSWORD: minio123
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:?}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?}
     volumes:
       - s3-data:/data
   # This service just make sure a bucket with the right policies is created
@@ -319,14 +363,17 @@ services:
     image: minio/mc
     depends_on:
       - minio
-    entrypoint: >
-      /bin/sh -c "
-      sleep 10;
-      /usr/bin/mc alias set minio http://minio:9000 minio minio123;
-      /usr/bin/mc mb --ignore-existing minio/typebot;
-      /usr/bin/mc anonymous set public minio/typebot/public;
-      exit 0;
-      "
+    environment:
+      MC_HOST_minio: http://${S3_ACCESS_KEY}:${S3_SECRET_KEY}@minio:9000
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        sleep 10
+        /usr/bin/mc mb --ignore-existing minio/typebot
+        echo '{"Version":"2012-10-17","Statement":[{"Sid":"PublicRead","Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::typebot/public/*"}]}' > /tmp/public-read.json
+        /usr/bin/mc anonymous set-json /tmp/public-read.json minio/typebot
 
 volumes:
   db-data:

@@ -18,6 +18,8 @@ Signing in with Facebook no longer opens an existing account that was never link
 
 Adding a custom domain through the API now requires a workspace on the `PRO` plan or above, as in the Share tab. It otherwise answers with a `403` error. Domains already set on a bot keep working. If your workspace is on another plan, see [how to change it](./troubleshoot#my-workspace-is-showing-free-plan-and-200-chats-limit).
 
+If you set up MinIO from our Docker example before v3.21, anyone who can reach it can add, replace or delete public files. Updating Typebot doesn't change this: [secure your existing storage](./deploy/docker#secure-an-existing-storage).
+
 ## v3.6
 
 Existing chat sessions will crash if you come from v3.4 or below as we deleted a deprecated prop in session state. Make sure to first upgrade to v3.5, let all the ongoing chat sessions end and then upgrade to v3.6.
