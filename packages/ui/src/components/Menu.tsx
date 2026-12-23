@@ -73,7 +73,7 @@ const Item = ({
   <MenuPrimitive.Item
     {...props}
     className={cn(
-      "min-w-(--anchor-width) data-highlighted:bg-gray-2 dark:data-highlighted:bg-gray-3 p-2 rounded-md cursor-default flex items-center gap-2",
+      "min-w-(--anchor-width) data-highlighted:bg-gray-2 dark:data-highlighted:bg-gray-3 data-disabled:opacity-50 p-2 rounded-md cursor-default flex items-center gap-2",
       className,
     )}
   >

@@ -55,10 +55,11 @@ export const WorkspaceMembersList = () => {
 
   const { mutate: updateMember } = useMutation(
     orpc.workspace.updateWorkspaceMember.mutationOptions({
-      onSuccess: () => refetch(),
+      meta: { hasOwnErrorToast: true },
+      onSettled: () => refetch(),
       onError: (error) =>
         toast({
-          title: error.name,
+          title: t("workspace.membersList.changeRole.error.title"),
           description: error.message,
         }),
     }),
@@ -118,14 +119,14 @@ export const WorkspaceMembersList = () => {
       updateInvitation({ id, type });
     };
 
-  const { canInviteNewMember } = useSeatsLimit();
+  const { hasAvailableSeat } = useSeatsLimit();
   const members = membersData?.members ?? [];
   const invitations = invitationsData?.invitations ?? [];
   const isLoading = isMembersLoading || isInvitationsLoading;
 
   return (
     <div className="flex flex-col gap-4">
-      {!canInviteNewMember && (
+      {!hasAvailableSeat && (
         <Alert.Root>
           <InformationSquareIcon />
           <Alert.Title>Unlock more members</Alert.Title>
@@ -152,7 +153,7 @@ export const WorkspaceMembersList = () => {
           workspaceId={workspace.id}
           onSuccess={refetch}
           isLoading={isLoading}
-          isLocked={!canInviteNewMember}
+          isLocked={!hasAvailableSeat}
         />
       )}
       {members.map((member) => (
@@ -163,6 +164,9 @@ export const WorkspaceMembersList = () => {
           name={member.user.name ?? undefined}
           role={member.role}
           isMe={member.userId === user?.id}
+          isPromotionBlockedBySeatsLimit={
+            member.role === WorkspaceRole.GUEST && !hasAvailableSeat
+          }
           onDeleteClick={handleDeleteMemberClick(member.userId)}
           onSelectNewRole={handleSelectNewRole(member.userId)}
           canEdit={currentUserMode === "write"}
@@ -225,7 +229,7 @@ const useSeatsLimit = () => {
   return {
     membersCount,
     seatsLimit,
-    canInviteNewMember:
+    hasAvailableSeat:
       seatsLimit === "inf"
         ? true
         : seatsLimit

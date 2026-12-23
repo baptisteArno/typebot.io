@@ -4,6 +4,7 @@ import { Avatar } from "@typebot.io/ui/components/Avatar";
 import { Badge } from "@typebot.io/ui/components/Badge";
 import { Menu } from "@typebot.io/ui/components/Menu";
 import { cx } from "@typebot.io/ui/lib/cva";
+import { useId } from "react";
 import { convertWorkspaceRoleToReadable } from "./AddMemberForm";
 
 type Props = {
@@ -13,6 +14,7 @@ type Props = {
   role: WorkspaceRole;
   isGuest?: boolean;
   isMe?: boolean;
+  isPromotionBlockedBySeatsLimit?: boolean;
   canEdit: boolean;
   onDeleteClick: () => void;
   onSelectNewRole: (role: WorkspaceRole) => void;
@@ -25,11 +27,13 @@ export const MemberItem = ({
   role,
   isGuest = false,
   isMe = false,
+  isPromotionBlockedBySeatsLimit = false,
   canEdit,
   onDeleteClick,
   onSelectNewRole,
 }: Props) => {
   const { t } = useTranslate();
+  const seatsLimitReasonId = useId();
   const handleAdminClick = () => onSelectNewRole(WorkspaceRole.ADMIN);
   const handleMemberClick = () => onSelectNewRole(WorkspaceRole.MEMBER);
 
@@ -46,12 +50,32 @@ export const MemberItem = ({
       </Menu.Trigger>
       {!isMe && canEdit && (
         <Menu.Popup>
-          <Menu.Item onClick={handleAdminClick}>
+          <Menu.Item
+            disabled={isPromotionBlockedBySeatsLimit}
+            aria-describedby={
+              isPromotionBlockedBySeatsLimit ? seatsLimitReasonId : undefined
+            }
+            onClick={handleAdminClick}
+          >
             {convertWorkspaceRoleToReadable(WorkspaceRole.ADMIN)}
           </Menu.Item>
-          <Menu.Item onClick={handleMemberClick}>
+          <Menu.Item
+            disabled={isPromotionBlockedBySeatsLimit}
+            aria-describedby={
+              isPromotionBlockedBySeatsLimit ? seatsLimitReasonId : undefined
+            }
+            onClick={handleMemberClick}
+          >
             {convertWorkspaceRoleToReadable(WorkspaceRole.MEMBER)}
           </Menu.Item>
+          {isPromotionBlockedBySeatsLimit && (
+            <p
+              id={seatsLimitReasonId}
+              className="max-w-(--anchor-width) px-2 pb-2 text-sm text-gray-11"
+            >
+              {t("workspace.membersList.noSeatAvailable.label")}
+            </p>
+          )}
           <Menu.Item className="text-red-10" onClick={onDeleteClick}>
             {t("remove")}
           </Menu.Item>

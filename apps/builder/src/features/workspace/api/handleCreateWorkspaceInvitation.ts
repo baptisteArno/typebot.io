@@ -1,6 +1,5 @@
 import { ORPCError } from "@orpc/server";
 import gentleRateLimiter from "@typebot.io/auth/lib/gentleRateLimiter";
-import { getSeatsLimit } from "@typebot.io/billing/helpers/getSeatsLimit";
 import { sendWorkspaceMemberInvitationEmail } from "@typebot.io/emails/transactional/WorkspaceMemberInvitationEmail";
 import { env } from "@typebot.io/env";
 import prisma from "@typebot.io/prisma";
@@ -8,6 +7,7 @@ import { WorkspaceRole } from "@typebot.io/prisma/enum";
 import { lockWorkspace } from "@typebot.io/prisma/lockWorkspace";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
+import { assertSeatAvailable } from "../helpers/assertSeatAvailable";
 
 export const createWorkspaceInvitationInputSchema = z.object({
   workspaceId: z.string(),
@@ -43,25 +43,7 @@ export const handleCreateWorkspaceInvitation = async ({
             "You don't have permission to invite members to this workspace",
         });
 
-      const [existingMembersCount, existingInvitationsCount] =
-        await Promise.all([
-          transaction.memberInWorkspace.count({
-            where: {
-              workspaceId,
-              role: { not: WorkspaceRole.GUEST },
-            },
-          }),
-          transaction.workspaceInvitation.count({ where: { workspaceId } }),
-        ]);
-
-      const seatsLimit = getSeatsLimit(workspace);
-      if (
-        seatsLimit !== "inf" &&
-        seatsLimit <= existingMembersCount + existingInvitationsCount
-      )
-        throw new ORPCError("BAD_REQUEST", {
-          message: "Seats limit reached",
-        });
+      await assertSeatAvailable(transaction, workspace);
 
       if (existingUser) {
         await transaction.memberInWorkspace.create({
