@@ -15,8 +15,20 @@ const tokenResponse = {
   expires_in: 3600,
   scope: "https://www.googleapis.com/auth/gmail.modify",
 };
-const workspace = { findFirst: mock(), updateMany: mock(), update: mock() };
-const personal = { findFirst: mock(), updateMany: mock(), update: mock() };
+const createWorkspaceCredentials = mock();
+const createPersonalCredentials = mock();
+const workspace = {
+  findFirst: mock(),
+  updateMany: mock(),
+  update: mock(),
+  create: createWorkspaceCredentials,
+};
+const personal = {
+  findFirst: mock(),
+  updateMany: mock(),
+  update: mock(),
+  create: createPersonalCredentials,
+};
 const findWorkspace = mock();
 mock.module("@sentry/nextjs", () => ({
   setUser: mock(),
@@ -100,6 +112,7 @@ beforeEach(() => {
     table.update.mockReset();
     table.findFirst.mockReset().mockResolvedValue(null);
     table.updateMany.mockReset().mockResolvedValue({ count: 1 });
+    table.create.mockReset().mockResolvedValue({ id: "row" });
   }
   get.mockReset().mockReturnValue({
     json: async () => ({ ...account, email_verified: true }),
@@ -514,12 +527,12 @@ describe("Connection replacement", () => {
   const rotate = (
     version: string,
     changes:
-      | { provider: "meta"; systemUserAccessToken: string }
       | {
-          provider: "360dialog";
-          apiKey?: string;
-          webhookSecret?: string | null;
-        },
+          provider: "meta";
+          systemUserAccessToken?: string;
+          appSecret?: string;
+        }
+      | { provider: "360dialog"; apiKey?: string; webhookSecret?: string },
   ) =>
     call(
       credentialsRouter.updateWhatsAppCredentials,
@@ -712,6 +725,64 @@ describe("Connection replacement", () => {
     });
     expect(get.mock.calls).toHaveLength(0);
   });
+  for (const [provider, data, secretKey] of [
+    ["meta", meta, "appSecret"],
+    ["360dialog", dialog, "webhookSecret"],
+  ] as const) {
+    for (const scope of ["workspace", "user"] as const) {
+      const create = (secret: string | undefined) =>
+        call(
+          credentialsRouter.createCredentials,
+          {
+            ...(scope === "user" ? { scope } : { scope, workspaceId: "ws" }),
+            credentials: {
+              type: "whatsApp",
+              name,
+              // @ts-expect-error older builder tabs can still omit the secret
+              data: { ...data, provider, [secretKey]: secret },
+            },
+          },
+          { context },
+        );
+      it(`refuses a new ${provider} ${scope} connection without a secret`, async () => {
+        for (const secret of [undefined, "", "  "])
+          await expect(create(secret)).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+          });
+        expect(createWorkspaceCredentials.mock.calls).toHaveLength(0);
+        expect(createPersonalCredentials.mock.calls).toHaveLength(0);
+      });
+      it(`saves the secret of a new ${provider} ${scope} connection`, async () => {
+        await create(" secret ");
+        const { data: saved } = (
+          scope === "user"
+            ? createPersonalCredentials
+            : createWorkspaceCredentials
+        ).mock.calls[0][0];
+        expect(await decrypt(saved.data, saved.iv)).toEqual({
+          ...data,
+          provider,
+          [secretKey]: "secret",
+        });
+      });
+    }
+    it(`refuses to remove the secret of a ${provider} connection`, async () => {
+      await expect(
+        rotate(await setup(data), {
+          provider,
+          // @ts-expect-error older builder tabs can still send null
+          [secretKey]: null,
+        }),
+      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect(personal.update.mock.calls).toHaveLength(0);
+    });
+    it(`adds a secret to a ${provider} connection saved without one`, async () => {
+      metaResponse("123");
+      const saved = { ...data, [secretKey]: undefined };
+      await rotate(await setup(saved), { provider, [secretKey]: "added" });
+      expect(await result()).toEqual({ ...data, [secretKey]: "added" });
+    });
+  }
   const mismatch = "Use a 360dialog API key for the original phone number.";
   const unavailable =
     "We couldn't verify the phone number with 360dialog. Try again later.";

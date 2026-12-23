@@ -19,6 +19,10 @@ const webhookUrlPaths = [
 
 const expectedWhatsAppWebhookValidationErrors = [
   {
+    code: "NOT_FOUND",
+    message: "WhatsApp credentials not found",
+  },
+  {
     code: "UNAUTHORIZED",
     message: "Invalid WhatsApp webhook secret",
   },

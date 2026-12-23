@@ -2,10 +2,10 @@ import { ORPCError } from "@orpc/server";
 import { encrypt } from "@typebot.io/credentials/encrypt";
 import type { Credentials } from "@typebot.io/credentials/schemas";
 import {
+  creatableWhatsAppCredentialsSchema,
   googleSheetsCredentialsSchema,
   smtpCredentialsSchema,
   stripeCredentialsSchema,
-  whatsAppCredentialsSchema,
 } from "@typebot.io/credentials/schemas";
 import { forgedCredentialsSchemas } from "@typebot.io/forge-repository/credentials";
 import { isDefined } from "@typebot.io/lib/utils";
@@ -26,7 +26,7 @@ const credentialsCreateSchema = z
     stripeCredentialsSchema.pick(inputShape),
     smtpCredentialsSchema.pick(inputShape),
     googleSheetsCredentialsSchema.pick(inputShape),
-    whatsAppCredentialsSchema.pick(inputShape),
+    creatableWhatsAppCredentialsSchema.pick(inputShape),
     ...Object.values(forgedCredentialsSchemas).map((schema) =>
       schema.pick(inputShape),
     ),

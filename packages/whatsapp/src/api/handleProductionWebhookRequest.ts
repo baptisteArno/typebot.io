@@ -46,7 +46,9 @@ export const handleProductionWebhookRequest = async ({
     workspaceId,
   });
 
-  if (credentialsData?.provider === "360dialog") {
+  // Connections saved before the secret became mandatory stay accepted until
+  // their owner adds one.
+  if (credentialsData.provider === "360dialog") {
     if (
       credentialsData.webhookSecret &&
       !verifyWhatsAppWebhookSecret({
@@ -58,7 +60,7 @@ export const handleProductionWebhookRequest = async ({
         message: "Invalid WhatsApp webhook secret",
       });
   } else if (
-    credentialsData?.appSecret &&
+    credentialsData.appSecret &&
     !verifyWhatsAppWebhookSignature({
       appSecret: credentialsData.appSecret,
       rawBody: body,
@@ -156,14 +158,14 @@ const getWhatsAppCredentialsData = async ({
   workspaceId: string;
 }) => {
   const credentials = await getCredentials(credentialsId, workspaceId);
-  if (!credentials) return;
+  if (credentials?.type !== "whatsApp")
+    throw new ORPCError("NOT_FOUND", {
+      message: "WhatsApp credentials not found",
+    });
 
-  const parsedData = whatsAppCredentialsDataSchema.safeParse(
+  return whatsAppCredentialsDataSchema.parse(
     await decrypt(credentials.data, credentials.iv),
   );
-  if (!parsedData.success) return;
-
-  return parsedData.data;
 };
 
 const parseWebhookBody = (body: string) => {

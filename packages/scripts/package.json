@@ -196,6 +196,12 @@
           "production": {}
         }
       },
+      "auditWhatsAppConnectionsWithoutSecret": {
+        "defaultConfiguration": "production",
+        "configurations": {
+          "production": {}
+        }
+      },
       "deleteChatSession": {
         "defaultConfiguration": "production",
         "configurations": {
@@ -279,6 +285,7 @@
     "searchResult": "bun run run:prod:mysql src/searchResult.ts",
     "inspectResult": "bun run run:prod:mysql src/inspectResult.ts",
     "inspectCredentials": "bun run run:prod:mysql src/inspectCredentials.ts",
+    "auditWhatsAppConnectionsWithoutSecret": "bun run run:prod:mysql src/auditWhatsAppConnectionsWithoutSecret.ts",
     "deleteChatSession": "bun run run:prod:mysql src/deleteChatSession.ts",
     "sendEmailCampaign": "bun run run:prod:mysql src/sendEmailCampaign.ts",
     "deleteResultsRange": "bun run run:prod:mysql src/deleteResultsRange.ts",

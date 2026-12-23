@@ -17,7 +17,7 @@ export const updateWhatsAppCredentialsInputSchema =
           .object({
             provider: z.literal("meta"),
             systemUserAccessToken: secret.optional(),
-            appSecret: secret.nullish(),
+            appSecret: secret.optional(),
             wabaId: z.string().trim().regex(/^\d+$/).nullish(),
           })
           .strict(),
@@ -25,7 +25,7 @@ export const updateWhatsAppCredentialsInputSchema =
           .object({
             provider: z.literal("360dialog"),
             apiKey: secret.optional(),
-            webhookSecret: secret.nullish(),
+            webhookSecret: secret.optional(),
           })
           .strict(),
       ]),
@@ -64,10 +64,7 @@ export const handleUpdateWhatsAppCredentials = async ({
             ...current,
             dialogPhoneNumberId,
             apiKey: changes.apiKey ?? current.apiKey,
-            webhookSecret:
-              changes.webhookSecret === undefined
-                ? current.webhookSecret
-                : (changes.webhookSecret ?? undefined),
+            webhookSecret: changes.webhookSecret ?? current.webhookSecret,
           },
         };
       }
@@ -76,10 +73,7 @@ export const handleUpdateWhatsAppCredentials = async ({
           ...current,
           systemUserAccessToken:
             changes.systemUserAccessToken ?? current.systemUserAccessToken,
-          appSecret:
-            changes.appSecret === undefined
-              ? current.appSecret
-              : (changes.appSecret ?? undefined),
+          appSecret: changes.appSecret ?? current.appSecret,
           wabaId:
             changes.wabaId === undefined
               ? current.wabaId

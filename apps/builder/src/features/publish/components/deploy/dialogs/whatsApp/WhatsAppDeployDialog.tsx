@@ -19,6 +19,7 @@ import { Select } from "@typebot.io/ui/components/Select";
 import { Switch } from "@typebot.io/ui/components/Switch";
 import { useOpenControls } from "@typebot.io/ui/hooks/useOpenControls";
 import { InformationSquareIcon } from "@typebot.io/ui/icons/InformationSquareIcon";
+import { TriangleAlertIcon } from "@typebot.io/ui/icons/TriangleAlertIcon";
 import { type JSX, useState } from "react";
 import { BasicNumberInput } from "@/components/inputs/BasicNumberInput";
 import { BasicSelect } from "@/components/inputs/BasicSelect";
@@ -28,11 +29,13 @@ import { ChangePlanDialog } from "@/features/billing/components/ChangePlanDialog
 import { PlanBadge } from "@/features/billing/components/PlanTag";
 import { hasProPerks } from "@/features/billing/helpers/hasProPerks";
 import { CredentialsDropdown } from "@/features/credentials/components/CredentialsDropdown";
+import { CredentialsUpdateDialog } from "@/features/credentials/components/CredentialsUpdateDialog";
 import { useTypebot } from "@/features/editor/providers/TypebotProvider";
 import { useWorkspace } from "@/features/workspace/WorkspaceProvider";
 import { orpc } from "@/lib/queryClient";
 import { PublishButton } from "../../../PublishButton";
 import type { DialogProps } from "../../DeployButton";
+import { useWhatsAppConnection } from "./useWhatsAppConnection";
 import { WhatsAppComparisonItem } from "./WhatsAppComparisonItem";
 import { WhatsAppCredentialsDialog } from "./WhatsAppCredentialsDialog";
 
@@ -58,7 +61,7 @@ export const WhatsAppDeployDialog = ({
   onClose,
 }: DialogProps): JSX.Element => {
   const { typebot, updateTypebot, isPublished } = useTypebot();
-  const { workspace } = useWorkspace();
+  const { workspace, currentUserMode } = useWorkspace();
   const {
     isOpen: isCredentialsDialogOpen,
     onOpen,
@@ -69,6 +72,7 @@ export const WhatsAppDeployDialog = ({
     onOpen: onChangePlanDialogOpen,
     onClose: onChangePlanDialogClose,
   } = useOpenControls();
+  const secretDialogControls = useOpenControls();
   const [isWebhookForwardingUrlInvalid, setIsWebhookForwardingUrlInvalid] =
     useState(false);
 
@@ -83,6 +87,12 @@ export const WhatsAppDeployDialog = ({
       enabled: isDefined(whatsAppCredentialsId),
     }),
   );
+
+  const { connection } = useWhatsAppConnection({
+    credentialsId: whatsAppCredentialsId ?? "",
+    scope: "workspace",
+    enabled: !!whatsAppCredentialsId && currentUserMode === "write",
+  });
 
   const toggleEnableWhatsApp = (isChecked: boolean) => {
     if (!phoneNumberData || !typebot) return;
@@ -341,6 +351,31 @@ export const WhatsAppDeployDialog = ({
                 isOpen={isChangePlanDialogOpen}
                 onClose={onChangePlanDialogClose}
                 excludedPlans={["STARTER"]}
+              />
+            </Alert.Action>
+          </Alert.Root>
+        )}
+        {whatsAppCredentialsId && connection && !connection.hasSecret && (
+          <Alert.Root variant="warning">
+            <TriangleAlertIcon />
+            <Alert.Description>
+              This number has no{" "}
+              {connection.provider === "meta" ? "app secret" : "webhook secret"}
+              , so its incoming messages are not verified.
+            </Alert.Description>
+            <Alert.Action>
+              <Button variant="secondary" onClick={secretDialogControls.onOpen}>
+                Add secret
+              </Button>
+              <CredentialsUpdateDialog
+                editingCredentials={{
+                  id: whatsAppCredentialsId,
+                  type: "whatsApp",
+                }}
+                scope="workspace"
+                isOpen={secretDialogControls.isOpen}
+                onSubmit={secretDialogControls.onClose}
+                onClose={secretDialogControls.onClose}
               />
             </Alert.Action>
           </Alert.Root>
