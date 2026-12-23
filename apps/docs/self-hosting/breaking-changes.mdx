@@ -16,6 +16,14 @@ Someone who signs in for the first time with an SSO provider is now refused if t
 
 Signing in with Facebook no longer opens an existing account that was never linked to it. These users have to use their usual login.
 
+SMTP credentials used by a Send email block can no longer point to a private server by default. To keep using an internal relay, add its exact hostname to `SSRF_ALLOWED_HOSTS` on both the builder and the viewer. See [User SMTP servers in the Send email block](./configuration#user-smtp-servers-in-the-send-email-block).
+
+A bot now only continues after a Payment block once Stripe confirms the payment. WhatsApp can't display the payment form, so bots stop at this block there. See [Payment confirmation](../editor/blocks/inputs/payment#payment-confirmation) and the [WhatsApp limitations](../deploy/whatsapp/overview#limitations).
+
+WhatsApp previews now start when the tester sends the first message. The API no longer accepts `to`: open the `startUrl` it returns instead. The `WHATSAPP_PREVIEW_TEMPLATE_NAME` and `WHATSAPP_PREVIEW_TEMPLATE_LANG` variables are no longer used.
+
+The deprecated `sendMessage` endpoints no longer return the logs of HTTP request and Send email blocks, nor the bot settings that visitors don't need. They also refuse to start a chat from an origin the bot doesn't allow.
+
 Adding a custom domain through the API now requires a workspace on the `PRO` plan or above, as in the Share tab. It otherwise answers with a `403` error. Domains already set on a bot keep working. If your workspace is on another plan, see [how to change it](./troubleshoot#my-workspace-is-showing-free-plan-and-200-chats-limit).
 
 If you set up MinIO from our Docker example before v3.21, anyone who can reach it can add, replace or delete public files. Updating Typebot doesn't change this: [secure your existing storage](./deploy/docker#secure-an-existing-storage).
