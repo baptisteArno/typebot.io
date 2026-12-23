@@ -2,10 +2,11 @@ import { TRPCError } from "@trpc/server";
 import { BubbleBlockType } from "@typebot.io/blocks-bubbles/constants";
 import { continueBotFlow } from "@typebot.io/bot-engine/continueBotFlow";
 import { assertOriginIsAllowed } from "@typebot.io/bot-engine/helpers/assertOriginIsAllowed";
+import { filterPotentiallySensitiveLogs } from "@typebot.io/bot-engine/logs/filterPotentiallySensitiveLogs";
 import { parseDynamicTheme } from "@typebot.io/bot-engine/parseDynamicTheme";
 import { saveStateToDatabase } from "@typebot.io/bot-engine/saveStateToDatabase";
 import {
-  chatReplySchema,
+  chatReplyV1Schema,
   sendMessageInputSchema,
 } from "@typebot.io/bot-engine/schemas/legacy/schema";
 import { startSession } from "@typebot.io/bot-engine/startSession";
@@ -32,7 +33,7 @@ export const sendMessageV1 = publicProcedure
     },
   })
   .input(sendMessageInputSchema)
-  .output(chatReplySchema)
+  .output(chatReplyV1Schema)
   .mutation(
     async ({
       input: { sessionId, message, startParams, clientLogs },
@@ -162,14 +163,24 @@ export const sendMessageV1 = publicProcedure
             ? {
                 id: typebot.id,
                 theme: typebot.theme,
-                settings: typebot.settings,
+                settings: {
+                  ...typebot.settings,
+                  metadata: {
+                    customHeadCode: clientSideActions?.find(
+                      (action) => action.type === "startPropsToInject",
+                    )?.startPropsToInject.customHeadCode,
+                  },
+                },
               }
             : undefined,
           messages,
           input,
           resultId,
           dynamicTheme,
-          logs,
+          logs:
+            startParams.isPreview || typeof startParams.typebot !== "string"
+              ? logs
+              : logs?.filter(filterPotentiallySensitiveLogs),
           clientSideActions,
         };
       } else {
@@ -232,7 +243,9 @@ export const sendMessageV1 = publicProcedure
           input,
           clientSideActions,
           dynamicTheme,
-          logs,
+          logs: newSessionState.typebotsQueue[0].resultId
+            ? logs?.filter(filterPotentiallySensitiveLogs)
+            : logs,
           lastMessageNewFormat,
         };
       }

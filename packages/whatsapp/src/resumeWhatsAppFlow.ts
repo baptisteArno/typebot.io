@@ -87,7 +87,16 @@ export const resumeWhatsAppFlow = async ({
       receivedPhoneNumberId: phoneNumberId,
     });
 
-  const session = await getSession(sessionId);
+  let session = await getSession(sessionId);
+  // `whatsApp` proves nothing here: resuming adds it to any state, whereas
+  // `expiryTimeout` is only set when a production WhatsApp session starts.
+  if (!isPreview && session?.state && !session.state.expiryTimeout) {
+    if (callFrom === "webhook")
+      throw new WhatsAppError(
+        "Webhook response targets a session not started from WhatsApp",
+      );
+    session = null;
+  }
   if (session && !session.state)
     throw new WhatsAppError("Session is empty. Most likely in reply state.");
 
