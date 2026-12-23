@@ -5,6 +5,8 @@ import { RejectedRequestORPCError } from "@typebot.io/config/orpc/RejectedReques
 import { decrypt } from "@typebot.io/credentials/decrypt";
 import { safeFetch } from "@typebot.io/lib/safeFetch";
 import { isNotEmpty } from "@typebot.io/lib/utils";
+import { resolveCredentialsBaseUrl } from "@typebot.io/openai-block/shared/resolveCredentialsBaseUrl";
+import { resolveSpeechBaseUrl } from "@typebot.io/openai-block/shared/resolveSpeechBaseUrl";
 import prisma from "@typebot.io/prisma";
 import type { User } from "@typebot.io/user/schemas";
 import {
@@ -19,13 +21,19 @@ import { isWriteWorkspaceForbidden } from "@/features/workspace/helpers/isWriteW
 export const listModelsInputSchema = z.object({
   credentialsId: z.string(),
   workspaceId: z.string(),
-  baseUrl: z.string(),
+  baseUrl: z.string().optional(),
   apiVersion: z.string().optional(),
   type: z.enum(["gpt", "tts"]),
 });
 
 export const handleListModels = async ({
-  input: { credentialsId, workspaceId, baseUrl, apiVersion, type },
+  input: {
+    credentialsId,
+    workspaceId,
+    baseUrl: blockBaseUrl,
+    apiVersion,
+    type,
+  },
   context: { user },
 }: {
   input: z.infer<typeof listModelsInputSchema>;
@@ -66,6 +74,18 @@ export const handleListModels = async ({
     credentials.iv,
   )) as OpenAICredentials["data"];
 
+  const resolvedBaseUrl = (
+    type === "tts" ? resolveSpeechBaseUrl : resolveCredentialsBaseUrl
+  )({
+    credentialsBaseUrl: data.baseUrl,
+    blockBaseUrl,
+  });
+  if (resolvedBaseUrl.error)
+    throw new RejectedRequestORPCError("BAD_REQUEST", {
+      message: resolvedBaseUrl.error,
+    });
+  const baseUrl = resolvedBaseUrl.baseUrl || defaultOpenAIOptions.baseUrl;
+
   const parsedBaseUrl = URL.canParse(baseUrl) ? new URL(baseUrl) : undefined;
   if (!parsedBaseUrl || !["http:", "https:"].includes(parsedBaseUrl.protocol))
     throw new RejectedRequestORPCError("BAD_REQUEST", {
@@ -74,7 +94,7 @@ export const handleListModels = async ({
 
   const config = {
     apiKey: data.apiKey,
-    baseURL: baseUrl ?? defaultOpenAIOptions.baseUrl,
+    baseURL: baseUrl,
     fetch: safeFetch,
     defaultHeaders: {
       "api-key": data.apiKey,

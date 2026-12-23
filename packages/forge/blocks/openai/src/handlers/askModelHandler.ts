@@ -18,43 +18,65 @@ import { maxToolCalls } from "../constants";
 import { isModelCompatibleWithVision } from "../helpers/isModelCompatibleWithVision";
 import { parseToolsForResponsesApi } from "../helpers/parseToolsForResponsesApi";
 import { splitMessageIntoResponsesApiInputItems } from "../helpers/splitMessageIntoResponsesApiInputItems";
+import { clearSavedVariables } from "../shared/clearSavedVariables";
+import { resolveCredentialsBaseUrl } from "../shared/resolveCredentialsBaseUrl";
 import { createSafeOpenAIClient } from "./createSafeOpenAIClient";
 
 export const askModelHandler = createActionHandler(askModel, {
   stream: {
-    run: async ({ credentials, options, variables, sessionStore }) => ({
-      stream: await createResponseStream({
-        apiKey: credentials.apiKey,
-        baseUrl: credentials.baseUrl ?? options.baseUrl,
-        apiVersion: options.apiVersion,
-        model: options.model,
-        message: options.message,
-        instructions: options.instructions,
-        responseIdVariableId: options.responseIdVariableId,
-        functions: options.functions,
-        fileSearchVectorStoreIds:
-          options.fileSearchVectorStoreIds?.filter(isDefined),
-        fileSearchMaxNumResults: options.fileSearchMaxNumResults,
-        fileSearchScoreThreshold: options.fileSearchScoreThreshold,
-        webSearchEnabled: options.webSearchEnabled,
-        codeInterpreterEnabled: options.codeInterpreterEnabled,
-        temperature: options.temperature,
-        responseMapping: options.responseMapping,
-        variables,
-        sessionStore,
-      }),
-    }),
+    canRun: ({ credentials, options }) =>
+      !resolveCredentialsBaseUrl({
+        credentialsBaseUrl: credentials.baseUrl,
+        blockBaseUrl: options.baseUrl,
+      }).error,
+    run: async ({ credentials, options, variables, sessionStore }) => {
+      const { baseUrl, error } = resolveCredentialsBaseUrl({
+        credentialsBaseUrl: credentials.baseUrl,
+        blockBaseUrl: options.baseUrl,
+      });
+      if (error) return { error: { description: error } };
+      return {
+        stream: await createResponseStream({
+          apiKey: credentials.apiKey,
+          baseUrl,
+          apiVersion: options.apiVersion,
+          model: options.model,
+          message: options.message,
+          instructions: options.instructions,
+          responseIdVariableId: options.responseIdVariableId,
+          functions: options.functions,
+          fileSearchVectorStoreIds:
+            options.fileSearchVectorStoreIds?.filter(isDefined),
+          fileSearchMaxNumResults: options.fileSearchMaxNumResults,
+          fileSearchScoreThreshold: options.fileSearchScoreThreshold,
+          webSearchEnabled: options.webSearchEnabled,
+          codeInterpreterEnabled: options.codeInterpreterEnabled,
+          temperature: options.temperature,
+          responseMapping: options.responseMapping,
+          variables,
+          sessionStore,
+        }),
+      };
+    },
   },
   server: async ({
-    credentials: { apiKey, baseUrl },
+    credentials: { apiKey, baseUrl: credentialsBaseUrl },
     options,
     variables,
     logs,
     sessionStore,
   }) => {
+    const { baseUrl, error } = resolveCredentialsBaseUrl({
+      credentialsBaseUrl,
+      blockBaseUrl: options.baseUrl,
+    });
+    if (error) {
+      clearSavedVariables(variables, askModel.getSetVariableIds?.(options));
+      return logs.add(error);
+    }
     const stream = await createResponseStream({
       apiKey,
-      baseUrl: baseUrl ?? options.baseUrl,
+      baseUrl,
       apiVersion: options.apiVersion,
       model: options.model,
       message: options.message,

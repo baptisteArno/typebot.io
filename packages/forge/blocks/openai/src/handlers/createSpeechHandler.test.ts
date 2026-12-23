@@ -67,7 +67,7 @@ const runCreateSpeechHandler = async ({
   const variables: { id: string; value: unknown }[] = [];
   const logs: unknown[] = [];
   await createSpeechHandler.server?.({
-    credentials: { apiKey: "sk-test" },
+    credentials: { apiKey: "sk-test", baseUrl },
     options: Object.assign(Object.create(null), {
       baseUrl,
       input: "Hello",

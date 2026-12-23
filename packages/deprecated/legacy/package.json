@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@typebot.io/lib": "workspace:*",
+    "@typebot.io/openai-block": "workspace:*",
     "openai": "4.81.0"
   },
   "scripts": {}

@@ -14,6 +14,7 @@ import type {
 import { decrypt } from "@typebot.io/credentials/decrypt";
 import { getCredentials } from "@typebot.io/credentials/getCredentials";
 import { isEmpty } from "@typebot.io/lib/utils";
+import { resolveCredentialsBaseUrl } from "@typebot.io/openai-block/shared/resolveCredentialsBaseUrl";
 import type { SessionStore } from "@typebot.io/runtime-session-store";
 import { parseVariableNumber } from "@typebot.io/variables/parseVariableNumber";
 import { getNextBlock } from "../../../../getNextBlock";
@@ -57,10 +58,16 @@ export const createChatCompletionOpenAI = async (
     console.error("Could not find credentials in database");
     return { outgoingEdgeId, logs: [noCredentialsError] };
   }
-  const { apiKey } = (await decrypt(
+  const { apiKey, baseUrl: credentialsBaseUrl } = (await decrypt(
     credentials.data,
     credentials.iv,
   )) as OpenAICredentials["data"];
+  const { baseUrl, error } = resolveCredentialsBaseUrl({
+    credentialsBaseUrl,
+    blockBaseUrl: options.baseUrl,
+  });
+  if (error)
+    return { outgoingEdgeId, logs: [{ status: "error", description: error }] };
 
   const { typebot } = newSessionState.typebotsQueue[0];
 
@@ -117,7 +124,7 @@ export const createChatCompletionOpenAI = async (
     messages,
     model: options.model ?? defaultOpenAIOptions.model,
     temperature,
-    baseUrl: options.baseUrl,
+    baseUrl,
     apiVersion: options.apiVersion,
   });
   if (!chatCompletion)

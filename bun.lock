@@ -138,6 +138,7 @@
         "@typebot.io/forge": "workspace:*",
         "@typebot.io/forge-repository": "workspace:*",
         "@typebot.io/lib": "workspace:*",
+        "@typebot.io/openai-block": "workspace:*",
         "@typebot.io/prisma": "workspace:*",
         "@typebot.io/radar": "workspace:*",
         "@typebot.io/results": "workspace:*",
@@ -587,6 +588,7 @@
       "version": "0.0.1",
       "dependencies": {
         "@typebot.io/lib": "workspace:*",
+        "@typebot.io/openai-block": "workspace:*",
         "openai": "4.81.0",
       },
     },

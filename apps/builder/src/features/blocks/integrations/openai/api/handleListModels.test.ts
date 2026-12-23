@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { blockBaseUrlError } from "@typebot.io/openai-block/shared/resolveCredentialsBaseUrl";
 import { WorkspaceRole } from "@typebot.io/prisma/enum";
 
 process.env.SKIP_ENV_CHECK = "true";
@@ -18,7 +19,7 @@ const { handleListModels } = await import("./handleListModels");
 
 const user = { id: "user-id", email: "user@example.com" };
 
-const listModels = (baseUrl: string) =>
+const listModels = (baseUrl?: string) =>
   handleListModels({
     input: {
       credentialsId: "credentials-id",
@@ -39,7 +40,14 @@ describe("handleListModels", () => {
   });
 
   it("answers 400 when the SSRF guard blocks the user's base URL", async () => {
-    const error = await listModels("http://127.0.0.1:1/v1").catch((err) => err);
+    decrypt.mockResolvedValue({
+      apiKey: "sk-user",
+      baseUrl: "http://127.0.0.1:1/v1",
+    });
+
+    const error = await listModels("https://other-provider.example/v1").catch(
+      (err) => err,
+    );
 
     expect(error).toBeInstanceOf(RejectedRequestORPCError);
     expect(error).toMatchObject({
@@ -52,8 +60,21 @@ describe("handleListModels", () => {
     "api.example.com/v1",
     "blob:https://api.openai.com/example",
   ])("answers 400 for a base URL that isn't an HTTP URL: %s", async (baseUrl) => {
-    await expect(listModels(baseUrl)).rejects.toMatchObject({
+    decrypt.mockResolvedValue({ apiKey: "sk-user", baseUrl });
+
+    await expect(listModels()).rejects.toMatchObject({
       code: "BAD_REQUEST",
+      message:
+        "Invalid base URL. Use a full URL such as https://api.openai.com/v1.",
+    });
+  });
+
+  it("refuses the base URL of the block when the OpenAI account has none", async () => {
+    await expect(
+      listModels("https://other-provider.example/v1"),
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: blockBaseUrlError,
     });
   });
 });

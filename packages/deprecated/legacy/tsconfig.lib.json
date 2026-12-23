@@ -14,9 +14,6 @@
       "path": "../../runtime-session-store/tsconfig.lib.json"
     },
     {
-      "path": "../../lib/tsconfig.lib.json"
-    },
-    {
       "path": "../../credentials/tsconfig.lib.json"
     },
     {
@@ -24,6 +21,12 @@
     },
     {
       "path": "../../blocks/integrations/tsconfig.lib.json"
+    },
+    {
+      "path": "../../forge/blocks/openai/tsconfig.lib.json"
+    },
+    {
+      "path": "../../lib/tsconfig.lib.json"
     }
   ]
 }

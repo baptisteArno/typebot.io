@@ -8,6 +8,7 @@ import { decrypt } from "@typebot.io/credentials/decrypt";
 import { getCredentials } from "@typebot.io/credentials/getCredentials";
 import { safeFetch } from "@typebot.io/lib/safeFetch";
 import { isNotEmpty } from "@typebot.io/lib/utils";
+import { resolveCredentialsBaseUrl } from "@typebot.io/openai-block/shared/resolveCredentialsBaseUrl";
 import type { SessionStore } from "@typebot.io/runtime-session-store";
 import { parseVariableNumber } from "@typebot.io/variables/parseVariableNumber";
 import { type ClientOptions, OpenAI } from "openai";
@@ -28,10 +29,18 @@ export const getOpenAIChatCompletionStream = async (
     console.error("Could not find credentials in database");
     return;
   }
-  const { apiKey } = (await decrypt(
+  const { apiKey, baseUrl: credentialsBaseUrl } = (await decrypt(
     credentials.data,
     credentials.iv,
   )) as OpenAICredentials["data"];
+  const { baseUrl, error } = resolveCredentialsBaseUrl({
+    credentialsBaseUrl,
+    blockBaseUrl: options.baseUrl,
+  });
+  if (error) {
+    console.error(error);
+    return;
+  }
 
   const { typebot } = state.typebotsQueue[0];
   const temperature = parseVariableNumber(
@@ -44,7 +53,7 @@ export const getOpenAIChatCompletionStream = async (
 
   const config = {
     apiKey,
-    baseURL: options.baseUrl,
+    baseURL: baseUrl,
     fetch: safeFetch,
     defaultHeaders: {
       "api-key": apiKey,

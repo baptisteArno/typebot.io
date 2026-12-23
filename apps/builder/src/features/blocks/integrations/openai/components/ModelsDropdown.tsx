@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { defaultOpenAIOptions } from "@typebot.io/blocks-integrations/openai/constants";
 import { BasicSelect } from "@/components/inputs/BasicSelect";
 import { useWorkspace } from "@/features/workspace/WorkspaceProvider";
 import { orpc } from "@/lib/queryClient";
@@ -27,7 +26,7 @@ export const ModelsDropdown = ({
     orpc.openAI.listModels.queryOptions({
       input: {
         credentialsId,
-        baseUrl: baseUrl ?? defaultOpenAIOptions.baseUrl,
+        baseUrl,
         workspaceId: workspace?.id as string,
         apiVersion,
         type,

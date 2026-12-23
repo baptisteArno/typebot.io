@@ -18,30 +18,48 @@ import {
 } from "../actions/askAssistant";
 import { isModelCompatibleWithVision } from "../helpers/isModelCompatibleWithVision";
 import { splitUserTextMessageIntoOpenAIBlocks } from "../helpers/splitUserTextMessageIntoOpenAIBlocks";
+import { clearSavedVariables } from "../shared/clearSavedVariables";
+import { resolveCredentialsBaseUrl } from "../shared/resolveCredentialsBaseUrl";
 import { createSafeOpenAIClient } from "./createSafeOpenAIClient";
 
 export const askAssistantHandler = createActionHandler(askAssistant, {
   stream: {
-    run: async ({ credentials, options, variables, sessionStore }) => ({
-      stream: await createAssistantStream({
-        apiKey: credentials.apiKey,
-        assistantId: options.assistantId,
-        message: options.message,
-        baseUrl: credentials.baseUrl ?? options.baseUrl,
-        apiVersion: options.apiVersion,
-        threadVariableId: options.threadVariableId,
-        variables,
-        functions: options.functions,
-        responseMapping: options.responseMapping,
-        additionalInstructions: options.additionalInstructions,
-        sessionStore,
-      }),
-    }),
+    canRun: ({ credentials, options }) =>
+      !resolveCredentialsBaseUrl({
+        credentialsBaseUrl: credentials.baseUrl,
+        blockBaseUrl: options.baseUrl,
+      }).error,
+    run: async ({ credentials, options, variables, sessionStore }) => {
+      const { baseUrl, error } = resolveCredentialsBaseUrl({
+        credentialsBaseUrl: credentials.baseUrl,
+        blockBaseUrl: options.baseUrl,
+      });
+      if (error) return { error: { description: error } };
+      return {
+        stream: await createAssistantStream({
+          apiKey: credentials.apiKey,
+          assistantId: options.assistantId,
+          message: options.message,
+          baseUrl,
+          apiVersion: options.apiVersion,
+          threadVariableId: options.threadVariableId,
+          variables,
+          functions: options.functions,
+          responseMapping: options.responseMapping,
+          additionalInstructions: options.additionalInstructions,
+          sessionStore,
+        }),
+      };
+    },
   },
   server: async ({
-    credentials: { apiKey },
-    options: {
-      baseUrl,
+    credentials: { apiKey, baseUrl: credentialsBaseUrl },
+    options,
+    variables,
+    logs,
+    sessionStore,
+  }) => {
+    const {
       apiVersion,
       assistantId,
       message,
@@ -50,11 +68,15 @@ export const askAssistantHandler = createActionHandler(askAssistant, {
       threadVariableId,
       functions,
       additionalInstructions,
-    },
-    variables,
-    logs,
-    sessionStore,
-  }) => {
+    } = options;
+    const { baseUrl, error } = resolveCredentialsBaseUrl({
+      credentialsBaseUrl,
+      blockBaseUrl: options.baseUrl,
+    });
+    if (error) {
+      clearSavedVariables(variables, askAssistant.getSetVariableIds?.(options));
+      return logs.add(error);
+    }
     const stream = await createAssistantStream({
       apiKey,
       assistantId,
@@ -320,9 +342,15 @@ export const fetchAssistantsHandler = createFetcherHandler(
         data: [],
       };
 
+    const { baseUrl, error } = resolveCredentialsBaseUrl({
+      credentialsBaseUrl: credentials.baseUrl,
+      blockBaseUrl: options.baseUrl,
+    });
+    if (error) return { error: { description: error } };
+
     const config = {
       apiKey: credentials.apiKey,
-      baseURL: credentials.baseUrl ?? options.baseUrl,
+      baseURL: baseUrl,
       defaultHeaders: {
         "api-key": credentials.apiKey,
       },
@@ -369,9 +397,15 @@ export const fetchAssistantFunctionsHandler = createFetcherHandler(
         data: [],
       };
 
+    const { baseUrl, error } = resolveCredentialsBaseUrl({
+      credentialsBaseUrl: credentials.baseUrl,
+      blockBaseUrl: options.baseUrl,
+    });
+    if (error) return { error: { description: error } };
+
     const config = {
       apiKey: credentials.apiKey,
-      baseURL: credentials.baseUrl ?? options.baseUrl,
+      baseURL: baseUrl,
       defaultHeaders: {
         "api-key": credentials.apiKey,
       },

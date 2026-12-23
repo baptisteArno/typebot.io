@@ -2,10 +2,11 @@ import { createActionHandler } from "@typebot.io/forge";
 import { Effect, Result } from "effect";
 import { createSpeech } from "../actions/createSpeech";
 import { createOpenAISpeechUrl } from "../shared/createOpenAISpeechUrl";
+import { resolveSpeechBaseUrl } from "../shared/resolveSpeechBaseUrl";
 
 export const createSpeechHandler = createActionHandler(createSpeech, {
   server: async ({
-    credentials: { apiKey },
+    credentials: { apiKey, baseUrl: credentialsBaseUrl },
     options,
     variables,
     logs,
@@ -28,12 +29,20 @@ export const createSpeechHandler = createActionHandler(createSpeech, {
       clearSavedUrl();
       return logs.add("Create speech voice is empty");
     }
+    const { baseUrl, error } = resolveSpeechBaseUrl({
+      credentialsBaseUrl,
+      blockBaseUrl: options.baseUrl,
+    });
+    if (error) {
+      clearSavedUrl();
+      return logs.add(error);
+    }
 
     const speechUrlResult = await Effect.runPromise(
       createOpenAISpeechUrl({
         uploadTemporaryFile,
         apiKey,
-        baseUrl: options.baseUrl,
+        baseUrl,
         apiVersion: options.apiVersion,
         model: options.model,
         voice: options.voice,

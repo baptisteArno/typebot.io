@@ -76,6 +76,13 @@ export type ActionHandler<
    * Used to stream a text bubble. Will only be used if the block following the integration block is a text bubble containing the variable returned by `getStreamVariableId`.
    */
   stream?: {
+    /**
+     * When it returns false, `server` runs instead, so that it can log the reason and let the chat continue.
+     */
+    canRun?: (params: {
+      credentials: CredentialsFromAuthDef<Auth>;
+      options: z.infer<BaseOptions> & z.infer<Options>;
+    }) => boolean;
     run: (params: {
       credentials: CredentialsFromAuthDef<Auth>;
       options: WithoutVariables<z.infer<BaseOptions> & z.infer<Options>>;

@@ -57,13 +57,13 @@
       "path": "../../packages/blocks/fileInput"
     },
     {
-      "path": "../../packages/blocks/webhook"
-    },
-    {
       "path": "../../packages/workspaces"
     },
     {
       "path": "../../packages/whatsapp"
+    },
+    {
+      "path": "../../packages/blocks/webhook"
     },
     {
       "path": "../../packages/user"
@@ -163,6 +163,9 @@
     },
     {
       "path": "../../packages/prisma"
+    },
+    {
+      "path": "../../packages/forge/blocks/openai"
     },
     {
       "path": "../../packages/lib"

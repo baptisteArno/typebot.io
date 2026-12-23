@@ -1,4 +1,5 @@
 import { defaultOpenAIOptions, retiredSpeechModels } from "../constants";
+import { isOpenAIApiBaseUrl } from "./isOpenAIApiBaseUrl";
 
 // The Realtime API only serves OpenAI's own origin: a custom base URL, such as
 // Azure or an OpenAI-compatible server, keeps the Speech API and its model.
@@ -14,9 +15,3 @@ export const getOpenAIRealtimeSpeechModel = ({
   if (!model || retiredSpeechModels.includes(model))
     return defaultOpenAIOptions.speechModel;
 };
-
-const openAIApiOrigin = "https://api.openai.com";
-
-const isOpenAIApiBaseUrl = (baseUrl?: string) =>
-  !baseUrl ||
-  (URL.canParse(baseUrl) && new URL(baseUrl).origin === openAIApiOrigin);

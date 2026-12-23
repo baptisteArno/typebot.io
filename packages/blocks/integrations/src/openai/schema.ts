@@ -132,6 +132,7 @@ export const openAICredentialsSchema = z
     type: z.literal("openai"),
     data: z.object({
       apiKey: z.string(),
+      baseUrl: z.string().optional(),
     }),
   })
   .merge(

@@ -5,19 +5,33 @@ import { isNotEmpty } from "@typebot.io/lib/utils";
 import type { ClientOptions } from "openai";
 import { toFile } from "openai";
 import { createTranscription } from "../actions/createTranscription";
+import { resolveCredentialsBaseUrl } from "../shared/resolveCredentialsBaseUrl";
 import { createSafeOpenAIClient } from "./createSafeOpenAIClient";
 
 export const createTranscriptionHandler = createActionHandler(
   createTranscription,
   {
-    server: async ({ credentials: { apiKey }, options, variables, logs }) => {
+    server: async ({
+      credentials: { apiKey, baseUrl: credentialsBaseUrl },
+      options,
+      variables,
+      logs,
+    }) => {
       if (!options.url) return logs.add("Audio URL is empty");
       if (!options.transcriptionVariableId)
         return logs.add("Missing transcription variable");
+      const { baseUrl, error } = resolveCredentialsBaseUrl({
+        credentialsBaseUrl,
+        blockBaseUrl: options.baseUrl,
+      });
+      if (error) {
+        variables.set([{ id: options.transcriptionVariableId, value: null }]);
+        return logs.add(error);
+      }
 
       const config = {
         apiKey,
-        baseURL: options.baseUrl,
+        baseURL: baseUrl,
         defaultHeaders: {
           "api-key": apiKey,
         },

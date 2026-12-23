@@ -1,5 +1,6 @@
-import { afterAll, afterEach, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, expect, mock, test } from "bun:test";
 import { sessionStateSchema } from "@typebot.io/chat-session/schemas";
+import { blockBaseUrlError } from "@typebot.io/openai-block/shared/resolveCredentialsBaseUrl";
 import { withSessionStore } from "@typebot.io/runtime-session-store";
 
 process.env.SKIP_ENV_CHECK = "true";
@@ -7,10 +8,11 @@ mock.module("@typebot.io/credentials/getCredentials", () => ({
   getCredentials: async () => ({ data: "encrypted", iv: "iv" }),
 }));
 mock.module("@typebot.io/credentials/decrypt", () => ({
-  decrypt: async () => ({ apiKey: "sk-test" }),
+  decrypt: async () => storedCredentials,
 }));
 const { createSpeechOpenAI } = await import("./createSpeechOpenAI");
 
+let storedCredentials: { apiKey: string; baseUrl?: string };
 let requestCount = 0;
 const speechServer = Bun.serve({
   hostname: "127.0.0.1",
@@ -21,8 +23,12 @@ const speechServer = Bun.serve({
   },
 });
 
-afterEach(() => {
+beforeEach(() => {
   requestCount = 0;
+  storedCredentials = {
+    apiKey: "sk-test",
+    baseUrl: `http://127.0.0.1:${speechServer.port}/v1`,
+  };
 });
 
 afterAll(() => {
@@ -63,13 +69,27 @@ test("doesn't generate speech for an input whose variables are empty", async () 
   ).toContainEqual({ id: "audio-url", name: "Audio URL", value: null });
 });
 
+test("refuses the base URL of the block when the OpenAI account has none", async () => {
+  storedCredentials = { apiKey: "sk-test" };
+
+  const response = await runCreateSpeech({ input: "Hello" });
+
+  expect(response.logs).toEqual([
+    { status: "error", description: blockBaseUrlError },
+  ]);
+  expect(response.outgoingEdgeId).toBe("next-edge");
+  expect(
+    response.newSessionState?.typebotsQueue[0]?.typebot.variables,
+  ).toContainEqual({ id: "audio-url", name: "Audio URL", value: null });
+});
+
 const runCreateSpeech = ({ input }: { input: string }) =>
   withSessionStore("legacy-create-speech-test", (sessionStore) =>
     createSpeechOpenAI(
       {
         task: "Create speech",
         credentialsId: "openai",
-        baseUrl: `http://127.0.0.1:${speechServer.port}/v1`,
+        baseUrl: "https://other-provider.example/v1",
         input,
         voice: "alloy",
         saveUrlInVariableId: "audio-url",

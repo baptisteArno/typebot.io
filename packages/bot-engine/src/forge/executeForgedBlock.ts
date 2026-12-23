@@ -145,7 +145,12 @@ export const executeForgedBlock = async (
       action.getStreamVariableId?.(block.options),
     ) &&
     state.isStreamEnabled &&
-    !state.whatsApp
+    !state.whatsApp &&
+    (handler.stream.canRun?.({
+      credentials: credentialsData,
+      options: block.options,
+    }) ??
+      true)
   ) {
     return {
       outgoingEdgeId: block.outgoingEdgeId,

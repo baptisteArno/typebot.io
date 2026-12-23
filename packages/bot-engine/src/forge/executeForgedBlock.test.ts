@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
 import { sessionStateSchema } from "@typebot.io/chat-session/schemas";
 import { forgedBlockSchema } from "@typebot.io/forge-repository/schemas";
+import { blockBaseUrlError } from "@typebot.io/openai-block/shared/resolveCredentialsBaseUrl";
 import { SessionStore } from "@typebot.io/runtime-session-store";
 
 const credentialsFindUnique = mock();
@@ -157,6 +158,33 @@ describe("executeForgedBlock", () => {
       { type: "stream", expectsDedicatedReply: true, stream: true },
     ]);
   });
+
+  it("logs the reason and lets the chat continue instead of streaming when the block names another provider", async () => {
+    credentialsFindUnique.mockResolvedValueOnce({
+      type: "openai",
+      workspaceId: "workspace",
+      data: "encrypted",
+      iv: "iv",
+    });
+    const chatCompletionBlock = buildChatCompletionBlock({
+      credentialsId: "openai-account",
+      baseUrl: "https://other-provider.example/v1",
+    });
+
+    const response = await executeForgedBlock(chatCompletionBlock, {
+      state: buildStreamingStateAfterPreviousRun(chatCompletionBlock),
+      sessionStore: new SessionStore(),
+    });
+
+    expect(response.clientSideActions).toEqual([]);
+    expect(response.outgoingEdgeId).toBe("next");
+    expect(response.logs).toEqual([
+      { status: "error", description: blockBaseUrlError },
+    ]);
+    expect(
+      response.newSessionState?.typebotsQueue[0].typebot.variables[0].value,
+    ).toBeNull();
+  });
 });
 
 const buildStateAfterPreviousRun = () =>
@@ -186,8 +214,10 @@ const buildStateAfterPreviousRun = () =>
 
 const buildChatCompletionBlock = ({
   credentialsId,
+  baseUrl,
 }: {
   credentialsId: string | undefined;
+  baseUrl?: string;
 }) =>
   forgedBlockSchema.parse({
     id: "chat",
@@ -196,6 +226,7 @@ const buildChatCompletionBlock = ({
     options: {
       action: "Create chat completion",
       credentialsId,
+      baseUrl,
       model: "gpt-4o-mini",
       messages: [{ role: "user", content: "Bonjour" }],
       responseMapping: [

@@ -7,6 +7,7 @@ import type { SessionState } from "@typebot.io/chat-session/schemas";
 import { decrypt } from "@typebot.io/credentials/decrypt";
 import { getCredentials } from "@typebot.io/credentials/getCredentials";
 import { createOpenAISpeechUrl } from "@typebot.io/openai-block/shared/createOpenAISpeechUrl";
+import { resolveSpeechBaseUrl } from "@typebot.io/openai-block/shared/resolveSpeechBaseUrl";
 import type { SessionStore } from "@typebot.io/runtime-session-store";
 import { parseVariables } from "@typebot.io/variables/parseVariables";
 import { Effect, Result } from "effect";
@@ -89,16 +90,26 @@ export const createSpeechOpenAI = async (
       logs: [noCredentialsError],
     };
   }
-  const { apiKey } = (await decrypt(
+  const { apiKey, baseUrl: credentialsBaseUrl } = (await decrypt(
     credentials.data,
     credentials.iv,
   )) as OpenAICredentials["data"];
+  const { baseUrl, error } = resolveSpeechBaseUrl({
+    credentialsBaseUrl,
+    blockBaseUrl: options.baseUrl,
+  });
+  if (error)
+    return {
+      outgoingEdgeId,
+      newSessionState: saveSpeechUrl(null),
+      logs: [{ status: "error", description: error }],
+    };
 
   const speechUrlResult = await Effect.runPromise(
     createOpenAISpeechUrl({
       uploadTemporaryFile: uploadTemporaryFile(state),
       apiKey,
-      baseUrl: options.baseUrl ?? defaultOpenAIOptions.baseUrl,
+      baseUrl: baseUrl ?? defaultOpenAIOptions.baseUrl,
       apiVersion: options.apiVersion,
       model: options.model,
       voice: options.voice,

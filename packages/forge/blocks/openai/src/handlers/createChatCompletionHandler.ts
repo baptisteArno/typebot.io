@@ -3,13 +3,15 @@ import { runChatCompletionStream } from "@typebot.io/ai/runChatCompletionStream"
 import { createActionHandler } from "@typebot.io/forge";
 import { createChatCompletion } from "../actions/createChatCompletion";
 import { isModelCompatibleWithVision } from "../helpers/isModelCompatibleWithVision";
+import { clearSavedVariables } from "../shared/clearSavedVariables";
+import { resolveCredentialsBaseUrl } from "../shared/resolveCredentialsBaseUrl";
 import { createOpenAIChatLanguageModel } from "./createOpenAIChatLanguageModel";
 
 export const createChatCompletionHandler = createActionHandler(
   createChatCompletion,
   {
     server: async ({
-      credentials: { apiKey, baseUrl },
+      credentials: { apiKey, baseUrl: credentialsBaseUrl },
       options,
       variables,
       logs,
@@ -19,11 +21,22 @@ export const createChatCompletionHandler = createActionHandler(
       const modelName = options.model?.trim();
       if (!modelName) return logs.add("No model provided");
       if (!options.messages) return logs.add("No messages provided");
+      const { baseUrl, error } = resolveCredentialsBaseUrl({
+        credentialsBaseUrl,
+        blockBaseUrl: options.baseUrl,
+      });
+      if (error) {
+        clearSavedVariables(
+          variables,
+          createChatCompletion.getSetVariableIds?.(options),
+        );
+        return logs.add(error);
+      }
 
       await runChatCompletion({
         model: createOpenAIChatLanguageModel({
           apiKey,
-          baseUrl: baseUrl ?? options.baseUrl,
+          baseUrl,
           modelName,
         }),
         variables,
@@ -37,8 +50,13 @@ export const createChatCompletionHandler = createActionHandler(
       });
     },
     stream: {
+      canRun: ({ credentials, options }) =>
+        !resolveCredentialsBaseUrl({
+          credentialsBaseUrl: credentials.baseUrl,
+          blockBaseUrl: options.baseUrl,
+        }).error,
       run: async ({
-        credentials: { apiKey, baseUrl },
+        credentials: { apiKey, baseUrl: credentialsBaseUrl },
         options,
         variables,
         sessionStore,
@@ -66,11 +84,16 @@ export const createChatCompletionHandler = createActionHandler(
               context,
             },
           };
+        const { baseUrl, error } = resolveCredentialsBaseUrl({
+          credentialsBaseUrl,
+          blockBaseUrl: options.baseUrl,
+        });
+        if (error) return { error: { description: error, context } };
 
         return runChatCompletionStream({
           model: createOpenAIChatLanguageModel({
             apiKey,
-            baseUrl: baseUrl ?? options.baseUrl,
+            baseUrl,
             modelName,
           }),
           variables,

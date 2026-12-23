@@ -1,7 +1,4 @@
-import {
-  defaultOpenAIOptions,
-  openAITasks,
-} from "@typebot.io/blocks-integrations/openai/constants";
+import { openAITasks } from "@typebot.io/blocks-integrations/openai/constants";
 import type {
   ChatCompletionOpenAIOptions,
   CreateImageOpenAIOptions,
@@ -52,21 +49,12 @@ export const OpenAISettings = ({
     onOptionsChange(buildOptionsForTask(task, baseOptions));
   };
 
-  const updateBaseUrl = (baseUrl: string) => {
-    onOptionsChange({
-      ...baseOptions,
-      baseUrl,
-    });
-  };
-
   const updateApiVersion = (apiVersion: string) => {
     onOptionsChange({
       ...baseOptions,
       apiVersion,
     });
   };
-
-  const baseUrl = options?.baseUrl ?? defaultOpenAIOptions.baseUrl;
 
   return (
     <div className="flex flex-col gap-2">
@@ -94,21 +82,12 @@ export const OpenAISettings = ({
               <Accordion.Trigger>Customize provider</Accordion.Trigger>
               <Accordion.Panel>
                 <Field.Root>
-                  <Field.Label>Base URL</Field.Label>
+                  <Field.Label>API version</Field.Label>
                   <DebouncedTextInputWithVariablesButton
-                    defaultValue={baseUrl}
-                    onValueChange={updateBaseUrl}
+                    defaultValue={options.apiVersion}
+                    onValueChange={updateApiVersion}
                   />
                 </Field.Root>
-                {baseUrl !== defaultOpenAIOptions.baseUrl && (
-                  <Field.Root>
-                    <Field.Label>API version</Field.Label>
-                    <DebouncedTextInputWithVariablesButton
-                      defaultValue={options.apiVersion}
-                      onValueChange={updateApiVersion}
-                    />
-                  </Field.Root>
-                )}
               </Accordion.Panel>
             </Accordion.Item>
           </Accordion.Root>
