@@ -98,6 +98,9 @@ it.skipIf(!ports)(
     const { retryFileDeletions } = await import(
       "@typebot.io/results/retryFileDeletions"
     );
+    const { recordFileDeletionAttempt } = await import(
+      "@typebot.io/results/recordFileDeletionAttempt"
+    );
     const { withUploadOwner } = await import(
       "@typebot.io/typebot/helpers/withUploadOwner"
     );
@@ -302,16 +305,43 @@ it.skipIf(!ports)(
       `private/tmp/${root}results-exports/${resultsExportVersion}--typebot-test.csv`,
     ];
     for (const b of buckets) await put(b, current);
+    const pending = () =>
+      prisma.pendingFileDeletion.findFirstOrThrow({ where: { typebotId } });
+    const firstAttempt = await pending();
+    expect(firstAttempt.recheck).toBe(false);
+    const beforeSuccess = Date.now();
     await handleDeleteResults({ input, context });
     for (const b of buckets)
       expect(await names(b)).toEqual([...assets, ...other, ...current].sort());
 
+    // Both workers saw the initial attempt. A stale completion must not
+    // shorten the hour allowed for in-flight uploads or consume the recheck.
+    const scheduled = await pending();
+    expect(scheduled.recheck).toBe(true);
+    expect(scheduled.nextAttemptAt.getTime()).toBeGreaterThanOrEqual(
+      beforeSuccess + 60 * 60_000,
+    );
+    await recordFileDeletionAttempt([firstAttempt], "failure");
+    await recordFileDeletionAttempt([firstAttempt], "success");
+    expect(await pending()).toEqual(scheduled);
     await put(bucket, stale);
+    expect(await retryFileDeletions()).toBe(0);
+    expect(await names(bucket)).toContain(stale[0]);
+    await prisma.pendingFileDeletion.updateMany({
+      where: { typebotId, recheck: true },
+      data: { nextAttemptAt: new Date(0) },
+    });
+    const due = await pending();
+    await recordFileDeletionAttempt([due], "failure");
+    const postponed = await pending();
+    await recordFileDeletionAttempt([due], "success");
+    expect(await pending()).toEqual(postponed);
     await prisma.pendingFileDeletion.updateMany({
       where: { typebotId, recheck: true },
       data: { nextAttemptAt: new Date(0) },
     });
     await retryFileDeletions();
+    await recordFileDeletionAttempt([due], "failure");
     expect(await names(bucket)).toEqual(
       [...assets, ...other, ...current].sort(),
     );

@@ -4,6 +4,7 @@ import prisma from "@typebot.io/prisma";
 import { hasFileDeletionSchema } from "@typebot.io/prisma/hasFileDeletionSchema";
 import { z } from "zod";
 import { checkFileDeletionHold } from "./checkFileDeletionHold";
+import { recordFileDeletionAttempt } from "./recordFileDeletionAttempt";
 
 export const retryFileDeletions = async (target?: {
   typebotId: string;
@@ -28,8 +29,6 @@ export const retryFileDeletions = async (target?: {
   );
   for (const jobs of groups.values()) {
     const { workspaceId, typebotId } = jobs[0];
-    const ids = jobs.map(({ id }) => id);
-    const where = { id: { in: ids }, recheck: jobs[0].recheck };
     try {
       checkFileDeletionHold(workspaceId);
       const expectedStores = z
@@ -54,24 +53,10 @@ export const retryFileDeletions = async (target?: {
       );
       if (outcomes.some((outcome) => outcome.status === "rejected"))
         throw new Error("Storage cleanup failed");
-      // Re-list after older signed URLs expire and in-flight writes settle,
-      // including uploads whose process died before the post-write check.
-      if (jobs[0].recheck)
-        await prisma.pendingFileDeletion.deleteMany({ where });
-      else
-        await prisma.pendingFileDeletion.updateMany({
-          where,
-          data: {
-            recheck: true,
-            nextAttemptAt: new Date(Date.now() + 60 * 60_000),
-          },
-        });
+      await recordFileDeletionAttempt(jobs, "success");
     } catch {
       failed = true;
-      await prisma.pendingFileDeletion.updateMany({
-        where,
-        data: { nextAttemptAt: new Date(Date.now() + 5 * 60_000) },
-      });
+      await recordFileDeletionAttempt(jobs, "failure");
     }
   }
   if (failed) throw new Error("File deletion pending. Retry cleanup.");
