@@ -23,7 +23,7 @@ export const JumpNodeBody = ({ options }: Props) => {
     const blockIndex = group.blocks.findIndex(byId(options.blockId));
     return {
       groupTitle: group.title,
-      blockIndex: blockIndex >= 0 ? blockIndex + 1 : undefined,
+      blockIndex,
       isBlockMissing: Boolean(options.blockId) && blockIndex < 0,
     };
   }, [options?.groupId, options?.blockId, typebot?.groups]);
@@ -34,7 +34,7 @@ export const JumpNodeBody = ({ options }: Props) => {
       Jump to <Badge colorScheme="purple">{groupTitle}</Badge>{" "}
       {isDefined(blockIndex) && blockIndex >= 0 ? (
         <>
-          at block <Badge colorScheme="purple">{blockIndex}</Badge>
+          at block <Badge colorScheme="purple">{blockIndex + 1}</Badge>
         </>
       ) : null}
       {isBlockMissing ? (
