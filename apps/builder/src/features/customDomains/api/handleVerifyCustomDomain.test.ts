@@ -7,6 +7,7 @@ import {
   it,
   mock,
 } from "bun:test";
+import { Plan } from "@typebot.io/prisma/enum";
 
 const workspaceFindFirst = mock();
 const fetchMock = mock();
@@ -109,6 +110,18 @@ describe("handleVerifyCustomDomain", () => {
       "GET https://api.vercel.com/v9/projects/viewer-project/domains/owned.example.com?teamId=team-id",
       "GET https://api.vercel.com/v6/domains/owned.example.com/config?teamId=team-id",
     ]);
+  });
+
+  it("verifies a domain of a workspace that is no longer on the Pro plan", async () => {
+    workspaceFindFirst.mockResolvedValue({
+      plan: Plan.FREE,
+      members: [{ userId: "user-id", role: "ADMIN" }],
+      customDomains: [{ name: "owned.example.com" }],
+    });
+
+    await expect(verify("owned.example.com")).resolves.toMatchObject({
+      status: "Valid Configuration",
+    });
   });
 
   it("verifies a pending domain of the workspace", async () => {

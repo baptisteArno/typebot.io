@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { Plan } from "@typebot.io/prisma/enum";
 
 const workspaceFindFirst = mock();
 const customDomainDeleteMany = mock();
@@ -89,6 +90,21 @@ describe("handleDeleteCustomDomain", () => {
         workspaceId: "workspace-id",
       },
     });
+  });
+
+  it("deletes a domain of a workspace that is no longer on the Pro plan", async () => {
+    workspaceFindFirst.mockResolvedValue({
+      plan: Plan.FREE,
+      members: [{ userId: "user-id", role: "ADMIN" }],
+      customDomains: [{ name: "owned.example.com" }],
+    });
+
+    await expect(
+      handleDeleteCustomDomain({
+        input: { workspaceId: "workspace-id", name: "owned.example.com" },
+        context: { user: { id: "user-id" } },
+      }),
+    ).resolves.toEqual({ message: "success" });
   });
 
   it("deletes a domain registered with uppercase letters from its listed name", async () => {

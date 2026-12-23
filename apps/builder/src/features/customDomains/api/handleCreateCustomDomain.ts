@@ -7,6 +7,7 @@ import { trackEvents } from "@typebot.io/telemetry/trackEvents";
 import type { User } from "@typebot.io/user/schemas";
 import { HTTPError } from "ky";
 import { z } from "zod";
+import { hasProPerks } from "@/features/billing/helpers/hasProPerks";
 import { isWriteWorkspaceForbidden } from "@/features/workspace/helpers/isWriteWorkspaceForbidden";
 
 export const createCustomDomainInputSchema = z.object({
@@ -32,6 +33,7 @@ export const handleCreateCustomDomain = async ({
   const workspace = await prisma.workspace.findFirst({
     where: { id: workspaceId },
     select: {
+      plan: true,
       members: {
         select: {
           userId: true,
@@ -43,6 +45,12 @@ export const handleCreateCustomDomain = async ({
 
   if (!workspace || isWriteWorkspaceForbidden(workspace, user))
     throw new ORPCError("NOT_FOUND", { message: "Workspace not found" });
+
+  if (!hasProPerks(workspace))
+    throw new ORPCError("FORBIDDEN", {
+      message:
+        "Custom domains require the Pro plan or above. Upgrade your workspace to add one",
+    });
 
   if (!customDomainSchema.shape.name.safeParse(name).success)
     throw new ORPCError("BAD_REQUEST", {

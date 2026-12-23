@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { Plan } from "@typebot.io/prisma/enum";
 
 const workspaceFindFirst = mock();
 const customDomainFindFirst = mock();
@@ -31,13 +32,22 @@ mock.module("@typebot.io/telemetry/trackEvents", () => ({
 const { createCustomDomainInputSchema, handleCreateCustomDomain } =
   await import("./handleCreateCustomDomain");
 
-const create = (name: string) =>
+const create = (name: string, userId = "user-id") =>
   handleCreateCustomDomain({
     input: createCustomDomainInputSchema.parse({
       workspaceId: "workspace-id",
       name,
     }),
-    context: { user: { id: "user-id" } },
+    context: { user: { id: userId } },
+  });
+
+const mockWorkspacePlan = (plan: Plan) =>
+  workspaceFindFirst.mockResolvedValue({
+    plan,
+    members: [
+      { userId: "user-id", role: "ADMIN" },
+      { userId: "guest-id", role: "GUEST" },
+    ],
   });
 
 describe("handleCreateCustomDomain", () => {
@@ -47,9 +57,7 @@ describe("handleCreateCustomDomain", () => {
     customDomainCreate.mockReset();
     kyPost.mockReset();
 
-    workspaceFindFirst.mockResolvedValue({
-      members: [{ userId: "user-id", role: "ADMIN" }],
-    });
+    mockWorkspacePlan(Plan.PRO);
     customDomainFindFirst.mockResolvedValue(null);
     customDomainCreate.mockImplementation(async ({ data }) => data);
     kyPost.mockResolvedValue({});
@@ -68,6 +76,38 @@ describe("handleCreateCustomDomain", () => {
     });
     expect(kyPost).not.toHaveBeenCalled();
     expect(customDomainCreate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    Plan.FREE,
+    Plan.STARTER,
+  ])("refuses a new domain on the %s plan and says to upgrade", async (plan) => {
+    mockWorkspacePlan(plan);
+
+    await expect(create("bots.example.com")).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      message:
+        "Custom domains require the Pro plan or above. Upgrade your workspace to add one",
+    });
+    expect(kyPost).not.toHaveBeenCalled();
+    expect(customDomainCreate).not.toHaveBeenCalled();
+  });
+
+  it("does not tell a guest about the plan of the workspace", async () => {
+    mockWorkspacePlan(Plan.FREE);
+
+    await expect(create("bots.example.com", "guest-id")).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      message: "Workspace not found",
+    });
+  });
+
+  it("adds a domain on the default plan of a self-hosted admin", async () => {
+    mockWorkspacePlan(Plan.UNLIMITED);
+
+    await expect(create("bots.example.com")).resolves.toMatchObject({
+      customDomain: { name: "bots.example.com" },
+    });
   });
 
   it("refuses a domain already registered with uppercase letters", async () => {

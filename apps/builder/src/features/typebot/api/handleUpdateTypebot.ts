@@ -11,6 +11,7 @@ import {
 } from "@typebot.io/typebot/schemas/typebot";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
+import { hasProPerks } from "@/features/billing/helpers/hasProPerks";
 import { isCloudProdInstance } from "@/helpers/isCloudProdInstance";
 import { isPublicIdValid } from "../helpers/isPublicIdValid";
 import { isWriteTypebotForbidden } from "../helpers/isWriteTypebotForbidden";
@@ -122,6 +123,17 @@ export const handleUpdateTypebot = async ({
   )
     throw new ORPCError("CONFLICT", {
       message: "Found newer version of the typebot in database",
+    });
+
+  if (
+    typebot.customDomain &&
+    parseHostname(typebot.customDomain) !==
+      parseHostname(existingTypebot.customDomain) &&
+    !hasProPerks(existingTypebot.workspace)
+  )
+    throw new ORPCError("FORBIDDEN", {
+      message:
+        "Adding a custom domain requires the Pro plan or above. Upgrade your workspace, or save this bot without the new domain",
     });
 
   if (
@@ -246,6 +258,9 @@ export const handleUpdateTypebot = async ({
 
   return { typebot: migratedTypebot };
 };
+
+const parseHostname = (customDomain: string | null) =>
+  customDomain?.split("/")[0].toLowerCase();
 
 const disableWhatsAppSettings = (settings: unknown) => {
   const parsedSettings = settingsSchema.parse(settings);
