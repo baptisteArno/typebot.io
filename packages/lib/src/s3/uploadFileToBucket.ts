@@ -1,12 +1,8 @@
 import type { Readable } from "node:stream";
 import { env } from "@typebot.io/env";
-import {
-  resolveStoredUploadFileType,
-  resolveUploadFileType,
-} from "./createUploadFilePath";
 import { initClient } from "./initClient";
 import { parseS3PublicBaseUrl } from "./parseS3PublicBaseUrl";
-import { resolveInlineFileType } from "./resolveInlineFileType";
+import { resolveUploadContentHeaders } from "./resolveUploadContentHeaders";
 
 type Props = {
   key: string;
@@ -24,7 +20,7 @@ export const uploadFileToBucket = async ({
   const minioClient = initClient();
 
   await minioClient.putObject(env.S3_BUCKET, `${visibility}/${key}`, file, {
-    ...resolveContentHeaders(mimeType),
+    ...resolveUploadContentHeaders(mimeType),
     "Cache-Control":
       key.startsWith("tmp/") || key.includes("/results/")
         ? "no-store"
@@ -33,16 +29,4 @@ export const uploadFileToBucket = async ({
 
   if (visibility === "public") return `${parseS3PublicBaseUrl()}/public/${key}`;
   return `${env.NEXTAUTH_URL}/api/s3/private/${key}`;
-};
-
-const resolveContentHeaders = (mimeType: string) => {
-  const inlineFileType = resolveInlineFileType(mimeType);
-  if (inlineFileType) return { "Content-Type": inlineFileType };
-
-  return {
-    "Content-Type": resolveStoredUploadFileType(
-      resolveUploadFileType(mimeType),
-    ),
-    "Content-Disposition": "attachment",
-  };
 };

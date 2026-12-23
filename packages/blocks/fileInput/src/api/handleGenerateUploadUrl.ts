@@ -10,8 +10,6 @@ import { parseAllowedFileTypesMetadata } from "@typebot.io/lib/extensionFromMime
 import {
   createUploadFileName,
   parseUploadPathSegment,
-  resolveStoredUploadFileType,
-  resolveUploadContentDisposition,
   resolveUploadFileType,
 } from "@typebot.io/lib/s3/createUploadFilePath";
 import { generateSignedUploadProxyUrl } from "@typebot.io/lib/s3/signedUploadProxy";
@@ -142,8 +140,7 @@ export const handleGenerateUploadUrl = async ({
     maxFileSize: maxFileSizeMB,
   } = generateSignedUploadProxyUrl({
     baseUrl: getUploadProxyBaseUrl(context?.apiOrigin),
-    fileType: resolveStoredUploadFileType(resolvedFileType),
-    contentDisposition: resolveUploadContentDisposition(resolvedFileType),
+    fileType: resolvedFileType,
     filePath,
     maxFileSize,
   });

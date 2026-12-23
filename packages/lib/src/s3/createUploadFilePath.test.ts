@@ -7,7 +7,6 @@ import {
   normalizeUploadFileType,
   parseUploadPathSegment,
   resolveStoredUploadFileType,
-  resolveUploadContentDisposition,
   resolveUploadFileType,
 } from "./createUploadFilePath";
 
@@ -24,6 +23,13 @@ describe("createUploadFilePath", () => {
     const fileName = createUploadFileName("audio/webm");
 
     expect(fileName.endsWith(".webm")).toBe(true);
+  });
+
+  it.each([
+    ["text/plain", ".txt"],
+    ["text/csv", ".csv"],
+  ])("names a %s upload with the extension %s", (fileType, extension) => {
+    expect(createUploadFileName(fileType).endsWith(extension)).toBe(true);
   });
 
   it("creates a path under the provided server prefix", () => {
@@ -67,13 +73,11 @@ describe("createUploadFilePath", () => {
     expect(isUnsafeUploadFileType("image/png")).toBe(false);
   });
 
-  it("stores active web content as generic downloads", () => {
+  it("stores active web content under a generic type", () => {
     expect(resolveStoredUploadFileType("image/svg+xml")).toBe(
       "application/octet-stream",
     );
     expect(resolveStoredUploadFileType("image/png")).toBe("image/png");
-    expect(resolveUploadContentDisposition("image/svg+xml")).toBe("attachment");
-    expect(resolveUploadContentDisposition("image/png")).toBeUndefined();
   });
 
   it("rejects unsafe upload path segments", () => {

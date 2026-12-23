@@ -4,7 +4,6 @@ import test, { expect } from "@playwright/test";
 import { InputBlockType } from "@typebot.io/blocks-inputs/constants";
 import { env } from "@typebot.io/env";
 import { parseS3PublicBaseUrl } from "@typebot.io/lib/s3/parseS3PublicBaseUrl";
-import { isDefined } from "@typebot.io/lib/utils";
 import {
   createTypebots,
   importTypebotInDatabase,
@@ -29,19 +28,8 @@ test("should work as expected", async ({ page, browser }) => {
   await page.locator('text="Upload 3 files"').click();
   await expect(page.locator(`text="3 files uploaded"`)).toBeVisible();
   await page.goto(`${env.NEXTAUTH_URL}/typebots/${typebotId}/results`);
-  await expect(page.getByRole("link", { name: "api.json" })).toHaveAttribute(
-    "href",
-    /.+\/api\.json/,
-    {
-      timeout: 10000,
-    },
-  );
-  await expect(
-    page.getByRole("link", { name: "fileUpload.json" }),
-  ).toHaveAttribute("href", /.+\/fileUpload\.json/);
-  await expect(
-    page.getByRole("link", { name: "hugeGroup.json" }),
-  ).toHaveAttribute("href", /.+\/hugeGroup\.json/);
+  const uploadedFileLinks = page.getByRole("link", { name: /\.json/ });
+  await expect(uploadedFileLinks).toHaveCount(3, { timeout: 10000 });
 
   await page.click('[data-slot="checkbox"] >> nth=0');
   const [download] = await Promise.all([
@@ -55,30 +43,32 @@ test("should work as expected", async ({ page, browser }) => {
   expect(data).toHaveLength(2);
   expect((data[1] as unknown[])[1]).toContain(parseS3PublicBaseUrl());
 
-  const urls = (
-    await Promise.all(
-      [
-        page.getByRole("link", { name: "api.json" }),
-        page.getByRole("link", { name: "fileUpload.json" }),
-        page.getByRole("link", { name: "hugeGroup.json" }),
-      ].map((elem) => elem.getAttribute("href")),
-    )
-  ).filter(isDefined);
+  const uploadedFileUrl = await uploadedFileLinks.first().getAttribute("href");
+  if (!uploadedFileUrl) throw new Error("Missing uploaded file link");
 
   const page2 = await browser.newPage();
-  await page2.goto(urls[0]);
-  await expect(page2.locator("pre")).toBeVisible();
+  const [uploadedFileDownload] = await Promise.all([
+    page2.waitForEvent("download"),
+    // The navigation is aborted when the browser downloads the file.
+    page2.goto(uploadedFileUrl).catch(() => undefined),
+  ]);
+  expect(readFileSync(await uploadedFileDownload.path()).toString()).toBe(
+    readFileSync(getTestAsset("typebots/api.json")).toString(),
+  );
 
   await page.getByRole("button", { name: "Delete" }).click();
   await page.locator('button >> text="Delete"').click();
-  await expect(page.locator('text="api.json"')).toBeHidden();
+  await expect(uploadedFileLinks).toHaveCount(0);
 
   await expect
     .poll(
       async () => {
-        const res = await page.request.get(`${urls[0]}?_cb=${Date.now()}`, {
-          headers: { "Cache-Control": "no-cache", Pragma: "no-cache" },
-        });
+        const res = await page.request.get(
+          `${uploadedFileUrl}?_cb=${Date.now()}`,
+          {
+            headers: { "Cache-Control": "no-cache", Pragma: "no-cache" },
+          },
+        );
         return res.status();
       },
       { timeout: 15_000, intervals: [500, 1000, 2000] },

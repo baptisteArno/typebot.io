@@ -5,6 +5,7 @@ import { getSigningSecret } from "@typebot.io/env/getSigningSecret";
 import { z } from "zod";
 import { initClient } from "./initClient";
 import { parseS3PublicBaseUrl } from "./parseS3PublicBaseUrl";
+import { resolveUploadContentHeaders } from "./resolveUploadContentHeaders";
 
 const uploadUrlExpiresInMs = 10 * 60 * 1000;
 
@@ -29,7 +30,6 @@ type GenerateSignedUploadProxyUrlProps = {
   baseUrl: string;
   filePath: string;
   fileType: string;
-  contentDisposition?: string;
   maxFileSize?: number;
 };
 
@@ -46,13 +46,13 @@ export const generateSignedUploadProxyUrl = ({
   baseUrl,
   filePath,
   fileType,
-  contentDisposition,
   maxFileSize,
 }: GenerateSignedUploadProxyUrlProps) => {
+  const contentHeaders = resolveUploadContentHeaders(fileType);
   const token = createSignedUploadProxyToken({
     filePath,
-    fileType,
-    contentDisposition,
+    fileType: contentHeaders["Content-Type"],
+    contentDisposition: contentHeaders["Content-Disposition"],
     maxFileSize,
     expiresAt: Date.now() + uploadUrlExpiresInMs,
   });
@@ -63,7 +63,7 @@ export const generateSignedUploadProxyUrl = ({
     fileUrl: env.S3_PUBLIC_CUSTOM_DOMAIN
       ? `${env.S3_PUBLIC_CUSTOM_DOMAIN}/${filePath}`
       : `${parseS3PublicBaseUrl()}/${filePath}`,
-    fileType,
+    fileType: contentHeaders["Content-Type"],
     maxFileSize,
   };
 };

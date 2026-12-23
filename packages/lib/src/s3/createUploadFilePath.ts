@@ -4,6 +4,13 @@ import { extensionFromMimeType } from "../extensionFromMimeType";
 const fallbackUploadFileType = "application/octet-stream";
 const fallbackUploadFileExtension = "bin";
 
+// Not in extensionFromMimeType, which also decides the files a bot accepts and
+// the links WhatsApp sends as documents.
+const extensionFromTextFileType: { [key: string]: string } = {
+  "text/csv": "csv",
+  "text/plain": "txt",
+};
+
 const unsafeUploadFileTypes = new Set([
   "image/svg+xml",
   "text/html",
@@ -37,11 +44,6 @@ export const isUnsafeUploadFileType = (
 export const resolveStoredUploadFileType = (fileType: string): string =>
   isUnsafeUploadFileType(fileType) ? fallbackUploadFileType : fileType;
 
-export const resolveUploadContentDisposition = (
-  fileType: string,
-): "attachment" | undefined =>
-  isUnsafeUploadFileType(fileType) ? "attachment" : undefined;
-
 export const createUploadFilePath = ({
   prefix,
   fileType,
@@ -60,7 +62,9 @@ export const createUploadSlotFilePath = ({
 
 export const createUploadFileName = (fileType: string): string => {
   const extension =
-    extensionFromMimeType[fileType] ?? fallbackUploadFileExtension;
+    extensionFromMimeType[fileType] ??
+    extensionFromTextFileType[fileType] ??
+    fallbackUploadFileExtension;
 
   return `${createId()}.${extension}`;
 };

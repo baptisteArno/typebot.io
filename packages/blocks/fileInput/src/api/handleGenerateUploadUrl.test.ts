@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { InputBlockType } from "@typebot.io/blocks-inputs/constants";
+import { z } from "zod";
 
 process.env.DATABASE_URL = "postgres://user:password@localhost:5432/typebot";
 process.env.ENCRYPTION_SECRET = "12345678901234567890123456789012";
@@ -157,6 +158,28 @@ describe("handleGenerateUploadUrl", () => {
     await expect(generateUploadUrl()).resolves.toHaveProperty("presignedUrl");
   });
 
+  it.each([
+    ["image/png", undefined],
+    ["application/pdf", undefined],
+    ["application/rss+xml", "attachment"],
+    ["image/png, text/html", "attachment"],
+    ["application/json", "attachment"],
+  ])("signs an upload of %p with the content disposition %p", async (fileType, contentDisposition) => {
+    const response = await handleGenerateUploadUrl({
+      input: {
+        sessionId,
+        blockId: blockIdFromSession,
+        fileName: "file",
+        fileType,
+      },
+      context: { apiOrigin: "http://localhost:3001" },
+    });
+
+    expect(
+      parseSignedUploadPayload(response.presignedUrl).contentDisposition,
+    ).toBe(contentDisposition);
+  });
+
   it("fails closed when an enabled allowlist cannot be resolved", async () => {
     publicTypebotFindFirstMock.mockResolvedValue(
       buildPublicTypebot(["image/x-unknown"]),
@@ -228,27 +251,25 @@ const buildPublicTypebot = (allowedFileTypes?: string[]) => ({
   },
 });
 
-const parseSignedUploadFilePath = (presignedUrl: string) => {
+const parseSignedUploadFilePath = (presignedUrl: string) =>
+  parseSignedUploadPayload(presignedUrl).filePath;
+
+const parseSignedUploadPayload = (presignedUrl: string) => {
   const token = new URL(presignedUrl).pathname.split("/").at(-1);
   if (!token) throw new Error("Missing upload token");
 
   const encodedPayload = decodeURIComponent(token).split(".")[0];
   if (!encodedPayload) throw new Error("Missing upload payload");
 
-  const payload: unknown = JSON.parse(
-    Buffer.from(encodedPayload, "base64url").toString("utf8"),
+  return signedUploadPayloadSchema.parse(
+    JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8")),
   );
-
-  if (
-    typeof payload !== "object" ||
-    payload === null ||
-    !("filePath" in payload) ||
-    typeof payload.filePath !== "string"
-  )
-    throw new Error("Invalid upload payload");
-
-  return payload.filePath;
 };
+
+const signedUploadPayloadSchema = z.object({
+  filePath: z.string(),
+  contentDisposition: z.string().optional(),
+});
 
 const expectedResultPrefix = () =>
   `private/workspaces/${workspaceIdFromPublicTypebot}/typebots/${typebotIdFromSession}/results/${resultIdFromSession}/`;
