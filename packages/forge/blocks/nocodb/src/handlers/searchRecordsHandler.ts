@@ -16,6 +16,15 @@ export const searchRecordsHandler = createActionHandler(searchRecords, {
     logs,
   }) => {
     if (!apiKey) return logs.add("API key is required");
+    const whereClause = convertFilterToWhereClause(filter);
+    if (whereClause.status === "refused") {
+      variables.set(
+        (searchRecords.getSetVariableIds?.({ responseMapping }) ?? []).map(
+          (id) => ({ id, value: null }),
+        ),
+      );
+      return logs.add(whereClause.reason);
+    }
     try {
       const data = await safeKy
         .get(`${baseUrl ?? defaultBaseUrl}/api/v2/tables/${tableId}/records`, {
@@ -23,7 +32,7 @@ export const searchRecordsHandler = createActionHandler(searchRecords, {
             "xc-token": apiKey,
           },
           searchParams: parseSearchParams({
-            where: convertFilterToWhereClause(filter),
+            where: whereClause.where,
             viewId,
             limit: defaultLimitForSearch,
           }),
