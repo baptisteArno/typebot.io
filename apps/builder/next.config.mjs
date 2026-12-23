@@ -57,6 +57,7 @@ const nextConfig = {
     "@typebot.io/blocks-bubbles",
   ],
   reactStrictMode: true,
+  agentRules: false,
   output: "standalone",
   i18n: {
     defaultLocale: "en",

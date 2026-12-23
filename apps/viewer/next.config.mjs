@@ -44,6 +44,7 @@ const landingPagePaths = [
 const nextConfig = {
   transpilePackages: ["@typebot.io/settings"],
   reactStrictMode: true,
+  agentRules: false,
   output: "standalone",
   outputFileTracingRoot: join(__dirname, "../../"),
   async redirects() {
