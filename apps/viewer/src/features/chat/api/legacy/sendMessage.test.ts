@@ -30,7 +30,9 @@ const makeState = (resultId: string | undefined) => ({
 
 let session: object | null;
 let hasHeadCode: boolean;
+let allowedOrigins: string[] | undefined;
 const savedLogs: unknown[] = [];
+const openStores = new Set<string>();
 
 mock.module("isolated-vm", () => ({
   default: {},
@@ -45,8 +47,11 @@ mock.module("@typebot.io/chat-session/queries/getSession", () => ({
   getSession: async () => session,
 }));
 mock.module("@typebot.io/runtime-session-store", () => ({
-  getSessionStore: () => ({}),
-  deleteSessionStore: () => {},
+  getSessionStore: (id: string) => {
+    openStores.add(id);
+    return {};
+  },
+  deleteSessionStore: (id: string) => openStores.delete(id),
 }));
 mock.module("@typebot.io/bot-engine/startSession", () => ({
   startSession: async ({ startParams }: { startParams: { type: string } }) => ({
@@ -70,9 +75,10 @@ mock.module("@typebot.io/bot-engine/startSession", () => ({
           },
         ]
       : undefined,
-    newSessionState: makeState(
-      startParams.type === "live" ? "result-id" : undefined,
-    ),
+    newSessionState: {
+      ...makeState(startParams.type === "live" ? "result-id" : undefined),
+      allowedOrigins,
+    },
   }),
 }));
 mock.module("@typebot.io/bot-engine/continueBotFlow", () => ({
@@ -99,16 +105,17 @@ const { router } = await import("@/helpers/server/trpc");
 const { sendMessageV1 } = await import("./sendMessageV1");
 const { sendMessageV2 } = await import("./sendMessageV2");
 
-const visitor = router({ v1: sendMessageV1, v2: sendMessageV2 }).createCaller({
-  user: undefined,
-  origin: undefined,
-  iframeReferrerOrigin: undefined,
-});
+const endpoints = router({ v1: sendMessageV1, v2: sendMessageV2 });
+const visitFrom = (origin?: string, iframeReferrerOrigin?: string) =>
+  endpoints.createCaller({ user: undefined, origin, iframeReferrerOrigin });
+const visitor = visitFrom();
 
 beforeEach(() => {
   session = null;
   hasHeadCode = true;
+  allowedOrigins = undefined;
   savedLogs.length = 0;
+  openStores.clear();
 });
 
 for (const version of ["v1", "v2"] as const) {
@@ -132,6 +139,53 @@ for (const version of ["v1", "v2"] as const) {
 
       expect(reply.logs).toEqual([visitorLog]);
       expect(savedLogs).toEqual([logs]);
+    });
+
+    it("starts a chat only from the origins the bot allows", async () => {
+      allowedOrigins = ["https://allowed.example.com"];
+      const startParams = { typebot: "bot-public-id" };
+
+      await expect(
+        visitFrom("https://other.example.com")[version]({ startParams }),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(savedLogs).toEqual([]);
+      expect(openStores.size).toBe(0);
+
+      await visitFrom("https://allowed.example.com")[version]({ startParams });
+      await visitFrom(
+        "https://viewer.example.com",
+        "https://allowed.example.com",
+      )[version]({ startParams });
+      // Server-side integrations send no origin.
+      await visitor[version]({ startParams });
+      expect(savedLogs).toHaveLength(3);
+    });
+
+    it.each([{ message: "Hi" }, { startParams: { typebot: "bot-public-id" } }])(
+      "does not find a WhatsApp session (%j)",
+      async (input) => {
+        session = {
+          id: "session-id",
+          state: {
+            ...makeState("result-id"),
+            whatsApp: { contact: { name: "Jane", phoneNumber: "33612345678" } },
+          },
+        };
+
+        await expect(
+          visitor[version]({ sessionId: "session-id", ...input }),
+        ).rejects.toMatchObject({ code: "NOT_FOUND" });
+        expect(savedLogs).toEqual([]);
+      },
+    );
+
+    it("creates a session ID when the caller sends an empty one", async () => {
+      const reply = await visitor[version]({
+        sessionId: "",
+        startParams: { typebot: "bot-public-id" },
+      });
+
+      expect(reply.sessionId).not.toBe("");
     });
 
     it("keeps every log in a preview", async () => {

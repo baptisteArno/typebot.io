@@ -55,7 +55,7 @@ export async function POST(req: Request) {
 
   const state = (await getSession(sessionId))?.state;
 
-  if (!state || !state.currentBlockId)
+  if (!state || state.whatsApp || !state.currentBlockId)
     return NextResponse.json(
       { message: "No state found" },
       { status: 400, headers: responseHeaders },
