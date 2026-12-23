@@ -191,7 +191,7 @@ If you don't already have an S3 storage available, you could include it in your 
 ```yml
 services:
   minio:
-    image: minio/minio
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z
     command: server /data
     ports:
       - "9000:9000"
@@ -202,7 +202,7 @@ services:
       - s3-data:/data
   # This service just makes sure a bucket with the right policies is created
   createbuckets:
-    image: minio/mc
+    image: pgsty/mc:RELEASE.2026-12-16T00-00-00Z
     depends_on:
       - minio
     environment:
@@ -245,6 +245,12 @@ storage IN A <server_ip>
 You can merge this compose file with the main one.
 
 Visitors can open the files under `public/` if they have the link. Only Typebot can list, add, replace or delete files.
+
+#### Move from the MinIO images
+
+This example uses [Silo](https://github.com/pgsty/silo), a MinIO fork maintained by an independent team, because the `minio/minio` and `minio/mc` images can't be downloaded from Docker Hub anymore. A storage that already runs on them keeps working, but it no longer receives updates and you can't install it again on another server.
+
+To move it, back up your `s3-data` volume, replace the two `image` lines with the ones above and run `docker-compose up -d`. Keep the volume and the keys: Silo reads the files MinIO stored. If it doesn't start, put your previous images back.
 
 #### Secure an existing storage
 
@@ -349,7 +355,7 @@ services:
       virtual.host: 'storage.domain.com' # change to your domain
       virtual.port: '9000'
       virtual.tls-email: 'admin@example.com' # change to your email
-    image: minio/minio
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z
     command: server /data
     ports:
       - '9000:9000'
@@ -360,7 +366,7 @@ services:
       - s3-data:/data
   # This service just make sure a bucket with the right policies is created
   createbuckets:
-    image: minio/mc
+    image: pgsty/mc:RELEASE.2026-12-16T00-00-00Z
     depends_on:
       - minio
     environment:

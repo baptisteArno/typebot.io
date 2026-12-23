@@ -10,7 +10,7 @@ services:
       POSTGRES_DB: "typebot"
       POSTGRES_PASSWORD: "typebot"
   minio:
-    image: minio/minio
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z
     command: server /data --console-address ":9001"
     ports:
       - "9000:9000"
@@ -22,7 +22,7 @@ services:
       - s3_data:/data
   # This service just make sure a bucket with the right policies is created
   createbuckets:
-    image: minio/mc
+    image: pgsty/mc:RELEASE.2026-12-16T00-00-00Z
     depends_on:
       - minio
     entrypoint:
