@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { access } from "node:fs/promises";
 import { promisify } from "node:util";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
+import { Effect } from "effect";
 import type { TestProject } from "vitest/node";
 import { runDatabaseSetup } from "./runDatabaseSetup";
 
@@ -41,16 +42,14 @@ export default async function globalSetup(project: TestProject) {
     }
   }
 
-  const container = await new PostgreSqlContainer("postgres:alpine")
-    .start()
-    .catch((error) => {
-      const errorMessage =
-        error instanceof Error ? error.message : "Unknown error";
+  const container = await startPostgres().catch((error) => {
+    const errorMessage =
+      error instanceof Error ? error.message : "Unknown error";
 
-      throw new Error(
-        `${errorMessage}. If Docker runs on a non-default socket (OrbStack/Colima), set DOCKER_HOST to your docker context host.`,
-      );
-    });
+    throw new Error(
+      `${errorMessage}. If Docker runs on a non-default socket (OrbStack/Colima), set DOCKER_HOST to your docker context host.`,
+    );
+  });
 
   console.log("*** container started", container.getConnectionUri());
 
@@ -66,3 +65,19 @@ export default async function globalSetup(project: TestProject) {
       .then(() => console.log("*** teardown -- container stopped"));
   };
 }
+
+// Rootless Docker can pick a host port that another process already uses. Each
+// attempt gets a new one.
+const startPostgres = () =>
+  Effect.tryPromise({
+    try: () => new PostgreSqlContainer("postgres:alpine").start(),
+    catch: (error) => error,
+  }).pipe(
+    Effect.retry({
+      times: 4,
+      while: (error) =>
+        error instanceof Error &&
+        error.message.includes("address already in use"),
+    }),
+    Effect.runPromise,
+  );

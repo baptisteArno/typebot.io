@@ -40,7 +40,7 @@
         ],
         "options": {
           "cwd": "apps/builder",
-          "command": "bun test"
+          "command": "bun test --isolate"
         }
       },
       "generate-openapi": {
