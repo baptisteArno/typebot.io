@@ -15,14 +15,21 @@ export const searchRecordsHandler = createActionHandler(searchRecords, {
     variables,
     logs,
   }) => {
-    if (!apiKey) return logs.add("API key is required");
-    const whereClause = convertFilterToWhereClause(filter);
-    if (whereClause.status === "refused") {
+    // Avoid leaving records from a previous run in the mapped variables
+    const clearMappedVariables = () =>
       variables.set(
         (searchRecords.getSetVariableIds?.({ responseMapping }) ?? []).map(
           (id) => ({ id, value: null }),
         ),
       );
+
+    if (!apiKey) {
+      clearMappedVariables();
+      return logs.add("API key is required");
+    }
+    const whereClause = convertFilterToWhereClause(filter);
+    if (whereClause.status === "refused") {
+      clearMappedVariables();
       return logs.add(whereClause.reason);
     }
     try {
@@ -57,17 +64,27 @@ export const searchRecordsHandler = createActionHandler(searchRecords, {
           ? [data.list[filterIndex]]
           : data.list;
 
-      if (filteredList.length === 0)
+      if (filteredList.length === 0) {
+        clearMappedVariables();
         return logs.add({
           status: "info",
           description: `Couldn't find any rows matching the filter`,
           details: JSON.stringify(filter, null, 2),
         });
+      }
 
       responseMapping?.forEach((mapping) => {
-        if (!mapping.fieldName || !mapping.variableId) return;
-        if (isNotDefined(filteredList[0]![mapping.fieldName])) {
-          logs.add(`Field ${mapping.fieldName} does not exist in the table`);
+        if (!mapping.variableId) return;
+        if (
+          !mapping.fieldName ||
+          isNotDefined(filteredList[0]![mapping.fieldName])
+        ) {
+          variables.set([{ id: mapping.variableId, value: null }]);
+          logs.add(
+            mapping.fieldName
+              ? `Field ${mapping.fieldName} does not exist in the table`
+              : "A response mapping is missing its field name",
+          );
           return;
         }
 
@@ -83,6 +100,7 @@ export const searchRecordsHandler = createActionHandler(searchRecords, {
         ]);
       });
     } catch (error) {
+      clearMappedVariables();
       logs.add(
         await parseUnknownError({
           err: error,

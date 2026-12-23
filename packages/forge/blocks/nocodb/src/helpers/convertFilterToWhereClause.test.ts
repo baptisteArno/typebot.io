@@ -4,7 +4,7 @@ import { convertFilterToWhereClause } from "./convertFilterToWhereClause";
 describe("convertFilterToWhereClause", () => {
   it.each([
     ["Equal to", "(Name,eq,Alice)"],
-    ["Not equal", "(Name,ne,Alice)"],
+    ["Not equal", "(Name,neq,Alice)"],
     ["Contains", "(Name,like,%Alice%)"],
     ["Greater than", "(Name,gt,Alice)"],
     ["Less than", "(Name,lt,Alice)"],
@@ -14,10 +14,11 @@ describe("convertFilterToWhereClause", () => {
     ["Ends with", "(Name,like,%Alice)"],
     [undefined, "(Name,eq,Alice)"],
   ])("converts the %p operator", (operator, where) => {
-    expect(convertName("Alice", operator)).toEqual({
-      status: "converted",
-      where,
-    });
+    expect(
+      convertFilterToWhereClause({
+        comparisons: [{ input: "Name", operator, value: "Alice" }],
+      }),
+    ).toEqual({ status: "converted", where });
   });
 
   it.each([
@@ -76,6 +77,20 @@ describe("convertFilterToWhereClause", () => {
     expect(convertName(undefined)).toEqual({
       status: "converted",
       where: "(Name,eq,undefined)",
+    });
+  });
+
+  it.each([
+    undefined,
+    "",
+  ])("refuses Not equal without a value, which would match every record: %p", (value) => {
+    expect(
+      convertFilterToWhereClause({
+        comparisons: [{ input: "Name", operator: "Not equal", value }],
+      }),
+    ).toEqual({
+      status: "refused",
+      reason: expect.stringContaining('Give "Not equal" a value'),
     });
   });
 

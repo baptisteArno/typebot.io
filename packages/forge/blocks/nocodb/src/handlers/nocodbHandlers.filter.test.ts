@@ -59,6 +59,15 @@ describe("Update Existing Record filter", () => {
       expect.stringContaining('NocoDB filter on "Name" was not sent'),
     ]);
   });
+
+  it("writes nothing when Not equal has no value", async () => {
+    const requests = recordRequests();
+
+    const logs = await updateByName(undefined, "Not equal");
+
+    expect(requests).toEqual([]);
+    expect(logs).toEqual([expect.stringContaining('Give "Not equal" a value')]);
+  });
 });
 
 const searchByName = async (value: string) => {
@@ -83,13 +92,13 @@ const searchByName = async (value: string) => {
   return { logs, variables };
 };
 
-const updateByName = async (value: string) => {
+const updateByName = async (value: string | undefined, operator?: string) => {
   const logs: string[] = [];
   await updateExistingRecordHandler.server?.({
     credentials: { baseUrl: "http://93.184.216.34", apiKey: "test-api-key" },
     options: Object.assign(Object.create(null), {
       tableId: "table-id",
-      filter: createNameFilter(value),
+      filter: createNameFilter(value, operator),
       updates: [{ fieldName: "Status", value: "Done" }],
     }),
     variables: emptyVariableStore,
@@ -99,8 +108,11 @@ const updateByName = async (value: string) => {
   return logs;
 };
 
-const createNameFilter = (value: string) => ({
-  comparisons: [{ input: "Name", operator: "Equal to", value }],
+const createNameFilter = (
+  value: string | undefined,
+  operator = "Equal to",
+) => ({
+  comparisons: [{ input: "Name", operator, value }],
 });
 
 const emptyVariableStore: VariableStore = {

@@ -40,7 +40,7 @@ export const convertFilterToWhereClause = (
 const convertComparison = ({ input, operator, value }: Comparison) => {
   switch (operator) {
     case "Not equal":
-      return `(${input},ne,${value})`;
+      return `(${input},neq,${value})`;
     case "Contains":
       return `(${input},like,%${value}%)`;
     case "Greater than":
@@ -67,7 +67,11 @@ const findRefusalReason = (comparison: Comparison): string | undefined => {
     return `The NocoDB filter was not sent. Rename the field "${input}" without commas.`;
   if (hasFilterSyntax(convertComparison(comparison)))
     return `The NocoDB filter on "${input}" was not sent. Remove line breaks, "((", "(~" and joiners such as "~and(" from its field and value.`;
-  if (!value || operator === "Is set" || operator === "Is empty") return;
+  if (operator === "Is set" || operator === "Is empty") return;
+  if (!value)
+    return operator === "Not equal"
+      ? `The NocoDB filter on "${input}" was not sent. Give "Not equal" a value: without one, it would match every record.`
+      : undefined;
   if (isDroppedOnDateColumns(value))
     return `The NocoDB filter on "${input}" was not sent. Replace its value: "null", or a date operator that misses its date or number, can make NocoDB ignore the comparison.`;
   if (hasWildcardInPlaceOfText(value, operator))
