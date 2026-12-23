@@ -10,7 +10,7 @@ delete process.env.S3_ENDPOINT;
 
 const user = { id: "user-id", email: "user@example.com" };
 const members = [{ userId: user.id, role: "ADMIN" }];
-const workspace = { id: "workspace-id", members };
+const workspace = { id: "workspace-id", members, customDomains: [] };
 
 type Result = { id: string; typebotId: string; isArchived: boolean };
 let results: Result[] = [];
@@ -72,7 +72,6 @@ const prisma = {
     }),
   },
   themeTemplate: { findFirst: async () => null },
-  customDomain: { findFirst: async () => null },
 };
 
 mock.module("@typebot.io/prisma", () => ({ default: prisma }));

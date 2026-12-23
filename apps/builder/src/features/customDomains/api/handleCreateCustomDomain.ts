@@ -2,6 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { env } from "@typebot.io/env";
 import { ky } from "@typebot.io/lib/ky";
 import prisma from "@typebot.io/prisma";
+import { customDomainSchema } from "@typebot.io/schemas/features/customDomains";
 import { trackEvents } from "@typebot.io/telemetry/trackEvents";
 import type { User } from "@typebot.io/user/schemas";
 import { HTTPError } from "ky";
@@ -14,6 +15,12 @@ export const createCustomDomainInputSchema = z.object({
   // against request hosts match on case-sensitive databases.
   name: z.string().trim().toLowerCase(),
 });
+
+// Domains registered before names were stored lowercased can hold uppercase
+// letters. MySQL collations already ignore case, and Prisma has no `mode` there.
+const caseInsensitiveFilter = env.DATABASE_URL?.startsWith("mysql://")
+  ? {}
+  : { mode: "insensitive" as const };
 
 export const handleCreateCustomDomain = async ({
   input: { workspaceId, name },
@@ -37,8 +44,13 @@ export const handleCreateCustomDomain = async ({
   if (!workspace || isWriteWorkspaceForbidden(workspace, user))
     throw new ORPCError("NOT_FOUND", { message: "Workspace not found" });
 
+  if (!customDomainSchema.shape.name.safeParse(name).success)
+    throw new ORPCError("BAD_REQUEST", {
+      message: "Invalid domain name. Enter a domain such as bot.example.com",
+    });
+
   const existingCustomDomain = await prisma.customDomain.findFirst({
-    where: { name },
+    where: { name: { equals: name, ...caseInsensitiveFilter } },
   });
 
   if (existingCustomDomain)

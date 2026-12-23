@@ -8,6 +8,8 @@ import type {
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
 import { isWriteWorkspaceForbidden } from "@/features/workspace/helpers/isWriteWorkspaceForbidden";
+import { findCustomDomainByCaseInsensitiveName } from "../helpers/findCustomDomainByCaseInsensitiveName";
+import { toVercelDomainPathSegment } from "../helpers/toVercelDomainPathSegment";
 import type {
   DomainConfigResponse,
   DomainVerificationResponse,
@@ -34,17 +36,28 @@ export const handleVerifyCustomDomain = async ({
           role: true,
         },
       },
+      customDomains: { select: { name: true } },
     },
   });
 
   if (!workspace || isWriteWorkspaceForbidden(workspace, user))
     throw new ORPCError("NOT_FOUND", { message: "Workspace not found" });
 
+  const customDomain = findCustomDomainByCaseInsensitiveName(
+    workspace.customDomains,
+    name,
+  );
+
+  if (!customDomain)
+    throw new ORPCError("NOT_FOUND", { message: "Custom domain not found" });
+
+  const domainPathSegment = toVercelDomainPathSegment(customDomain.name);
+
   let status: DomainVerificationStatus = "Valid Configuration";
 
   const [domainJson, configJson] = await Promise.all([
-    getDomainResponse(name),
-    getConfigResponse(name),
+    getDomainResponse(domainPathSegment),
+    getConfigResponse(domainPathSegment),
   ]);
 
   if (domainJson?.error?.code === "not_found") {
@@ -55,7 +68,7 @@ export const handleVerifyCustomDomain = async ({
     });
   } else if (!domainJson.verified) {
     status = "Pending Verification";
-    const verificationJson = await verifyDomain(name);
+    const verificationJson = await verifyDomain(domainPathSegment);
 
     if (verificationJson?.verified) {
       status = "Valid Configuration";
@@ -73,10 +86,10 @@ export const handleVerifyCustomDomain = async ({
 };
 
 const getDomainResponse = async (
-  domain: string,
+  domainPathSegment: string,
 ): Promise<DomainResponse & { error: { code: string; message: string } }> => {
   return await fetch(
-    `https://api.vercel.com/v9/projects/${env.NEXT_PUBLIC_VERCEL_VIEWER_PROJECT_NAME}/domains/${domain}?teamId=${env.VERCEL_TEAM_ID}`,
+    `https://api.vercel.com/v9/projects/${env.NEXT_PUBLIC_VERCEL_VIEWER_PROJECT_NAME}/domains/${domainPathSegment}?teamId=${env.VERCEL_TEAM_ID}`,
     {
       method: "GET",
       headers: {
@@ -90,10 +103,10 @@ const getDomainResponse = async (
 };
 
 const getConfigResponse = async (
-  domain: string,
+  domainPathSegment: string,
 ): Promise<DomainConfigResponse> => {
   return await fetch(
-    `https://api.vercel.com/v6/domains/${domain}/config?teamId=${env.VERCEL_TEAM_ID}`,
+    `https://api.vercel.com/v6/domains/${domainPathSegment}/config?teamId=${env.VERCEL_TEAM_ID}`,
     {
       method: "GET",
       headers: {
@@ -105,10 +118,10 @@ const getConfigResponse = async (
 };
 
 const verifyDomain = async (
-  domain: string,
+  domainPathSegment: string,
 ): Promise<DomainVerificationResponse> => {
   return await fetch(
-    `https://api.vercel.com/v9/projects/${env.NEXT_PUBLIC_VERCEL_VIEWER_PROJECT_NAME}/domains/${domain}/verify?teamId=${env.VERCEL_TEAM_ID}`,
+    `https://api.vercel.com/v9/projects/${env.NEXT_PUBLIC_VERCEL_VIEWER_PROJECT_NAME}/domains/${domainPathSegment}/verify?teamId=${env.VERCEL_TEAM_ID}`,
     {
       method: "POST",
       headers: {

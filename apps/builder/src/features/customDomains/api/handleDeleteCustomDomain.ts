@@ -6,6 +6,8 @@ import type { User } from "@typebot.io/user/schemas";
 import { HTTPError } from "ky";
 import { z } from "zod";
 import { isWriteWorkspaceForbidden } from "@/features/workspace/helpers/isWriteWorkspaceForbidden";
+import { findCustomDomainByCaseInsensitiveName } from "../helpers/findCustomDomainByCaseInsensitiveName";
+import { toVercelDomainPathSegment } from "../helpers/toVercelDomainPathSegment";
 
 export const deleteCustomDomainInputSchema = z.object({
   workspaceId: z.string(),
@@ -28,27 +30,25 @@ export const handleDeleteCustomDomain = async ({
           role: true,
         },
       },
+      customDomains: { select: { name: true } },
     },
   });
 
   if (!workspace || isWriteWorkspaceForbidden(workspace, user))
     throw new ORPCError("NOT_FOUND", { message: "Workspace not found" });
 
-  const customDomain = await prisma.customDomain.findFirst({
-    where: {
-      name,
-      workspaceId,
-    },
-    select: {
-      name: true,
-    },
-  });
+  const customDomain = findCustomDomainByCaseInsensitiveName(
+    workspace.customDomains,
+    name,
+  );
 
   if (!customDomain)
     throw new ORPCError("NOT_FOUND", { message: "Custom domain not found" });
 
+  const domainPathSegment = toVercelDomainPathSegment(customDomain.name);
+
   try {
-    await deleteDomainOnVercel(customDomain.name);
+    await deleteDomainOnVercel(domainPathSegment);
   } catch (error) {
     console.error(error);
     if (error instanceof HTTPError)
@@ -71,9 +71,9 @@ export const handleDeleteCustomDomain = async ({
   return { message: "success" as const };
 };
 
-const deleteDomainOnVercel = (name: string) =>
+const deleteDomainOnVercel = (domainPathSegment: string) =>
   ky.delete(
-    `https://api.vercel.com/v9/projects/${env.NEXT_PUBLIC_VERCEL_VIEWER_PROJECT_NAME}/domains/${name}?teamId=${env.VERCEL_TEAM_ID}`,
+    `https://api.vercel.com/v9/projects/${env.NEXT_PUBLIC_VERCEL_VIEWER_PROJECT_NAME}/domains/${domainPathSegment}?teamId=${env.VERCEL_TEAM_ID}`,
     {
       headers: { Authorization: `Bearer ${env.VERCEL_TOKEN}` },
     },
