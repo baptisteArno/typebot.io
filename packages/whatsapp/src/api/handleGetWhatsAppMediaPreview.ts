@@ -5,6 +5,7 @@ import { isReadTypebotForbidden } from "@typebot.io/typebot/helpers/isReadTypebo
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
 import { verifyWhatsAppPreviewMediaSignature } from "../verifyWhatsAppPreviewMediaSignature";
+import { createWhatsAppMediaResponse } from "./createWhatsAppMediaResponse";
 import { downloadMediaOrThrowORPCError } from "./downloadMediaOrThrowORPCError";
 import { whatsAppMediaFileNameSchema } from "./whatsAppMediaFileNameSchema";
 
@@ -61,7 +62,7 @@ export const handleGetWhatsAppMediaPreview = async ({
   if (!typebot || (await isReadTypebotForbidden(typebot, user)))
     throw new ORPCError("NOT_FOUND", { message: "Workspace not found" });
 
-  const { file, mimeType } = await downloadMediaOrThrowORPCError({
+  const media = await downloadMediaOrThrowORPCError({
     mediaId: mediaIdWithoutExtension,
     credentials: {
       provider: "meta",
@@ -70,11 +71,5 @@ export const handleGetWhatsAppMediaPreview = async ({
     },
   });
 
-  return {
-    headers: {
-      "content-type": mimeType,
-      "cache-control": "public, max-age=86400",
-    },
-    body: new Blob([new Uint8Array(file)], { type: mimeType }),
-  };
+  return createWhatsAppMediaResponse(media);
 };

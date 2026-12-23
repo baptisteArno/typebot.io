@@ -67207,6 +67207,12 @@
                 },
                 "required": true
               },
+              "content-disposition": {
+                "schema": {
+                  "const": "attachment"
+                },
+                "required": false
+              },
               "cache-control": {
                 "schema": {
                   "type": "string"
@@ -67565,6 +67571,12 @@
                   "type": "string"
                 },
                 "required": true
+              },
+              "content-disposition": {
+                "schema": {
+                  "const": "attachment"
+                },
+                "required": false
               },
               "cache-control": {
                 "schema": {

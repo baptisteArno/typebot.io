@@ -5,6 +5,7 @@ import {
 import { publicProcedure as chatPublicProcedure } from "@typebot.io/config/orpc/viewer/middlewares";
 import { z } from "zod";
 import { WEBHOOK_SUCCESS_MESSAGE } from "../constants";
+import { whatsAppMediaResponseSchema } from "./createWhatsAppMediaResponse";
 import { handleGenerateVerificationToken } from "./handleGenerateVerificationToken";
 import {
   getPhoneNumberInputSchema,
@@ -141,15 +142,7 @@ export const builderWhatsAppRouter = {
       outputStructure: "detailed",
     })
     .input(getWhatsAppMediaInputSchema)
-    .output(
-      z.object({
-        headers: z.object({
-          "content-type": z.string(),
-          "cache-control": z.string(),
-        }),
-        body: z.instanceof(Blob),
-      }),
-    )
+    .output(whatsAppMediaResponseSchema)
     .handler(handleGetWhatsAppMedia),
 
   getWhatsAppMediaPreview: authenticatedProcedure
@@ -159,14 +152,6 @@ export const builderWhatsAppRouter = {
       outputStructure: "detailed",
     })
     .input(getWhatsAppMediaPreviewInputSchema)
-    .output(
-      z.object({
-        headers: z.object({
-          "content-type": z.string(),
-          "cache-control": z.string(),
-        }),
-        body: z.instanceof(Blob),
-      }),
-    )
+    .output(whatsAppMediaResponseSchema)
     .handler(handleGetWhatsAppMediaPreview),
 };

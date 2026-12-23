@@ -5,6 +5,7 @@ import prisma from "@typebot.io/prisma";
 import { isReadTypebotForbidden } from "@typebot.io/typebot/helpers/isReadTypebotForbidden";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
+import { createWhatsAppMediaResponse } from "./createWhatsAppMediaResponse";
 import { downloadMediaOrThrowORPCError } from "./downloadMediaOrThrowORPCError";
 import { whatsAppMediaFileNameSchema } from "./whatsAppMediaFileNameSchema";
 
@@ -65,16 +66,10 @@ export const handleGetWhatsAppMedia = async ({
     credentials.iv,
   )) as WhatsAppCredentials["data"];
 
-  const { file, mimeType } = await downloadMediaOrThrowORPCError({
+  const media = await downloadMediaOrThrowORPCError({
     mediaId: mediaIdWithoutExtension,
     credentials: credentialsData,
   });
 
-  return {
-    headers: {
-      "content-type": mimeType,
-      "cache-control": "public, max-age=86400",
-    },
-    body: new Blob([new Uint8Array(file)], { type: mimeType }),
-  };
+  return createWhatsAppMediaResponse(media);
 };
