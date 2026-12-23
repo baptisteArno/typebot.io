@@ -6,7 +6,7 @@ credentials, validate the destination with `resolveSmtpHost`
 existing HTTP destination classification, validates every DNS answer, then pins
 the transport to the first validated IP.
 The requested DNS hostname remains the TLS server name for direct TLS and
-STARTTLS. Nodemailer 9.0.1 does not resolve numeric hosts; its DNS cache and
+STARTTLS. Nodemailer 10.6.11 does not resolve numeric hosts; its DNS cache and
 multi-address fallback cannot introduce another destination. STARTTLS upgrades
 the existing socket. Each later test or email resolves and validates again.
 

@@ -25,11 +25,10 @@
     "@googleapis/gmail": "^14.0.1",
     "google-auth-library": "^10.1.0",
     "@typebot.io/lib": "workspace:*",
-    "nodemailer": "^9.0.1",
+    "nodemailer": "^10.6.11",
     "ky": "^1.2.4"
   },
   "devDependencies": {
-    "@types/nodemailer": "^8.0.0",
     "@types/react": "^19.2.14"
   }
 }
