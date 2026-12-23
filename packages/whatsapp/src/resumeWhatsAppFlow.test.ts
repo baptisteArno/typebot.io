@@ -36,17 +36,31 @@ const mocks = vi.hoisted(() => {
       });
       return createdAt;
     },
+    claimSessionTurn: async ({
+      id,
+      storedCreatedAt,
+    }: {
+      id: string;
+      storedCreatedAt: Date;
+    }) => {
+      const session = sessions.get(id);
+      if (!session || session.createdAt !== storedCreatedAt) return;
+      const createdAt = new Date();
+      sessions.set(id, { ...session, createdAt, isReplying: true });
+      return createdAt;
+    },
     releaseSessionStart: async ({ id }: { id: string }) => {
       sessions.delete(id);
     },
     redis: {
-      rpush: async (key: string, value: string) => {
-        const list = [...(redisLists.get(key) ?? []), value];
-        redisLists.set(key, list);
-        return list.length;
+      rpush: async (key: string, ...values: string[]) => {
+        redisLists.set(key, [...(redisLists.get(key) ?? []), ...values]);
       },
+      expire: async () => {},
       lrange: async (key: string) => redisLists.get(key) ?? [],
-      del: async (key: string) => redisLists.delete(key),
+      del: async (...keys: string[]) => {
+        for (const key of keys) redisLists.delete(key);
+      },
     },
     continueBotFlow: vi.fn(),
     startWhatsAppSession: vi.fn(),
@@ -66,6 +80,12 @@ vi.mock("@typebot.io/chat-session/queries/markSessionAsReplying", () => ({
 }));
 vi.mock("@typebot.io/chat-session/queries/claimSessionStart", () => ({
   claimSessionStart: mocks.claimSessionStart,
+}));
+vi.mock("@typebot.io/chat-session/queries/claimSessionTurn", () => ({
+  claimSessionTurn: mocks.claimSessionTurn,
+}));
+vi.mock("@typebot.io/chat-session/queries/releaseSessionTurn", () => ({
+  releaseSessionTurn: async () => ({ count: 1 }),
 }));
 vi.mock("@typebot.io/chat-session/queries/releaseSessionStart", () => ({
   releaseSessionStart: mocks.releaseSessionStart,
@@ -448,6 +468,33 @@ describe("resumeWhatsAppFlow", () => {
         vi.useRealTimers();
       }
     });
+  });
+
+  it("restarts an expired session on the message that follows a webhook response", async () => {
+    mocks.sessions.set(productionProps.sessionId, expiredSession());
+    mocks.findPublicTypebotToStart.mockResolvedValue(publicTypebot);
+
+    await expect(
+      resumeWhatsAppFlow({
+        ...productionProps,
+        contact: undefined,
+        receivedMessages: [
+          {
+            from: "33612345678",
+            timestamp: new Date().toISOString(),
+            type: "webhook",
+            webhook: { data: "{}" },
+          },
+        ],
+        callFrom: "webhook",
+      }),
+    ).rejects.toThrowError(WhatsAppError);
+
+    await resumeWhatsAppFlow({
+      ...productionProps,
+      receivedMessages: [textMessage("wamid.first")],
+    });
+    expect(mocks.startWhatsAppSession).toHaveBeenCalledTimes(1);
   });
 
   describe("when a bot starts for a new contact", () => {

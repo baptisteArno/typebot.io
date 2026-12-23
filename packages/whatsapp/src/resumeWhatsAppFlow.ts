@@ -3,9 +3,11 @@ import { saveStateToDatabase } from "@typebot.io/bot-engine/saveStateToDatabase"
 import { startSession } from "@typebot.io/bot-engine/startSession";
 import type { Message } from "@typebot.io/chat-api/schemas";
 import { claimSessionStart } from "@typebot.io/chat-session/queries/claimSessionStart";
+import { claimSessionTurn } from "@typebot.io/chat-session/queries/claimSessionTurn";
 import { getSessionWithStoredCreatedAt } from "@typebot.io/chat-session/queries/getSession";
 import { markSessionAsReplying } from "@typebot.io/chat-session/queries/markSessionAsReplying";
 import { releaseSessionStart } from "@typebot.io/chat-session/queries/releaseSessionStart";
+import { releaseSessionTurn } from "@typebot.io/chat-session/queries/releaseSessionTurn";
 import { replaceSession } from "@typebot.io/chat-session/queries/replaceSession";
 import type { SessionState } from "@typebot.io/chat-session/schemas";
 import { decrypt } from "@typebot.io/credentials/decrypt";
@@ -13,7 +15,6 @@ import { getCredentials } from "@typebot.io/credentials/getCredentials";
 import type { WhatsAppCredentials } from "@typebot.io/credentials/schemas";
 import { env } from "@typebot.io/env";
 import { getBlockById } from "@typebot.io/groups/helpers/getBlockById";
-import redis from "@typebot.io/lib/redis";
 import { isDefined } from "@typebot.io/lib/utils";
 import {
   type SessionStore,
@@ -21,6 +22,11 @@ import {
 } from "@typebot.io/runtime-session-store";
 import { convertWhatsAppMessageToTypebotMessage } from "./convertWhatsAppMessageToTypebotMessage";
 import { findPublicTypebotToStart } from "./findPublicTypebotToStart";
+import {
+  collectQueuedMediaMessages,
+  isMediaMessage,
+  queueMediaMessages,
+} from "./parallelMediaMessages";
 import type {
   WhatsAppIncomingMessage,
   WhatsAppMessageReferral,
@@ -37,7 +43,6 @@ type PublicTypebotToStart = Awaited<
 
 const MESSAGE_TOO_OLD_ELAPSED_MS = 3 * 60 * 1000; // 3 minutes
 const RESET_EMPTY_SESSION_AFTER_MS = 10 * 60 * 1000; // 10 minutes
-const INCOMING_MEDIA_MESSAGE_DEBOUNCE = 3_000;
 
 type Props = {
   receivedMessages: WhatsAppIncomingMessage[];
@@ -148,95 +153,104 @@ export const resumeWhatsAppFlow = async ({
           }),
         });
 
-  const claimedCreatedAt = publicTypebotToStart
-    ? await claimSessionStart({ id: sessionId, storedCreatedAt })
-    : undefined;
-
-  const markAsReplying = async () => {
-    // Claiming the start already did.
-    if (!session || publicTypebotToStart) return;
-    const { isSessionReplaced } = await markSessionAsReplying({
+  const claimTurn = async () => {
+    if (previewToStart) return (await replaceSession(sessionId)).createdAt;
+    if (publicTypebotToStart)
+      return claimSessionStart({ id: sessionId, storedCreatedAt });
+    if (!session) return;
+    if (callFrom === "webhook") {
+      // The turn that waits for this response left the session replying.
+      const { isSessionReplaced } = await markSessionAsReplying({
+        id: sessionId,
+        expectedCreatedAt: session.createdAt,
+      });
+      if (isSessionReplaced) throw new WhatsAppError("Session was replaced");
+      return session.createdAt;
+    }
+    if (session.isReplying) return;
+    return claimSessionTurn({
       id: sessionId,
-      expectedCreatedAt: session.createdAt,
+      storedCreatedAt: session.createdAt,
     });
-    if (isSessionReplaced) throw new WhatsAppError("Session was replaced");
   };
 
-  const aggregationResponse =
-    await aggregateParallelMediaMessagesIfRedisEnabled({
-      receivedMessages,
-      // Images that lost the start to a text must not join the ones the contact
-      // sends once the bot has started.
-      redisKey: `wasession:${sessionId}${publicTypebotToStart ? ":start" : ""}`,
-      claimedCreatedAt,
-      markAsReplying,
-    });
-
-  if (aggregationResponse.status === "found newer message")
-    throw new WhatsAppError("Found newer message, skipping this one");
-
-  if (publicTypebotToStart && !aggregationResponse.claimedCreatedAt)
-    throw new WhatsAppError("Another message is already starting the bot");
-
-  if (!isSessionExpired && session?.isReplying && callFrom !== "webhook")
-    throw new WhatsAppError("Is in reply state");
-  let sessionCreatedAt = publicTypebotToStart
-    ? aggregationResponse.claimedCreatedAt
-    : session?.createdAt;
-  if (previewToStart) {
-    sessionCreatedAt = (await replaceSession(sessionId)).createdAt;
-  } else if (aggregationResponse.status === "treat as unique message") {
-    await markAsReplying();
+  const isMedia = isMediaMessage(receivedMessages[0]);
+  const claimedCreatedAt = await claimTurn();
+  if (!claimedCreatedAt) {
+    if (isMedia)
+      await queueMediaMessages(receivedMessages, {
+        sessionId,
+        createdAt: storedCreatedAt,
+        isReplying: !publicTypebotToStart && Boolean(session?.isReplying),
+      });
+    throw new WhatsAppError(
+      publicTypebotToStart
+        ? "Another message is already starting the bot"
+        : "Is in reply state",
+    );
   }
 
-  const currentTypebot = session?.state?.typebotsQueue[0].typebot;
-  const { block } =
-    (!isSessionExpired && currentTypebot && session?.state?.currentBlockId
-      ? getBlockById(session.state.currentBlockId, currentTypebot.groups)
-      : undefined) ?? {};
-  const convertMessages = (typebotId: string | undefined) =>
-    convertWhatsAppMessageToTypebotMessage({
-      messages: aggregationResponse.incomingMessages,
-      workspaceId,
-      credentials,
-      typebotId,
-      resultId: isSessionExpired
-        ? undefined
-        : session?.state?.typebotsQueue[0].resultId,
-      uploadOwnerId: session?.state?.typebotsQueue.findLast(
-        (entry) => entry.resultId === session?.state?.typebotsQueue[0].resultId,
-      )?.typebot.id,
-      block,
-    });
-  // The message that starts a preview is not an answer to its first input.
-  const reply = previewToStart
-    ? undefined
-    : await convertMessages(currentTypebot?.id);
-  // A new session has no typebot yet, so media URLs have to be rebuilt once
-  // the typebot to start is known.
-  const convertReply =
-    !previewToStart && (!session?.state || isSessionExpired)
-      ? convertMessages
+  let typingIndicatorSending: Promise<void> | undefined;
+  try {
+    const incomingMessages = isMedia
+      ? [
+          ...receivedMessages,
+          ...(await collectQueuedMediaMessages({
+            sessionId,
+            readCreatedAt: storedCreatedAt,
+            claimedCreatedAt,
+          })),
+        ]
+      : receivedMessages;
+
+    const currentTypebot = session?.state?.typebotsQueue[0].typebot;
+    const { block } =
+      (!isSessionExpired && currentTypebot && session?.state?.currentBlockId
+        ? getBlockById(session.state.currentBlockId, currentTypebot.groups)
+        : undefined) ?? {};
+    const convertMessages = (typebotId: string | undefined) =>
+      convertWhatsAppMessageToTypebotMessage({
+        messages: incomingMessages,
+        workspaceId,
+        credentials,
+        typebotId,
+        resultId: isSessionExpired
+          ? undefined
+          : session?.state?.typebotsQueue[0].resultId,
+        uploadOwnerId: session?.state?.typebotsQueue.findLast(
+          (entry) =>
+            entry.resultId === session?.state?.typebotsQueue[0].resultId,
+        )?.typebot.id,
+        block,
+      });
+    // The message that starts a preview is not an answer to its first input.
+    const reply = previewToStart
+      ? undefined
+      : await convertMessages(currentTypebot?.id);
+    // A new session has no typebot yet, so media URLs have to be rebuilt once
+    // the typebot to start is known.
+    const convertReply =
+      !previewToStart && (!session?.state || isSessionExpired)
+        ? convertMessages
+        : undefined;
+
+    // Marking the latest message as read also marks the earlier ones.
+    const latestIncomingMessageId = incomingMessages.findLast(
+      (message) => message.id,
+    )?.id;
+    typingIndicatorSending = latestIncomingMessageId
+      ? sendWhatsAppTypingIndicator({
+          messageId: latestIncomingMessageId,
+          credentials,
+        })
       : undefined;
 
-  // Marking the latest message as read also marks the earlier ones.
-  const latestIncomingMessageId = aggregationResponse.incomingMessages.findLast(
-    (message) => message.id,
-  )?.id;
-  const typingIndicatorSending = latestIncomingMessageId
-    ? sendWhatsAppTypingIndicator({
-        messageId: latestIncomingMessageId,
-        credentials,
-      })
-    : undefined;
+    // Turns of two previews can overlap on the same phone. The first to finish
+    // disposes its store, which must not be the one the other still uses.
+    const sessionStoreId = isPreview
+      ? `${sessionId}-${claimedCreatedAt.getTime()}`
+      : sessionId;
 
-  // Turns of two previews can overlap on the same phone. The first to finish
-  // disposes its store, which must not be the one the other still uses.
-  const sessionStoreId = isPreview
-    ? `${sessionId}-${sessionCreatedAt?.getTime()}`
-    : sessionId;
-
-  try {
     await withSessionStore(sessionStoreId, async (sessionStore) => {
       const {
         input,
@@ -268,7 +282,7 @@ export const resumeWhatsAppFlow = async ({
         sessionId: {
           type: "existing",
           id: sessionId,
-          expectedCreatedAt: sessionCreatedAt,
+          expectedCreatedAt: claimedCreatedAt,
         },
         session: {
           state: {
@@ -285,13 +299,16 @@ export const resumeWhatsAppFlow = async ({
       });
     });
   } catch (error) {
-    if (publicTypebotToStart && sessionCreatedAt)
-      await releaseSessionStart({
-        id: sessionId,
-        claimedCreatedAt: sessionCreatedAt,
-      }).catch((releaseError) =>
-        console.error("Failed to release the session start:", releaseError),
-      );
+    // A webhook response did not claim the turn it continues.
+    const releaseTurn = publicTypebotToStart
+      ? releaseSessionStart
+      : previewToStart || callFrom === "webhook"
+        ? undefined
+        : releaseSessionTurn;
+    await releaseTurn?.({ id: sessionId, claimedCreatedAt }).catch(
+      (releaseError) =>
+        console.error("Failed to release the session turn:", releaseError),
+    );
     throw error;
   } finally {
     // Keeps the request alive until Meta answered, even when the flow failed.
@@ -338,89 +355,6 @@ const getWhatsAppCredentials = async ({
     credentials.iv,
   )) as WhatsAppCredentials["data"];
   return data;
-};
-
-/**
- * Leverages Redis to aggregate incoming media messages.
- * For now, only used for media messages because they are by default sent as multiple sequential messages by WhatsApp.
- */
-const aggregateParallelMediaMessagesIfRedisEnabled = async ({
-  receivedMessages,
-  redisKey,
-  claimedCreatedAt,
-  markAsReplying,
-}: {
-  receivedMessages: WhatsAppIncomingMessage[];
-  redisKey: string;
-  claimedCreatedAt: Date | undefined;
-  markAsReplying: () => Promise<void>;
-}): Promise<
-  | {
-      status: "treat as unique message";
-      incomingMessages: WhatsAppIncomingMessage[];
-      claimedCreatedAt: Date | undefined;
-    }
-  | {
-      status: "found newer message";
-    }
-  | {
-      status: "ready to reply";
-      incomingMessages: WhatsAppIncomingMessage[];
-      claimedCreatedAt: Date | undefined;
-    }
-> => {
-  if (
-    redis &&
-    ["document", "video", "image"].includes(receivedMessages[0].type)
-  ) {
-    try {
-      const len = await redis.rpush(
-        redisKey,
-        JSON.stringify({ ...receivedMessages[0], claimedCreatedAt }),
-      );
-
-      if (len === 1) await markAsReplying();
-
-      await new Promise((resolve) =>
-        setTimeout(resolve, INCOMING_MEDIA_MESSAGE_DEBOUNCE),
-      );
-
-      const newMessagesResponse = await redis.lrange(redisKey, 0, -1);
-
-      // The list is empty once the message that replies has taken it.
-      if (!newMessagesResponse || newMessagesResponse.length !== len)
-        return { status: "found newer message" };
-
-      redis.del(redisKey).then();
-
-      const incomingMessages: (WhatsAppIncomingMessage & {
-        claimedCreatedAt?: string;
-      })[] = newMessagesResponse.map((msgStr) => JSON.parse(msgStr));
-      // The message that claimed the start is often not the last one, which
-      // replies to all of them.
-      const queuedClaim = incomingMessages.findLast(
-        (message) => message.claimedCreatedAt,
-      )?.claimedCreatedAt;
-
-      return {
-        status: "ready to reply",
-        incomingMessages,
-        claimedCreatedAt: queuedClaim ? new Date(queuedClaim) : undefined,
-      };
-    } catch (error) {
-      console.error(
-        "Failed to process webhook event:",
-        error,
-        receivedMessages,
-      );
-    }
-  }
-
-  return {
-    status: "treat as unique message",
-    incomingMessages: receivedMessages,
-    claimedCreatedAt,
-  };
 };
 
 const resumeFlowAndSendWhatsAppMessages = async (props: {

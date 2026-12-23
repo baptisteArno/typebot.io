@@ -61,6 +61,12 @@ mock.module("@typebot.io/chat-session/queries/getSession", () => ({
 mock.module("@typebot.io/chat-session/queries/claimSessionStart", () => ({
   claimSessionStart: async () => new Date(),
 }));
+mock.module("@typebot.io/chat-session/queries/claimSessionTurn", () => ({
+  claimSessionTurn: async () => new Date(),
+}));
+mock.module("@typebot.io/chat-session/queries/releaseSessionTurn", () => ({
+  releaseSessionTurn: async () => ({ count: 1 }),
+}));
 mock.module("@typebot.io/chat-session/queries/markSessionAsReplying", () => ({
   markSessionAsReplying: async () => ({ isSessionReplaced: false }),
 }));

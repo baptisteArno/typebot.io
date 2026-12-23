@@ -144,7 +144,8 @@ export const convertWhatsAppMessageToTypebotMessage = async ({
             url: fileUrl,
           };
         if (block?.type === InputBlockType.FILE) {
-          append(fileUrl);
+          // The separator the file input expects between uploaded files.
+          text = text !== "" ? `${text}, ${fileUrl}` : fileUrl;
         } else if (block?.type === InputBlockType.TEXT) {
           let caption: string | undefined;
           if (message.type === "document" && message.document.caption) {
