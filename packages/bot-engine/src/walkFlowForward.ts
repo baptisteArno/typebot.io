@@ -139,10 +139,14 @@ const isDedicatedReplyNeeded = ({
 }: {
   clientSideActions: ContinueChatResponse["clientSideActions"];
   messages: ContinueChatResponse["messages"];
-}) =>
-  // Either a client side action expects a dedicated reply or the last message is an embed which means it waits for an event
-  clientSideActions?.some((ca) => ca.expectsDedicatedReply) ||
-  messages.at(-1)?.type === BubbleBlockType.EMBED;
+}) => {
+  const lastMessage = messages.at(-1);
+  return (
+    clientSideActions?.some((ca) => ca.expectsDedicatedReply) ||
+    (lastMessage?.type === BubbleBlockType.EMBED &&
+      lastMessage.content.waitForEvent?.isEnabled)
+  );
+};
 
 type ContextProps = {
   version: 1 | 2;
