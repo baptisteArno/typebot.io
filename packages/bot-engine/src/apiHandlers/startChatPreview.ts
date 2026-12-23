@@ -23,7 +23,6 @@ type Props = {
   typebot?: StartTypebot;
   userId?: string;
   prefilledVariables?: Record<string, unknown>;
-  sessionId?: string;
   textBubbleContentFormat: "richText" | "markdown";
 };
 
@@ -36,10 +35,9 @@ export const startChatPreview = async ({
   typebot: startTypebot,
   userId,
   prefilledVariables,
-  sessionId: sessionIdProp,
   textBubbleContentFormat,
 }: Props) => {
-  const sessionId = sessionIdProp ?? createId();
+  const sessionId = createId();
   const sessionStore = getSessionStore(sessionId);
   const {
     typebot,

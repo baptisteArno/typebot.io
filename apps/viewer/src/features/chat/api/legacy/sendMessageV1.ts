@@ -40,7 +40,12 @@ export const sendMessageV1 = publicProcedure
       ctx: { user, origin, iframeReferrerOrigin },
     }) => {
       const session = sessionId ? await getSession(sessionId) : null;
-      const newSessionId = sessionId ?? createId();
+      if (session?.state?.whatsApp)
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Session not found.",
+        });
+      const newSessionId = sessionId || createId();
 
       const isSessionExpired =
         session?.state &&
@@ -121,12 +126,12 @@ export const sendMessageV1 = publicProcedure
                 },
         });
 
-        if (startParams.isPreview || typeof startParams.typebot !== "string") {
-          assertOriginIsAllowed(origin, {
-            allowedOrigins: newSessionState.allowedOrigins,
-            iframeReferrerOrigin,
-          });
-        }
+        deleteSessionStore(newSessionId);
+
+        assertOriginIsAllowed(origin, {
+          allowedOrigins: newSessionState.allowedOrigins,
+          iframeReferrerOrigin,
+        });
 
         const allLogs = clientLogs ? [...(logs ?? []), ...clientLogs] : logs;
 
@@ -154,8 +159,6 @@ export const sendMessageV1 = publicProcedure
               ),
               setVariableHistory,
             });
-
-        deleteSessionStore(newSessionId);
 
         return {
           sessionId: session.id,
