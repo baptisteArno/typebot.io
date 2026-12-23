@@ -67,8 +67,8 @@ export const handleGetSubscription = async ({
     subscription: {
       currentBillingPeriod: subscriptionSchema.shape.currentBillingPeriod.parse(
         {
-          start: new Date(currentSubscription.current_period_start),
-          end: new Date(currentSubscription.current_period_end),
+          start: new Date(currentSubscription.current_period_start * 1000),
+          end: new Date(currentSubscription.current_period_end * 1000),
         },
       ),
       status: subscriptionSchema.shape.status.parse(currentSubscription.status),
