@@ -12,6 +12,10 @@ Make sure to check all the intermediate versions as well. For example, if you ar
 
 From v3.16 to v3.20, the API ignored `resultIds` in the query string and deleted all the results instead. It now reads the query string again.
 
+Someone who signs in for the first time with an SSO provider is now refused if the provider says their email address isn't verified. Users who have already signed in with that provider keep their access. Before you upgrade, check that your provider marks the addresses of your users as verified, especially with Keycloak and authentik. See [Email verification with single sign-on](./configuration#email-verification-with-single-sign-on).
+
+Signing in with Facebook no longer opens an existing account that was never linked to it. These users have to use their usual login.
+
 ## v3.6
 
 Existing chat sessions will crash if you come from v3.4 or below as we deleted a deprecated prop in session state. Make sure to first upgrade to v3.5, let all the ongoing chat sessions end and then upgrade to v3.6.

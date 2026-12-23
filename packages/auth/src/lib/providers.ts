@@ -1,4 +1,5 @@
 import { randomInt } from "node:crypto";
+import type { TokenSet } from "@auth/core/types";
 import { env } from "@typebot.io/env";
 import { getAtPath } from "@typebot.io/lib/utils";
 import { userSchema } from "@typebot.io/user/schemas";
@@ -10,6 +11,7 @@ import type { Provider } from "next-auth/providers/index";
 import KeycloakProvider from "next-auth/providers/keycloak";
 import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
 import Nodemailer from "next-auth/providers/nodemailer";
+import { fetchGitHubProfile } from "../helpers/fetchGitHubProfile";
 import { sendVerificationRequest } from "../helpers/sendVerificationRequest";
 
 export const providers: Provider[] = [];
@@ -19,6 +21,10 @@ if (env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET)
     GitHubProvider({
       clientId: env.GITHUB_CLIENT_ID,
       clientSecret: env.GITHUB_CLIENT_SECRET,
+      userinfo: {
+        request: ({ tokens }: { tokens: TokenSet }) =>
+          fetchGitHubProfile(tokens.access_token),
+      },
       allowDangerousEmailAccountLinking: true,
     }),
   );
@@ -60,7 +66,6 @@ if (env.FACEBOOK_CLIENT_ID && env.FACEBOOK_CLIENT_SECRET)
     FacebookProvider({
       clientId: env.FACEBOOK_CLIENT_ID,
       clientSecret: env.FACEBOOK_CLIENT_SECRET,
-      allowDangerousEmailAccountLinking: true,
     }),
   );
 

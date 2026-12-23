@@ -18,6 +18,7 @@ export const SignInError = ({ error }: Props) => {
     Verification:
       "Your email authentication request is expired. Please sign in again.",
     OAuthAccountNotLinked: t("auth.error.oauthNotLinked"),
+    "email-not-verified": t("auth.error.emailNotVerified"),
     default: t("auth.error.unknown"),
   };
 

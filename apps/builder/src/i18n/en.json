@@ -45,6 +45,7 @@
   "auth.emailSubmitButton.label": "Submit",
   "auth.error.default": "Try signing with a different account.",
   "auth.error.email": "Email not found. Try signing with a different provider.",
+  "auth.error.emailNotVerified": "Your sign-in provider hasn't verified this email address. Verify it with the provider, then try again. If it is already verified, contact your administrator.",
   "auth.error.oauthNotLinked": "To confirm your identity, sign in with the same account you used originally.",
   "auth.error.unknown": "An error occurred. Please try again.",
   "auth.magicLink.description": "Make sure to check your spam folder.",

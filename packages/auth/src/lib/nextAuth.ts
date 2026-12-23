@@ -18,6 +18,7 @@ import { accountHasRequiredOAuthGroups } from "../helpers/accountHasRequiredOAut
 import { createAuthPrismaAdapter } from "../helpers/createAuthPrismaAdapter";
 import { isEmailLegit } from "../helpers/emailValidation";
 import { getNewUserInvitations } from "../helpers/getNewUserInvitations";
+import { isEmailDeclaredUnverified } from "../helpers/isEmailDeclaredUnverified";
 import oneMinRateLimiter from "./oneMinRateLimiter";
 import { providers } from "./providers";
 
@@ -85,9 +86,13 @@ const nextAuth = NextAuth((req) => ({
       ...session,
       user: clientUserSchema.parse(user),
     }),
-    signIn: async ({ account, user, email }) => {
+    signIn: async ({ account, user, email, profile }) => {
       if (!account) return false;
-      const isNewUser = !("createdAt" in user && isDefined(user.createdAt));
+      // On SSO, Auth.js passes the stored user only when this provider account
+      // is already linked.
+      const isStoredUser = "createdAt" in user && isDefined(user.createdAt);
+      if (!isStoredUser && isEmailDeclaredUnverified(account, profile))
+        return "/signin?error=email-not-verified";
       if (user.email && email?.verificationRequest) {
         const ip = req
           ? getIp({
@@ -103,7 +108,7 @@ const nextAuth = NextAuth((req) => ({
       }
       if (
         env.DISABLE_SIGNUP &&
-        isNewUser &&
+        !isStoredUser &&
         user.email &&
         !env.ADMIN_EMAIL?.includes(user.email)
       ) {

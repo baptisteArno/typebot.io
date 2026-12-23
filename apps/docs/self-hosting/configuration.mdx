@@ -163,6 +163,34 @@ Used authentication in the builder and for the Google Sheets integration step.
 | -------------------------------- | ------- | --------------------------------------- |
 | NEXT_PUBLIC_GOOGLE_FONTS_API_KEY |         | The API Key from the Google API Console |
 
+## Email verification with single sign-on
+
+When someone signs in with a provider for the first time, Typebot uses their email address to find their pending invitations and any existing account. The result depends on what the provider says about that address:
+
+| The provider says the address is | No Typebot account yet       | Existing account                                             |
+| -------------------------------- | ---------------------------- | ------------------------------------------------------------ |
+| Verified                         | Account created, invitations accepted | GitHub and Google: signed in. Others: usual login required |
+| Not verified                     | Refused                      | Refused                                                      |
+| Nothing                          | Account created, invitations accepted | Usual login required                                |
+
+Users who have already signed in with a provider keep their access, whatever it says about their address.
+
+<Warning>
+  If your provider says nothing about verification, Typebot trusts the address.
+  Someone who can enter any address there can accept the invitations sent to it.
+  Only connect a provider that verifies addresses or where administrators set
+  them.
+</Warning>
+
+If someone is refused, fix it in the provider:
+
+- **GitHub**: the user verifies their address in their GitHub settings. If you use a GitHub App instead of an OAuth app, give it read access to email addresses.
+- **GitLab**: Typebot reads `confirmed_at`. The user confirms their address. On your own instance, set email confirmation to **Hard**: when it is off, GitLab marks every address as confirmed.
+- **Keycloak**: turn on **Verify email** in the realm. For users you create or import yourself, turn on **Email verified** on the user, or **Trust Email** on the identity provider or user federation.
+- **Azure AD (Microsoft Entra ID)**: it says nothing by default. Add the `email` and `xms_edov` optional claims to the ID token if users outside your organization can sign in.
+- **Custom OAuth**: Typebot reads `email_verified` next to the claim set in `CUSTOM_OAUTH_USER_EMAIL_PATH`, and at the root of the profile. Some providers always send `false`, such as [authentik since 2025.10](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/verify-email-address/): change their email scope mapping.
+- **Facebook**: it says nothing about verification.
+
 ## GitHub (Auth)
 
 Used for authenticating with GitHub. By default, it uses the credentials of a Typebot-dev app.
