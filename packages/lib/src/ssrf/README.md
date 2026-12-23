@@ -4,7 +4,9 @@
 connection lookup. Keep this classification in one place. Every DNS answer must
 pass, including mixed public/blocked answers. Redirects are validated separately
 before following them. Proxy requests keep their validated destination pinned,
-with the original Host header and TLS server name.
+with the original Host header and TLS server name. `resolveSmtpHost` applies the
+same policy to SMTP hosts chosen by users, without the development-only
+`localhost` exception (`tests/smtp/README.md`).
 
 `SSRF_ALLOWED_HOSTS` uses exact normalized hostname matching. It only relaxes the
 RFC1918 checks (10/8, 172.16/12, 192.168/16), including IPv4-mapped representations.

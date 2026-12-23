@@ -15,7 +15,7 @@ const {
 } = require("../../apps/builder/src/features/blocks/integrations/sendEmail/api/handleTestSmtpConfig.ts");
 const {
   resolveSmtpHost,
-} = require("../../apps/builder/src/features/blocks/integrations/sendEmail/api/resolveSmtpHost.ts");
+} = require("../../packages/lib/src/ssrf/resolveSmtpHost.ts");
 
 // Node, real Nodemailer and real local sockets. All DNS is synthetic. The only
 // socket remapping is here, after asserting the actual production destination.

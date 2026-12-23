@@ -1,8 +1,8 @@
 import { RejectedRequestORPCError } from "@typebot.io/config/orpc/RejectedRequestORPCError";
+import { resolveSmtpHost } from "@typebot.io/lib/ssrf/resolveSmtpHost";
 import type { ToastErrorData } from "@typebot.io/lib/toastErrorData";
 import { createTransport } from "nodemailer";
 import { z } from "zod";
-import { resolveSmtpHost } from "./resolveSmtpHost";
 
 export const testSmtpConfigInputSchema = z.object({
   from: z.object({

@@ -1,5 +1,5 @@
 import { isIP } from "node:net";
-import { resolveAndValidateHttpReqUrl } from "@typebot.io/lib/ssrf/validateHttpReqUrl";
+import { resolveAndValidateHttpReqUrl } from "./validateHttpReqUrl";
 
 export const resolveSmtpHost = async (host: string) => {
   const hostname = host.toLowerCase().replace(/\.$/, "");

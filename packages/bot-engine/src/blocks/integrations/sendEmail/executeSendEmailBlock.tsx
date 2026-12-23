@@ -10,6 +10,7 @@ import type { SmtpCredentials } from "@typebot.io/credentials/schemas";
 import { renderDefaultBotNotificationEmail } from "@typebot.io/emails/transactional/DefaultBotNotificationEmail";
 import { env } from "@typebot.io/env";
 import { parseUnknownError } from "@typebot.io/lib/parseUnknownError";
+import { resolveSmtpHost } from "@typebot.io/lib/ssrf/resolveSmtpHost";
 import {
   byId,
   isDefined,
@@ -232,9 +233,28 @@ const sendEmail = async ({
     });
   sessionStore.setPrevHash(hash);
 
+  // The instance's own SMTP server is set by its operator and may be private.
+  const destination =
+    credentialsId === "default"
+      ? { host }
+      : await resolveSmtpHost(host ?? "").catch(() => undefined);
+  if (!destination) {
+    logs.push({
+      status: "error",
+      description: sendEmailErrorDescription,
+      details: JSON.stringify({
+        error: unusableSmtpHostMessage,
+        transportConfig,
+        email,
+      }),
+    });
+    return logs;
+  }
+
   try {
     const transporter = createTransport({
       ...transportConfig,
+      ...destination,
       auth: { user: username, pass: password },
     });
     await transporter.sendMail(email);
@@ -261,6 +281,14 @@ const sendEmail = async ({
   return logs;
 };
 
+// Deliberately the same for an unknown and a refused host.
+const unusableSmtpHostMessage =
+  "The SMTP host is unknown or not allowed. Check its name and use a public SMTP server, or one your instance administrator allows.";
+
+// Deliberately the same for every failure without an SMTP error code.
+const noSmtpErrorCodeMessage =
+  "No error code from the SMTP server. Check the SMTP host, port and TLS setting, then the recipients and attachments.";
+
 // SMTP servers can echo authentication data in their replies.
 const getSmtpErrorMessage = (error: unknown) => {
   if (
@@ -273,7 +301,7 @@ const getSmtpErrorMessage = (error: unknown) => {
     error.responseCode < 600
   )
     return `${sendEmailErrorDescription} (SMTP ${error.responseCode})`;
-  return sendEmailErrorDescription;
+  return noSmtpErrorCodeMessage;
 };
 
 const getEmailInfo = async (
