@@ -46,7 +46,7 @@ const typingEmulation = z.object({
   isDisabledOnFirstMessage: z.boolean().optional(),
 });
 
-const metadataSchema = z.object({
+export const metadataSchema = z.object({
   title: z.string().optional(),
   description: z.string().optional(),
   imageUrl: z.string().optional(),
