@@ -20,6 +20,7 @@ export const getReadableUploadsSource = async ({
       id: true,
       workspaceId: true,
       settings: true,
+      isArchived: true,
       collaborators: {
         where: { userId: user.id },
         select: { userId: true },

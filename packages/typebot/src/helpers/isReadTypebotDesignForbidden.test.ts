@@ -35,6 +35,15 @@ describe("publicly shared bot", () => {
     expect(await isReadTypebotForbidden(typebot, user)).toBe(true);
   });
 
+  it.each([
+    ["an anonymous visitor", null],
+    ["a user without access", stranger],
+  ])("closes its design to %s once it is deleted", async (_, user) => {
+    const typebot = createTypebot({ isPubliclyShared: true, isArchived: true });
+
+    expect(await isReadTypebotDesignForbidden(typebot, user)).toBe(true);
+  });
+
   it("keeps its design open while the workspace is suspended", async () => {
     const typebot = createTypebot({
       isPubliclyShared: true,
@@ -81,12 +90,15 @@ it.each([
 const createTypebot = ({
   isPubliclyShared,
   isSuspended = false,
+  isArchived = false,
 }: {
   isPubliclyShared: boolean;
   isSuspended?: boolean;
+  isArchived?: boolean;
 }) => ({
   workspaceId: "workspace-id",
   settings: { publicShare: { isEnabled: isPubliclyShared } },
+  isArchived,
   collaborators: [{ userId: collaborator.id }],
   workspace: {
     isSuspended,

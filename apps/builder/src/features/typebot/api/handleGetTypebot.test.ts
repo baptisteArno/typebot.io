@@ -230,6 +230,21 @@ for (const version of ["3", "4", "5"]) {
   });
 }
 
+it("no longer opens a publicly shared bot once it is deleted", async () => {
+  typebotFindFirst.mockResolvedValue({
+    ...createLegacyTypebot("5", { publicShare: true }),
+    isArchived: true,
+  });
+
+  for (const caller of [null, user])
+    await expect(
+      handleGetTypebot({
+        input: { typebotId: "typebot-id", migrateToLatestVersion: false },
+        context: { user: caller },
+      }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+});
+
 it("denies a public editor link restored by a stale save during deletion", async () => {
   const storedTypebot = createLegacyTypebot("5", { publicShare: true });
   typebotFindFirst.mockResolvedValue({
