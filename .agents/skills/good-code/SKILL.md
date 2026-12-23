@@ -14,7 +14,7 @@ Biome checks formatting and its generic rules. This skill holds the judgment it 
 ## 2. Build with Effect
 
 - Prefer Effect where it fits the surrounding code. Check the pinned Effect V4 beta source when relying on unfamiliar or version-sensitive behavior. Use `opensrc path effect@<version>` and the repository's `LLMS.md` when needed.
-- Reuse existing primitives for retries, caches, parsing and other common operations.
+- Before writing a helper, a retry, a cache or a parser, search the pinned Effect source for an existing primitive (`Schema`, `Schedule`, `Cache`, `Option`, `Array`, `DateTime`, `HttpClient`). Write your own only when that search finds nothing suitable.
 - A new domain package follows `packages/spaces`: `domain/` holds schemas and errors, `application/` services and use cases, `infrastructure/` the Prisma repositories, `drivers/` the oRPC handlers and React components.
 
 ## 3. Types tell the truth
