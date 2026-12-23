@@ -9,7 +9,7 @@ import { lockWorkspace } from "@typebot.io/prisma/lockWorkspace";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
 import {
-  canWriteTypebots,
+  canEditGuests,
   isUniqueConstraintError,
 } from "@/helpers/databaseRules";
 
@@ -31,7 +31,7 @@ export const handleCreateInvitation = async ({
     if (!success) throw new ORPCError("TOO_MANY_REQUESTS");
   }
   const typebot = await prisma.typebot.findFirst({
-    where: canWriteTypebots(typebotId, user),
+    where: canEditGuests(user, typebotId),
     include: {
       workspace: { select: { isSuspended: true, name: true } },
     },
@@ -61,15 +61,16 @@ export const handleCreateInvitation = async ({
   const { workspaceId } = typebot;
   await prisma.$transaction(async (tx) => {
     await lockWorkspace(tx, workspaceId);
-    const writable = await tx.typebot.findFirst({
+    const typebotWithEditableGuests = await tx.typebot.findFirst({
       where: {
-        ...canWriteTypebots(typebotId, user),
-        workspaceId,
-        workspace: { isSuspended: false },
+        AND: [
+          canEditGuests(user, typebotId),
+          { workspaceId, workspace: { isSuspended: false } },
+        ],
       },
       select: { id: true },
     });
-    if (!writable)
+    if (!typebotWithEditableGuests)
       throw new ORPCError("FORBIDDEN", {
         message:
           "You don't have permission to invite collaborators to this typebot",

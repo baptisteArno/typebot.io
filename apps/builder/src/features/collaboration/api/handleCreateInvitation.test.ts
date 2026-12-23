@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+import { CollaborationType, WorkspaceRole } from "@typebot.io/prisma/enum";
 
 const gentleRateLimit = mock();
 const dailyGuestInvitationRateLimit = mock();
@@ -48,14 +49,51 @@ mock.module("@typebot.io/prisma", () => ({
   },
 }));
 
-mock.module("@/helpers/databaseRules", () => ({
-  canEditGuests: mock(() => ({ workspaceId: "workspace-id" })),
-  canWriteTypebots: mock(() => ({ id: "typebot-id" })),
-  isUniqueConstraintError: mock(() => false),
-}));
-
 const { handleCreateInvitation } = await import("./handleCreateInvitation");
 const { handleDeleteInvitation } = await import("./handleDeleteInvitation");
+
+const createStoredTypebot = ({
+  role,
+  collaboration,
+  isSuspended = false,
+}: {
+  role?: WorkspaceRole;
+  collaboration?: CollaborationType;
+  isSuspended?: boolean;
+}) => ({
+  id: "typebot-id",
+  name: "Typebot",
+  workspaceId: "workspace-id",
+  workspace: {
+    isSuspended,
+    name: "Workspace",
+    members: role ? [{ userId: "user-id", role }] : [],
+  },
+  collaborators: collaboration
+    ? [{ userId: "user-id", type: collaboration }]
+    : [],
+});
+
+let storedTypebot = createStoredTypebot({ role: WorkspaceRole.ADMIN });
+
+const matchesWhere = (stored: unknown, where: unknown): boolean => {
+  if (typeof where !== "object" || where === null) return stored === where;
+  return Object.entries(where).every(([key, condition]) => {
+    if (condition === undefined) return true;
+    if (key === "AND")
+      return condition.every((clause: unknown) => matchesWhere(stored, clause));
+    if (key === "OR")
+      return condition.some((clause: unknown) => matchesWhere(stored, clause));
+    if (key === "not") return stored !== condition;
+    if (typeof stored !== "object" || stored === null) return false;
+    if (key === "some")
+      return (
+        Array.isArray(stored) &&
+        stored.some((item) => matchesWhere(item, condition))
+      );
+    return matchesWhere(Reflect.get(stored, key), condition);
+  });
+};
 
 const createInvitation = () =>
   handleCreateInvitation({
@@ -83,11 +121,10 @@ describe("handleCreateInvitation", () => {
 
     gentleRateLimit.mockResolvedValue({ success: true });
     dailyGuestInvitationRateLimit.mockResolvedValue({ success: true });
-    typebotFindFirst.mockResolvedValue({
-      name: "Typebot",
-      workspaceId: "workspace-id",
-      workspace: { isSuspended: false, name: "Workspace" },
-    });
+    storedTypebot = createStoredTypebot({ role: WorkspaceRole.ADMIN });
+    typebotFindFirst.mockImplementation(async ({ where }) =>
+      matchesWhere(storedTypebot, where) ? storedTypebot : null,
+    );
     userFindUnique.mockResolvedValue(null);
     invitationCreate.mockResolvedValue({});
     invitationDeleteMany.mockResolvedValue({ count: 1 });
@@ -95,10 +132,9 @@ describe("handleCreateInvitation", () => {
   });
 
   it("rejects suspended workspaces before consuming the daily allowance", async () => {
-    typebotFindFirst.mockResolvedValue({
-      name: "Typebot",
-      workspaceId: "workspace-id",
-      workspace: { isSuspended: true, name: "Workspace" },
+    storedTypebot = createStoredTypebot({
+      role: WorkspaceRole.ADMIN,
+      isSuspended: true,
     });
 
     await expect(createInvitation()).rejects.toBeDefined();
@@ -108,22 +144,89 @@ describe("handleCreateInvitation", () => {
     expect(sendGuestInvitationEmail).not.toHaveBeenCalled();
   });
 
-  it("refuses a collaboration if access is revoked before the write", async () => {
-    userFindUnique.mockResolvedValue({ id: "guest" });
-    typebotFindFirst
-      .mockResolvedValueOnce({
-        name: "Typebot",
-        workspaceId: "workspace-id",
-        workspace: { isSuspended: false, name: "Workspace" },
-      })
-      .mockResolvedValueOnce(null);
-    await expect(createInvitation()).rejects.toMatchObject({
-      code: "FORBIDDEN",
-    });
-    expect(collaboratorsOnTypebotsCreate).not.toHaveBeenCalled();
-    expect(memberInWorkspaceUpsert).not.toHaveBeenCalled();
-    expect(sendGuestInvitationEmail).not.toHaveBeenCalled();
-  });
+  for (const existingUser of [null, { id: "guest" }]) {
+    const invitee = existingUser ? "an existing user" : "a new email";
+
+    for (const role of [WorkspaceRole.GUEST, undefined])
+      for (const collaboration of [
+        undefined,
+        CollaborationType.READ,
+        CollaborationType.WRITE,
+        CollaborationType.FULL_ACCESS,
+      ])
+        it(`refuses ${invitee} from a caller with ${role ?? "no"} workspace role and ${collaboration ?? "no"} collaboration`, async () => {
+          storedTypebot = createStoredTypebot({ role, collaboration });
+          userFindUnique.mockResolvedValue(existingUser);
+
+          await expect(createInvitation()).rejects.toMatchObject({
+            code: "FORBIDDEN",
+          });
+
+          expect(dailyGuestInvitationRateLimit).not.toHaveBeenCalled();
+          expectNoAccessGranted();
+        });
+
+    for (const role of [WorkspaceRole.ADMIN, WorkspaceRole.MEMBER])
+      it(`lets a workspace ${role} invite ${invitee}`, async () => {
+        storedTypebot = createStoredTypebot({ role });
+        userFindUnique.mockResolvedValue(existingUser);
+
+        await expect(createInvitation()).resolves.toEqual({
+          message: "success",
+        });
+
+        if (existingUser) {
+          expect(collaboratorsOnTypebotsCreate).toHaveBeenCalledWith({
+            data: { type: "READ", typebotId: "typebot-id", userId: "guest" },
+          });
+          expect(memberInWorkspaceUpsert).toHaveBeenCalledTimes(1);
+          expect(invitationCreate).not.toHaveBeenCalled();
+        } else {
+          expect(invitationCreate).toHaveBeenCalledWith({
+            data: {
+              email: "guest@example.com",
+              type: "READ",
+              typebotId: "typebot-id",
+            },
+          });
+          expect(collaboratorsOnTypebotsCreate).not.toHaveBeenCalled();
+        }
+        expect(sendGuestInvitationEmail).toHaveBeenCalledTimes(1);
+      });
+
+    for (const { change, typebotBeforeWrite } of [
+      {
+        change: "the caller becomes a guest",
+        typebotBeforeWrite: createStoredTypebot({
+          role: WorkspaceRole.GUEST,
+          collaboration: CollaborationType.WRITE,
+        }),
+      },
+      {
+        change: "the caller leaves the workspace",
+        typebotBeforeWrite: createStoredTypebot({}),
+      },
+      {
+        change: "the workspace is suspended",
+        typebotBeforeWrite: createStoredTypebot({
+          role: WorkspaceRole.ADMIN,
+          isSuspended: true,
+        }),
+      },
+    ])
+      it(`refuses ${invitee} if ${change} before the write`, async () => {
+        userFindUnique.mockImplementation(async () => {
+          storedTypebot = typebotBeforeWrite;
+          return existingUser;
+        });
+
+        await expect(createInvitation()).rejects.toMatchObject({
+          code: "FORBIDDEN",
+        });
+
+        expectNoAccessGranted();
+      });
+  }
 
   it("limits guest invitation attempts by workspace", async () => {
     dailyGuestInvitationRateLimit.mockResolvedValue({ success: false });
@@ -156,3 +259,10 @@ describe("handleCreateInvitation", () => {
     expect(sendGuestInvitationEmail).toHaveBeenCalledTimes(1);
   });
 });
+
+const expectNoAccessGranted = () => {
+  expect(collaboratorsOnTypebotsCreate).not.toHaveBeenCalled();
+  expect(memberInWorkspaceUpsert).not.toHaveBeenCalled();
+  expect(invitationCreate).not.toHaveBeenCalled();
+  expect(sendGuestInvitationEmail).not.toHaveBeenCalled();
+};
