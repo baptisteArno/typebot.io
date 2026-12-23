@@ -1,5 +1,56 @@
 # Changelog
 
+<a name="3.21.0"></a>
+## 3.21.0 (2026-12-24)
+
+This is mostly a security release: upgrade as soon as you can. It has no database migration.
+
+### Before you upgrade
+
+- **Results API:** from v3.16 to v3.20, `DELETE /v1/typebots/{typebotId}/results` ignored `resultIds` in the query string and deleted all the results of the bot. It now reads them again. Deleting all the results requires `deleteAll=true`.
+- **Single sign-on:** a first sign-in is refused when the provider says the email address isn't verified. authentik says so by default since 2025.10, and Keycloak does for users whose email isn't marked as verified. Check your provider first. Users who already signed in with it keep their access. Signing in with Facebook no longer opens an existing account that was never linked to it. See [Email verification with single sign-on](https://docs.typebot.io/self-hosting/configuration#email-verification-with-single-sign-on).
+- **Send email:** SMTP credentials added by users can no longer point to a private server. To keep using an internal relay, add its exact hostname to `SSRF_ALLOWED_HOSTS` on both the builder and the viewer. The `SMTP_HOST` of the instance is not affected. See [User SMTP servers](https://docs.typebot.io/self-hosting/configuration#user-smtp-servers-in-the-send-email-block).
+- **MinIO:** if you set up MinIO from our Docker example, anyone who can reach it can add, replace or delete public files. Upgrading Typebot doesn't change this: [secure your existing storage](https://docs.typebot.io/self-hosting/deploy/docker#secure-an-existing-storage). The `minio/minio` and `minio/mc` images can't be downloaded from Docker Hub anymore, so the example now uses [Silo](https://docs.typebot.io/self-hosting/deploy/docker#move-from-the-minio-images).
+- **Payment:** the bot only continues once Stripe confirms the payment. With methods that take days to confirm, such as bank debits, it waits on the block. WhatsApp can't display the payment form, so bots now stop at this block there: use a Condition block to take WhatsApp users around it.
+- **WhatsApp connections:** new connections need a secret. Existing ones without a secret keep working for now, but a later version will refuse them: add it from `Share > WhatsApp`.
+- **WhatsApp preview:** the tester now sends the first message, from a QR code or a link. The API no longer accepts `to`. Remove `WHATSAPP_PREVIEW_TEMPLATE_NAME` and `WHATSAPP_PREVIEW_TEMPLATE_LANG`, which are no longer used. Upgrade the builder and the viewer together.
+- **Uploaded files:** files sent to a bot are downloaded instead of displayed when you open their link, except images, audio, video and PDF files. Files already in your bucket don't change.
+- **Custom domains:** adding one through the API now requires the `PRO` plan or above, as in the Share tab. Domains already set on a bot keep working.
+- **Legacy `sendMessage` API:** responses no longer include the logs of HTTP request and Send email blocks, nor the settings a visitor doesn't need. A chat can't start from an origin the bot doesn't allow.
+- **Node.js:** manual installs need Node.js 24.24.0 or later.
+
+### Fixed
+
+- 🐛 Delete only the requested results through the API, instead of all the results of the bot.
+- 🐛 Enforce the limits of Date inputs on typed dates.
+- 🐛 Run the custom head code and tracking scripts after a page refresh.
+- 🐛 Keep an Ask model conversation going when the model reaches its tool call limit.
+- 🐛 Start the WhatsApp bot once when a contact's first messages arrive together.
+- 🐛 Fix `Not equal` in the NocoDB block, and empty the variables of a search that finds nothing or fails. Update blocks that use `Not equal` failed until now: they start writing.
+- 🐛 Show the typing settings again after turning the typing animation back on.
+- 🐛 Show the right block number on Jump blocks, and warn when their target is missing.
+- 🐛 Return the billing period dates instead of January 1970.
+- 🐛 Convert legacy paragraphs to markdown instead of returning an empty text.
+
+### Security
+
+- 🐛 Check payments with Stripe before leaving a Payment block.
+- 🐛 Require a verified email to match single sign-on users with invitations and accounts.
+- 🐛 Let only workspace members invite collaborators to a bot.
+- 🐛 Apply the seats limit when a guest gets another role.
+- 🐛 Require the Pro plan on the server to add custom domains, and verify only the domains of the workspace.
+- 🐛 Apply the SMTP destination policy to the emails bots send.
+- 🐛 Align the legacy `sendMessage` endpoints with the current chat endpoints: logs, settings and allowed origins.
+- 🐛 Keep WhatsApp conversations within the connection that received them.
+- 🐛 Require a secret on new WhatsApp connections.
+- 🐛 Start WhatsApp previews only from the tester's phone.
+- 🐛 Display only images, audio, video and PDF files inline.
+- 🐛 Refuse NocoDB filters that NocoDB could misread.
+- 🐛 End the public flow share when a bot is deleted.
+- 🐛 Refuse anonymous writes in the documented Docker storage.
+- 🐛 Upgrade nodemailer to 10.6.11, undici to 7.30.5, Next.js to 16.4.6 and nx to 22.7.12.
+- 🐛 Pin Node.js 24.24.0 in the Docker images.
+
 <a name="3.20.0"></a>
 ## 3.20.0 (2026-12-23)
 
