@@ -101,18 +101,21 @@ export const executeHttpRequestBlock = async (
         })) as HttpRequest | null)
       : null);
   if (!httpRequest) return { outgoingEdgeId: block.outgoingEdgeId };
+  const isExecutedOnClient =
+    block.options?.isExecutedOnClient && !state.whatsApp;
   const parsedHttpRequest = await parseHttpRequestAttributes({
     httpRequest,
     isCustomBody: block.options?.isCustomBody,
     variables: state.typebotsQueue[0].typebot.variables,
     answers: state.typebotsQueue[0].answers,
     sessionStore,
-    proxy: block.options?.proxyCredentialsId
-      ? {
-          credentialsId: block.options.proxyCredentialsId,
-          workspaceId: state.workspaceId,
-        }
-      : undefined,
+    proxy:
+      block.options?.proxyCredentialsId && !isExecutedOnClient
+        ? {
+            credentialsId: block.options.proxyCredentialsId,
+            workspaceId: state.workspaceId,
+          }
+        : undefined,
   });
   if (!parsedHttpRequest) {
     logs.push({
@@ -121,7 +124,7 @@ export const executeHttpRequestBlock = async (
     });
     return { outgoingEdgeId: block.outgoingEdgeId, logs };
   }
-  if (block.options?.isExecutedOnClient && !state.whatsApp)
+  if (isExecutedOnClient)
     return {
       outgoingEdgeId: block.outgoingEdgeId,
       clientSideActions: [
