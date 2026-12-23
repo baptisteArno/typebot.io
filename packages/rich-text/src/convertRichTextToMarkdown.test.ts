@@ -93,12 +93,12 @@ describe("convertRichTextToMarkdown", () => {
   });
 
   it("should convert legacy paragraph elements instead of returning an empty string", () => {
-    const paragraphType = [
+    const paragraphType: TElement[] = [
       {
         type: "paragraph",
         children: [{ text: "Can I help with anything else?" }],
       },
-    ] as unknown as TElement[];
+    ];
     expect(convertRichTextToMarkdown(paragraphType)).toBe(
       "Can I help with anything else?",
     );
