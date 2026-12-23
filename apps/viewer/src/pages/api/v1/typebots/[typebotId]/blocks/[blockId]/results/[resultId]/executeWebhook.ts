@@ -88,7 +88,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       if (!from)
         return internalServerError(
           res,
-          "Expected session ID to be in format: wa-{phoneNumberId}-{receivedMessage.from}",
+          "Expected session ID to end with -{receivedMessage.from}",
         );
       await resumeWhatsAppFlow({
         receivedMessages: [

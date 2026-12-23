@@ -23,6 +23,14 @@ export const whatsAppCredentialsDataSchema = z.union([
   }),
 ]);
 
+// This provider identity is verified server-side and must never be accepted on creation.
+export const storedWhatsAppCredentialsDataSchema =
+  whatsAppCredentialsDataSchema.and(
+    z.object({
+      dialogPhoneNumberId: z.string().min(1).optional(),
+    }),
+  );
+
 export const whatsAppCredentialsSchema = z
   .object({
     type: z.literal("whatsApp"),
