@@ -19,6 +19,14 @@ export const getServerSideProps: GetServerSideProps = async (
     const publishedTypebot = await getTypebotFromPublicId(
       context.query.publicId?.toString(),
     );
+    // Only bots without a version still run in this engine.
+    if (publishedTypebot?.version)
+      return {
+        redirect: {
+          destination: context.resolvedUrl.replace("/old", ""),
+          permanent: false,
+        },
+      };
     const headCode = publishedTypebot?.settings.metadata?.customHeadCode;
     return {
       props: {

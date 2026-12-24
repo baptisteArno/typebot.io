@@ -138,6 +138,23 @@ const sessionStateSchemaV3 = sessionStateSchemaV2
   .extend({
     version: z.literal("3"),
     currentBlockId: z.string().optional(),
+    pendingPayment: z
+      .object({
+        blockId: z.string(),
+        amount: z.number(),
+        currency: z.string(),
+        possiblePaymentIntentIds: z
+          .array(z.string())
+          .describe("Several only when an earlier version displayed the form"),
+        typebotsQueueLength: z
+          .number()
+          .describe("Tells which bot of the queue waits for the payment"),
+        isConfirmed: z
+          .literal(true)
+          .optional()
+          .describe("A reply already used this payment"),
+      })
+      .optional(),
     allowedOrigins: z.array(z.string()).optional(),
     setVariableIdsForHistory: z.array(z.string()).optional(),
     currentSetVariableHistoryIndex: z.number().optional(),

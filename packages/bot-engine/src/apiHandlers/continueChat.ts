@@ -64,6 +64,7 @@ export const continueChat = async ({
     visitedEdges,
     setVariableHistory,
   } = await continueBotFlow(message, {
+    sessionId,
     version: 2,
     state: session.state,
     textBubbleContentFormat,

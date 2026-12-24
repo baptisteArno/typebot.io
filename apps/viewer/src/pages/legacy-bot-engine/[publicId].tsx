@@ -18,6 +18,14 @@ export const getServerSideProps = async (
 ): Promise<GetServerSidePropsResult<AppProps>> => {
   const publicId = context.params?.publicId as string;
   const publishedTypebot = await getTypebotFromPublicId(publicId);
+  // Only bots without a version still run in this engine.
+  if (publishedTypebot?.version)
+    return {
+      redirect: {
+        destination: context.resolvedUrl.replace("/legacy-bot-engine", ""),
+        permanent: false,
+      },
+    };
   return {
     props: {
       publishedTypebot: publishedTypebot as any,

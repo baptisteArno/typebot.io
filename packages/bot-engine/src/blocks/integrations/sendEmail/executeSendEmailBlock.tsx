@@ -11,6 +11,7 @@ import { renderDefaultBotNotificationEmail } from "@typebot.io/emails/transactio
 import { env } from "@typebot.io/env";
 import { parseUnknownError } from "@typebot.io/lib/parseUnknownError";
 import { getFileTempUrl } from "@typebot.io/lib/s3/getFileTempUrl";
+import { resolveSmtpHost } from "@typebot.io/lib/ssrf/resolveSmtpHost";
 import {
   byId,
   isDefined,
@@ -30,6 +31,10 @@ import type Mail from "nodemailer/lib/mailer/index";
 import { getTypebotWorkspaceId } from "../../../queries/getTypebotWorkspaceId";
 import type { ExecuteIntegrationResponse } from "../../../types";
 import { defaultFrom, defaultTransportOptions } from "./constants";
+import {
+  getSmtpErrorMessage,
+  unusableSmtpHostMessage,
+} from "./getSmtpErrorMessage";
 
 export const sendEmailSuccessDescription = "Email successfully sent";
 export const sendEmailErrorDescription = "Email not sent";
@@ -176,10 +181,6 @@ const sendEmail = async ({
     host,
     port,
     secure: isTlsEnabled ?? undefined,
-    auth: {
-      user: username,
-      pass: password,
-    },
   };
 
   const emailBody = await getEmailBody({
@@ -206,7 +207,6 @@ const sendEmail = async ({
     });
     return logs;
   }
-  const transporter = createTransport(transportConfig);
   const fromName = isEmpty(replyToName) ? from.name : replyToName;
   const email: Mail.Options = {
     from: fromName ? `"${fromName}" <${from.email}>` : from.email,
@@ -227,16 +227,36 @@ const sendEmail = async ({
     });
   sessionStore.setPrevHash(hash);
 
+  // The instance's own SMTP server is set by its operator and may be private.
+  const destination =
+    credentialsId === "default"
+      ? { host }
+      : await resolveSmtpHost(host ?? "").catch(() => undefined);
+  if (!destination) {
+    logs.push({
+      status: "error",
+      description: sendEmailErrorDescription,
+      details: JSON.stringify({
+        error: unusableSmtpHostMessage,
+        transportConfig,
+        email,
+      }),
+    });
+    return logs;
+  }
+
   try {
+    const transporter = createTransport({
+      ...transportConfig,
+      ...destination,
+      auth: { user: username, pass: password },
+    });
     await transporter.sendMail(email);
     logs.push({
       status: "success",
       description: sendEmailSuccessDescription,
       details: JSON.stringify({
-        transportConfig: {
-          ...transportConfig,
-          auth: { user: transportConfig.auth.user, pass: "******" },
-        },
+        transportConfig,
         email,
       }),
     });
@@ -245,11 +265,8 @@ const sendEmail = async ({
       status: "error",
       description: sendEmailErrorDescription,
       details: JSON.stringify({
-        error: err instanceof Error ? err.toString() : err,
-        transportConfig: {
-          ...transportConfig,
-          auth: { user: transportConfig.auth.user, pass: "******" },
-        },
+        error: getSmtpErrorMessage(err),
+        transportConfig,
         email,
       }),
     });

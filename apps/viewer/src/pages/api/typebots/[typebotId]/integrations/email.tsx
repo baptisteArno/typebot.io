@@ -1,11 +1,20 @@
 import type { SendEmailBlock } from "@typebot.io/blocks-integrations/sendEmail/schema";
+import {
+  getSmtpErrorMessage,
+  unusableSmtpHostMessage,
+} from "@typebot.io/bot-engine/blocks/integrations/sendEmail/getSmtpErrorMessage";
 import { saveErrorLog } from "@typebot.io/bot-engine/logs/saveErrorLog";
 import { saveSuccessLog } from "@typebot.io/bot-engine/logs/saveSuccessLog";
 import { decrypt } from "@typebot.io/credentials/decrypt";
 import type { SmtpCredentials } from "@typebot.io/credentials/schemas";
 import { renderDefaultBotNotificationEmail } from "@typebot.io/emails/transactional/DefaultBotNotificationEmail";
 import { env } from "@typebot.io/env";
-import { initMiddleware, methodNotAllowed } from "@typebot.io/lib/api/utils";
+import {
+  badRequest,
+  initMiddleware,
+  methodNotAllowed,
+} from "@typebot.io/lib/api/utils";
+import { resolveSmtpHost } from "@typebot.io/lib/ssrf/resolveSmtpHost";
 import { isDefined, isEmpty, isNotDefined, omit } from "@typebot.io/lib/utils";
 import prisma from "@typebot.io/prisma";
 import { parseAnswers } from "@typebot.io/results/parseAnswers";
@@ -71,10 +80,6 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       host,
       port,
       secure: isTlsEnabled ?? undefined,
-      auth: {
-        user: username,
-        pass: password,
-      },
     };
 
     const emailBody = await getEmailBody({
@@ -101,7 +106,6 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       });
       return res.status(404).send({ message: "Couldn't find email body" });
     }
-    const transporter = createTransport(transportConfig);
     const fromName = isEmpty(replyToName) ? from.name : replyToName;
     const email: Mail.Options = {
       from: fromName ? `"${fromName}" <${from.email}>` : from.email,
@@ -116,16 +120,33 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
         .filter(isDefined),
       ...emailBody,
     };
+
+    // The instance's own SMTP server is set by its operator and may be private.
+    const destination =
+      credentialsId === "default"
+        ? { host }
+        : await resolveSmtpHost(host ?? "").catch(() => undefined);
+    if (!destination) {
+      await saveErrorLog({
+        resultId,
+        message: "Email not sent",
+        details: { transportConfig, email, error: unusableSmtpHostMessage },
+      });
+      return badRequest(res, unusableSmtpHostMessage);
+    }
+
     try {
+      const transporter = createTransport({
+        ...transportConfig,
+        ...destination,
+        auth: { user: username, pass: password },
+      });
       const info = await transporter.sendMail(email);
       await saveSuccessLog({
         resultId,
         message: "Email successfully sent",
         details: {
-          transportConfig: {
-            ...transportConfig,
-            auth: { user: transportConfig.auth.user, pass: "******" },
-          },
+          transportConfig,
           email,
         },
       });
@@ -139,16 +160,13 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
         resultId,
         message: "Email not sent",
         details: {
-          transportConfig: {
-            ...transportConfig,
-            auth: { user: transportConfig.auth.user, pass: "******" },
-          },
+          transportConfig,
           email,
-          error: err,
+          error: getSmtpErrorMessage(err),
         },
       });
       return res.status(500).send({
-        message: `Email not sent. Error: ${err}`,
+        message: getSmtpErrorMessage(err),
       });
     }
   }

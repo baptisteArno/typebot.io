@@ -204,6 +204,7 @@ export const sendMessageV1 = publicProcedure
         } = await continueBotFlow(
           message ? { type: "text", text: message } : undefined,
           {
+            sessionId: session.id,
             version: 1,
             state: session.state,
             textBubbleContentFormat: "richText",
