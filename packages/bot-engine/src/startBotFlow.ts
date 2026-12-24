@@ -1,3 +1,4 @@
+import { InputBlockType } from "@typebot.io/blocks-inputs/constants";
 import type { Message, StartFrom } from "@typebot.io/chat-api/schemas";
 import type { SessionState } from "@typebot.io/chat-session/schemas";
 import type { SessionStore } from "@typebot.io/runtime-session-store";
@@ -69,6 +70,7 @@ const autoContinueChatIfStartingWithInput = async ({
   if (
     !message ||
     chatReply.messages.length > 0 ||
+    chatReply.input?.type === InputBlockType.PAYMENT ||
     (chatReply.clientSideActions?.filter((c) => c.expectsDedicatedReply)
       .length ?? 0) > 0
   )

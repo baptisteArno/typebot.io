@@ -242,17 +242,16 @@ const executeGroup = async (
       continue;
     }
 
-    if (isInputBlock(block))
+    if (isInputBlock(block)) {
+      const formattedInput = await formatInputForChatResponse(block, {
+        state: newSessionState,
+        sessionStore,
+      });
       return {
         messages,
-        input: await formatInputForChatResponse(block, {
-          variables: newSessionState.typebotsQueue[0].typebot.variables,
-          isPreview: isNotDefined(newSessionState.typebotsQueue[0].resultId),
-          workspaceId: newSessionState.workspaceId,
-          sessionStore,
-        }),
+        input: formattedInput.input,
         newSessionState: {
-          ...newSessionState,
+          ...formattedInput.newSessionState,
           currentBlockId: block.id,
         },
         clientSideActions,
@@ -260,6 +259,7 @@ const executeGroup = async (
         newSetVariableHistoryItems,
         lastBubbleBlockId,
       };
+    }
     const logicOrIntegrationExecutionResponse = (
       isLogicBlock(block)
         ? await executeLogic({
@@ -406,6 +406,8 @@ const navigateToNextGroupAndUpdateState = async ({
 }): Promise<NextGroup> => {
   const nextEdge = state.typebotsQueue[0].typebot.edges.find(byId(edgeId));
   if (!nextEdge) {
+    if (isLinkedTypebotWaitingForPayment(state))
+      return { newSessionState: state };
     const queuedEdgeResponse = popQueuedEdge(state);
 
     let newSessionState = queuedEdgeResponse.state;
@@ -530,6 +532,15 @@ const navigateToNextGroupAndUpdateState = async ({
         : undefined,
   };
 };
+
+// An event can end while its linked bot still waits for a payment.
+const isLinkedTypebotWaitingForPayment = ({
+  pendingPayment,
+  typebotsQueue,
+}: SessionState) =>
+  typebotsQueue.length > 1 &&
+  pendingPayment?.typebotsQueueLength === typebotsQueue.length &&
+  !pendingPayment.isConfirmed;
 
 const popQueuedEdge = (
   state: SessionState,

@@ -11,11 +11,7 @@ import { defaultPaymentInputOptions } from "@typebot.io/blocks-inputs/payment/co
 import type { InputBlock } from "@typebot.io/blocks-inputs/schema";
 import { IntegrationBlockType } from "@typebot.io/blocks-integrations/constants";
 import { LogicBlockType } from "@typebot.io/blocks-logic/constants";
-import type {
-  ContinueChatResponse,
-  InputMessage,
-  Message,
-} from "@typebot.io/chat-api/schemas";
+import type { InputMessage, Message } from "@typebot.io/chat-api/schemas";
 import type {
   SessionState,
   TypebotInSession,
@@ -27,7 +23,7 @@ import type { ForgedBlock } from "@typebot.io/forge-repository/schemas";
 import { getBlockById } from "@typebot.io/groups/helpers/getBlockById";
 import type { Group } from "@typebot.io/groups/schemas";
 import { parseUnknownError } from "@typebot.io/lib/parseUnknownError";
-import { byId, isDefined, isNotDefined } from "@typebot.io/lib/utils";
+import { byId, isDefined } from "@typebot.io/lib/utils";
 import type { AnswerInSessionState } from "@typebot.io/results/schemas/answers";
 import type { SessionStore } from "@typebot.io/runtime-session-store";
 import { defaultSystemMessages } from "@typebot.io/settings/constants";
@@ -36,6 +32,8 @@ import type {
   SetVariableHistoryItem,
   Variable,
 } from "@typebot.io/variables/schemas";
+import { recoverPendingPaymentOfEarlierVersion } from "./blocks/inputs/payment/recoverPendingPaymentOfEarlierVersion";
+import { verifyPaymentReply } from "./blocks/inputs/payment/verifyPaymentReply";
 import { saveDataInResponseVariableMapping } from "./blocks/integrations/httpRequest/saveDataInResponseVariableMapping";
 import { resumeChatCompletion } from "./blocks/integrations/legacy/openai/resumeChatCompletion";
 import { executeCommandEvent } from "./events/executeCommandEvent";
@@ -52,6 +50,7 @@ import { validateAndParseInputMessage } from "./validateAndParseInputMessage";
 import { walkFlowForward } from "./walkFlowForward";
 
 type Params = {
+  sessionId?: string;
   version: 1 | 2;
   state: SessionState;
   textBubbleContentFormat: "richText" | "markdown";
@@ -62,6 +61,7 @@ type Params = {
 export const continueBotFlow = async (
   reply: Message | undefined,
   {
+    sessionId,
     state,
     version,
     textBubbleContentFormat,
@@ -81,9 +81,26 @@ export const continueBotFlow = async (
   let newSessionState = state;
   const setVariableHistory: SetVariableHistoryItem[] = [];
 
+  const currentBlock = getBlockById(
+    state.currentBlockId,
+    state.typebotsQueue[0].typebot.groups,
+  ).block;
+
+  if (
+    currentBlock?.type === InputBlockType.PAYMENT &&
+    state.pendingPayment?.blockId !== currentBlock.id
+  )
+    newSessionState = {
+      ...state,
+      pendingPayment: await recoverPendingPaymentOfEarlierVersion(
+        currentBlock,
+        { sessionId, state, sessionStore },
+      ),
+    };
+
   if (reply?.type === "command") {
     newSessionState = executeCommandEvent({
-      state,
+      state: newSessionState,
       command: reply.command,
     });
   }
@@ -119,11 +136,23 @@ export const continueBotFlow = async (
   let continueReply: SuccessReply | SkipReply | undefined;
 
   if (isInputBlock(block) && isInputMessage(reply)) {
-    const parsedReplyResult = validateAndParseInputMessage(reply, {
+    let parsedReplyResult = validateAndParseInputMessage(reply, {
       block,
       variables: newSessionState.typebotsQueue[0].typebot.variables,
       sessionStore,
     });
+
+    if (
+      block.type === InputBlockType.PAYMENT &&
+      parsedReplyResult.status === "success"
+    ) {
+      const verifiedPayment = await verifyPaymentReply(parsedReplyResult, {
+        block,
+        state: newSessionState,
+      });
+      parsedReplyResult = verifiedPayment.parsedReply;
+      newSessionState = verifiedPayment.newSessionState;
+    }
 
     if (
       parsedReplyResult.status === "success" &&
@@ -185,12 +214,16 @@ export const continueBotFlow = async (
           textBubbleContentFormat,
           sessionStore,
           state: newSessionState,
+          retryMessage: parsedReplyResult.retryMessage,
         })),
-        newSessionState,
+        logs: parsedReplyResult.logs,
         visitedEdges: [],
         setVariableHistory: [],
       };
     }
+
+    if (block.type === InputBlockType.PAYMENT)
+      newSessionState = { ...newSessionState, pendingPayment: undefined };
 
     const formattedReply =
       "content" in parsedReplyResult && reply?.type === "text"
@@ -589,14 +622,19 @@ const parseRetryMessage = async (
     textBubbleContentFormat,
     sessionStore,
     state,
+    retryMessage: retryMessageFromReply,
   }: {
     textBubbleContentFormat: "richText" | "markdown";
     sessionStore: SessionStore;
     state: SessionState;
+    retryMessage: string | undefined;
   },
-): Promise<Pick<ContinueChatResponse, "messages" | "input">> => {
+): Promise<
+  Pick<ContinueBotFlowResponse, "messages" | "input" | "newSessionState">
+> => {
   const retryMessage =
-    block.options &&
+    retryMessageFromReply ??
+    (block.options &&
     "retryMessageContent" in block.options &&
     block.options.retryMessageContent
       ? parseVariables(block.options.retryMessageContent, {
@@ -606,7 +644,7 @@ const parseRetryMessage = async (
       : parseDefaultRetryMessage(block, {
           currentTypebot: state.typebotsQueue[0].typebot,
           sessionStore,
-        });
+        }));
   return {
     messages: [
       {
@@ -624,12 +662,7 @@ const parseRetryMessage = async (
               },
       },
     ],
-    input: await formatInputForChatResponse(block, {
-      variables: state.typebotsQueue[0].typebot.variables,
-      isPreview: isNotDefined(state.typebotsQueue[0].resultId),
-      workspaceId: state.workspaceId,
-      sessionStore,
-    }),
+    ...(await formatInputForChatResponse(block, { state, sessionStore })),
   };
 };
 
