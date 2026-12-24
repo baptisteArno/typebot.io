@@ -3,12 +3,38 @@ import prisma from "@typebot.io/prisma";
 import { z } from "zod";
 import { sessionStateSchema } from "../schemas";
 
+type StoredSession = NonNullable<Awaited<ReturnType<typeof findStoredSession>>>;
+
 export const getSession = async (sessionId: string) => {
-  const session = await prisma.chatSession.findUnique({
+  const storedSession = await findStoredSession(sessionId);
+  return storedSession ? parseUsableSession(storedSession) : null;
+};
+
+/**
+ * Tells a missing session apart from a stored one that can't be used anymore,
+ * such as when its bot is gone.
+ */
+export const getSessionWithStoredCreatedAt = async (sessionId: string) => {
+  const storedSession = await findStoredSession(sessionId);
+  return {
+    session: storedSession ? await parseUsableSession(storedSession) : null,
+    storedCreatedAt: storedSession?.createdAt,
+  };
+};
+
+const findStoredSession = (sessionId: string) =>
+  prisma.chatSession.findUnique({
     where: { id: sessionId },
-    select: { id: true, state: true, updatedAt: true, isReplying: true },
+    select: {
+      id: true,
+      state: true,
+      createdAt: true,
+      updatedAt: true,
+      isReplying: true,
+    },
   });
-  if (!session) return null;
+
+const parseUsableSession = async (session: StoredSession) => {
   const parsedState = z
     .preprocess((val) => {
       // Retrocompatibility with old sessions
