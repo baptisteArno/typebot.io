@@ -56,6 +56,7 @@ vi.mock("./sendChatReplyToWhatsApp", () => ({
 const contact = { name: "Jane", phoneNumber: "33612345678" };
 
 const webSessionState = {
+  workspaceId: "workspace-id",
   typebotsQueue: [
     { resultId: "result-id", typebot: { id: "typebot-id", groups: [] } },
   ],
@@ -74,8 +75,7 @@ const receiveMessage = (
   props?: Partial<Parameters<typeof resumeWhatsAppFlow>[0]>,
 ) =>
   resumeWhatsAppFlow({
-    sessionId: "wa-phone-number-id-33612345678",
-    phoneNumberId: "phone-number-id",
+    sessionId: "whatsapp-credentials-id-phone-number-id-33612345678",
     workspaceId: "workspace-id",
     credentialsId: "credentials-id",
     contact,
@@ -144,6 +144,34 @@ describe("resumeWhatsAppFlow", () => {
       expect(mocks.continueBotFlow).not.toHaveBeenCalled();
     },
   );
+
+  it("starts the contact's bot instead of continuing a session of another workspace", async () => {
+    storeSession({
+      ...webSessionState,
+      workspaceId: "other-workspace-id",
+      expiryTimeout: 60_000,
+    });
+
+    await receiveMessage();
+
+    expect(mocks.startWhatsAppSession).toHaveBeenCalledTimes(1);
+    expect(mocks.continueBotFlow).not.toHaveBeenCalled();
+  });
+
+  it("refuses a webhook response to a session of another workspace", async () => {
+    storeSession({
+      ...webSessionState,
+      workspaceId: "other-workspace-id",
+      expiryTimeout: 60_000,
+    });
+
+    await expect(
+      receiveMessage({ contact: undefined, callFrom: "webhook" }),
+    ).rejects.toThrowError(WhatsAppError);
+
+    expect(mocks.continueBotFlow).not.toHaveBeenCalled();
+    expect(mocks.upsertSession).not.toHaveBeenCalled();
+  });
 
   it("refuses a webhook response to a web session without changing it", async () => {
     storeSession({ ...webSessionState, whatsApp: { contact } });

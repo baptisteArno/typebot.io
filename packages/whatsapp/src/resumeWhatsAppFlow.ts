@@ -36,7 +36,6 @@ type Props = {
   receivedMessages: WhatsAppIncomingMessage[];
   sessionId: string;
   credentialsId?: string;
-  phoneNumberId?: string;
   workspaceId?: string;
   contact?: NonNullable<SessionState["whatsApp"]>["contact"];
   referral?: WhatsAppMessageReferral;
@@ -57,7 +56,6 @@ export const resumeWhatsAppFlow = async ({
   sessionId,
   workspaceId,
   credentialsId,
-  phoneNumberId,
   contact,
   callFrom,
 }: Props) => {
@@ -77,23 +75,17 @@ export const resumeWhatsAppFlow = async ({
   });
   if (!credentials) throw new WhatsAppError("Could not find credentials");
 
-  if (
-    phoneNumberId &&
-    credentials.provider === "meta" &&
-    credentials.phoneNumberId !== phoneNumberId
-  )
-    throw new WhatsAppError("Credentials point to another phone ID", {
-      credentialsPhoneNumberId: credentials.phoneNumberId,
-      receivedPhoneNumberId: phoneNumberId,
-    });
-
   let session = await getSession(sessionId);
   // `whatsApp` proves nothing here: resuming adds it to any state, whereas
   // `expiryTimeout` is only set when a production WhatsApp session starts.
-  if (!isPreview && session?.state && !session.state.expiryTimeout) {
+  if (
+    !isPreview &&
+    session?.state &&
+    (!session.state.expiryTimeout || session.state.workspaceId !== workspaceId)
+  ) {
     if (callFrom === "webhook")
       throw new WhatsAppError(
-        "Webhook response targets a session not started from WhatsApp",
+        "Webhook response targets a session not started from WhatsApp in this workspace",
       );
     session = null;
   }

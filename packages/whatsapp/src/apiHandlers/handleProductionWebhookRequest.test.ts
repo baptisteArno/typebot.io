@@ -3,6 +3,7 @@ import { encrypt } from "@typebot.io/credentials/encrypt";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { dialog360WebhookSecretHeaderName } from "../constants";
+import type { getWhatsAppProductionSessionId } from "../getWhatsAppProductionSessionId";
 import { handleProductionWebhookRequest } from "./handleProductionWebhookRequest";
 
 const mocks = vi.hoisted(() => ({
@@ -20,6 +21,11 @@ vi.mock("@typebot.io/prisma", () => ({
 vi.mock("next/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/server")>()),
   after: (task: () => Promise<void>) => mocks.backgroundTasks.push(task()),
+}));
+vi.mock("../getWhatsAppProductionSessionId", () => ({
+  getWhatsAppProductionSessionId: async (
+    props: Parameters<typeof getWhatsAppProductionSessionId>[0],
+  ) => Object.values(props).join("-"),
 }));
 vi.mock("../resumeWhatsAppFlow", () => ({
   resumeWhatsAppFlow: mocks.resumeWhatsAppFlow,
@@ -91,7 +97,7 @@ const receiveWebhook = async ({
 const answered = {
   status: 200,
   message: "Message received",
-  startedSessions: ["wa-123-15550102030"],
+  startedSessions: ["workspace-credentials-123-15550102030"],
 };
 const refusedSignature = {
   status: 401,
@@ -176,6 +182,31 @@ describe("handleProductionWebhookRequest", () => {
       expect(await receiveWebhook({ storedData })).toEqual(answered);
     },
   );
+
+  it.each([
+    ["Meta", { ...meta, phoneNumberId: "456" }],
+    [
+      "Meta with a provider",
+      { ...meta, provider: "meta", phoneNumberId: "456" },
+    ],
+    ["360dialog", { ...dialog360, dialogPhoneNumberId: "456" }],
+  ])(
+    "ignores a message for a number other than the one of %s credentials",
+    async (_, storedData) => {
+      expect(await receiveWebhook({ storedData })).toEqual({
+        ...answered,
+        startedSessions: [],
+      });
+    },
+  );
+
+  it("answers a message for the saved number of 360dialog credentials", async () => {
+    expect(
+      await receiveWebhook({
+        storedData: { ...dialog360, dialogPhoneNumberId: "123" },
+      }),
+    ).toEqual(answered);
+  });
 
   it("answers 200 to a verified sender whose payload is unknown", async () => {
     const body = JSON.stringify({ object: "unknown" });

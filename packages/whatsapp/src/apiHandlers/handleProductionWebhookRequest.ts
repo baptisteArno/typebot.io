@@ -1,19 +1,19 @@
 import * as Sentry from "@sentry/nextjs";
 import { decrypt } from "@typebot.io/credentials/decrypt";
 import { getCredentials } from "@typebot.io/credentials/getCredentials";
-import { whatsAppCredentialsDataSchema } from "@typebot.io/credentials/schemas";
+import { storedWhatsAppCredentialsDataSchema } from "@typebot.io/credentials/schemas";
 import { parseUnknownError } from "@typebot.io/lib/parseUnknownError";
+import { isDefined } from "@typebot.io/lib/utils";
 import { after, type NextRequest } from "next/server";
 import { dialog360WebhookSecretHeaderName } from "../constants";
 import { extractErrorsFromEntry } from "../extractErrorsFromEntry";
+import { getWhatsAppProductionSessionId } from "../getWhatsAppProductionSessionId";
 import { groupIncomingWebhookEntriesPerUser } from "../groupIncomingWebhookEntriesPerUser";
 import { parseWhatsAppWebhookBody } from "../parseWhatsAppWebhookBody";
 import { resumeWhatsAppFlow } from "../resumeWhatsAppFlow";
 import { verifyWhatsAppWebhookSecret } from "../verifyWhatsAppWebhookSecret";
 import { verifyWhatsAppWebhookSignature } from "../verifyWhatsAppWebhookSignature";
 import { WhatsAppError } from "../WhatsAppError";
-
-const WHATSAPP_SESSION_ID_PREFIX = "wa-";
 
 export const handleProductionWebhookRequest = async (
   request: NextRequest,
@@ -26,7 +26,7 @@ export const handleProductionWebhookRequest = async (
   if (credentials?.type !== "whatsApp")
     return new Response("WhatsApp credentials not found", { status: 404 });
 
-  const credentialsData = whatsAppCredentialsDataSchema.parse(
+  const credentialsData = storedWhatsAppCredentialsDataSchema.parse(
     await decrypt(credentials.data, credentials.iv),
   );
   const rawBody = await request.text();
@@ -73,19 +73,35 @@ export const handleProductionWebhookRequest = async (
 
   const incomingMessagesDetails = groupIncomingWebhookEntriesPerUser(entry);
   if (incomingMessagesDetails.size === 0) return response;
+  // Unknown for 360dialog connections whose API key was never replaced.
+  const connectionPhoneNumberId =
+    credentialsData.provider === "360dialog"
+      ? credentialsData.dialogPhoneNumberId
+      : credentialsData.phoneNumberId;
 
   // Allows us to process the event in the background and return the response right away
   // because WhatsApp expects a response in less than 3 seconds
   after(async () => {
     for (const [phoneNumberId, fromMap] of incomingMessagesDetails.entries()) {
+      if (
+        isDefined(connectionPhoneNumberId) &&
+        phoneNumberId !== connectionPhoneNumberId
+      ) {
+        console.log("Phone number ID is not the connection phone number ID");
+        continue;
+      }
       for (const [from, parsedEntries] of fromMap.entries()) {
         try {
           await resumeWhatsAppFlow({
             receivedMessages: parsedEntries.map(
               (parsedEntry) => parsedEntry.receivedMessages,
             ),
-            sessionId: `${WHATSAPP_SESSION_ID_PREFIX}${phoneNumberId}-${from}`,
-            phoneNumberId,
+            sessionId: await getWhatsAppProductionSessionId({
+              workspaceId: params.workspaceId,
+              credentialsId: params.credentialsId,
+              phoneNumberId,
+              from,
+            }),
             credentialsId: params.credentialsId,
             workspaceId: params.workspaceId,
             contact: {
