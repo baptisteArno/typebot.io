@@ -3,6 +3,7 @@ import { getSession } from "@typebot.io/chat-session/queries/getSession";
 import { env } from "@typebot.io/env";
 import { parseGroups } from "@typebot.io/groups/helpers/parseGroups";
 import {
+  badRequest,
   forbidden,
   internalServerError,
   methodNotAllowed,
@@ -10,12 +11,38 @@ import {
 } from "@typebot.io/lib/api/utils";
 import { byId } from "@typebot.io/lib/utils";
 import prisma from "@typebot.io/prisma";
+import { WorkspaceRole } from "@typebot.io/prisma/enum";
+import type { Prisma } from "@typebot.io/prisma/types";
 import { isTypebotVersionAtLeastV6 } from "@typebot.io/schemas/helpers/isTypebotVersionAtLeastV6";
-import { isReadTypebotForbidden } from "@typebot.io/typebot/helpers/isReadTypebotForbidden";
+import { getTypebotAccessRight } from "@typebot.io/typebot/helpers/getTypebotAccessRight";
 import { resumeWhatsAppFlow } from "@typebot.io/whatsapp/resumeWhatsAppFlow";
 import type { NextApiRequest, NextApiResponse } from "next";
 import PartySocket from "partysocket";
 import { authenticateUser } from "@/helpers/authenticateUser";
+
+const accessSelect = {
+  workspace: {
+    select: {
+      id: true,
+      isSuspended: true,
+      isPastDue: true,
+      members: {
+        where: { role: { not: WorkspaceRole.GUEST } },
+        select: { userId: true },
+      },
+    },
+  },
+  collaborators: { select: { userId: true, type: true } },
+} satisfies Prisma.Prisma.TypebotSelect;
+
+// Resuming a flow requires write access, independently of public sharing.
+const canResumeFlow = (
+  user: Pick<Prisma.User, "id" | "email">,
+  typebot: Prisma.Prisma.TypebotGetPayload<{ select: typeof accessSelect }>,
+) =>
+  !typebot.workspace.isSuspended &&
+  !typebot.workspace.isPastDue &&
+  getTypebotAccessRight(user, typebot) === "write";
 
 const handler = async (req: NextApiRequest, res: NextApiResponse) => {
   if (req.method === "POST") {
@@ -30,30 +57,12 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       select: {
         version: true,
         groups: true,
-        settings: true,
         whatsAppCredentialsId: true,
-        workspace: {
-          select: {
-            id: true,
-            isSuspended: true,
-            isPastDue: true,
-            members: {
-              select: {
-                userId: true,
-              },
-            },
-          },
-        },
-        collaborators: {
-          select: {
-            userId: true,
-          },
-        },
+        ...accessSelect,
       },
     });
-    if (!typebot || (await isReadTypebotForbidden(typebot, user)))
+    if (!typebot || !canResumeFlow(user, typebot))
       return notFound(res, "Typebot not found");
-    if (!typebot) return notFound(res);
     if (!isTypebotVersionAtLeastV6(typebot.version))
       return internalServerError(res);
     const block = parseGroups(typebot.groups, {
@@ -70,15 +79,27 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       },
       select: {
         lastChatSessionId: true,
+        typebot: { select: accessSelect },
       },
     });
 
-    if (!result?.lastChatSessionId)
+    // The result belongs to the parent bot when a linked bot is waiting.
+    if (!result?.lastChatSessionId || !canResumeFlow(user, result.typebot))
       return notFound(res, "No chat session found");
 
     const chatSession = await getSession(result.lastChatSessionId);
 
     if (chatSession?.state?.whatsApp) {
+      // The next conversation of the same contact reuses the session ID.
+      const isResultInSession = chatSession.state.typebotsQueue.some(
+        (queued) => queued.resultId === resultId,
+      );
+      if (
+        !isResultInSession ||
+        chatSession.state.typebotsQueue[0]?.typebot.id !== typebotId ||
+        chatSession.state.currentBlockId !== blockId
+      )
+        return badRequest(res, "No matching webhook wait");
       if (!typebot.whatsAppCredentialsId)
         return internalServerError(
           res,
