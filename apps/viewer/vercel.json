@@ -1,4 +1,5 @@
 {
+  "ignoreCommand": "[ \"$VERCEL_ENV\" = \"preview\" ]",
   "github": {
     "silent": true
   }
