@@ -2,6 +2,7 @@ import { safeStringify } from "@typebot.io/lib/safeStringify";
 import { isDefined, isNotDefined, isNotEmpty } from "@typebot.io/lib/utils";
 import type { SessionStore } from "@typebot.io/runtime-session-store";
 import { createInlineSyncCodeRunner } from "./codeRunners";
+import { createTextPlaceholder, injectTextsInCode } from "./injectTextsInCode";
 import type { Variable, VariableWithValue } from "./schemas";
 
 export type ParseVariablesOptions = {
@@ -9,6 +10,7 @@ export type ParseVariablesOptions = {
   isInsideJson?: boolean;
   takeLatestIfList?: boolean;
   isInsideHtml?: boolean;
+  isInlineCodeIgnored?: boolean;
 };
 
 // {{= inline code =}}
@@ -16,6 +18,12 @@ const inlineCodeRegex = /\{\{=(.+?)=\}\}/g;
 
 // {{variable}} and ${{{variable}}}
 const variableRegex = /\{\{([^{}]+)\}\}|(\$)\{\{([^{}]+)\}\}/g;
+
+export const hasInlineCode = (text: string) =>
+  text.search(inlineCodeRegex) !== -1;
+
+export const removeInlineCode = (text: string) =>
+  text.replace(inlineCodeRegex, "");
 
 export const parseVariables = (
   text: string | undefined,
@@ -26,6 +34,7 @@ export const parseVariables = (
     isInsideJson = false,
     takeLatestIfList = false,
     isInsideHtml = false,
+    isInlineCodeIgnored = false,
   }: {
     variables: Variable[];
     sessionStore: SessionStore;
@@ -33,18 +42,34 @@ export const parseVariables = (
     isInsideJson?: boolean;
     takeLatestIfList?: boolean;
     isInsideHtml?: boolean;
+    isInlineCodeIgnored?: boolean;
   },
 ): string => {
   if (!text || text === "") return "";
+  if (fieldToParse === "id")
+    return parseVariableIdsInCode(text, { variables, sessionStore });
+  if (isInlineCodeIgnored && hasInlineCode(text))
+    return text
+      .split(/(\{\{=.+?=\}\})/g)
+      .map((part) =>
+        hasInlineCode(part)
+          ? part
+          : parseVariables(part, {
+              variables,
+              sessionStore,
+              isInsideJson,
+              takeLatestIfList,
+              isInsideHtml,
+            }),
+      )
+      .join("");
   const textWithInlineCodeParsed = text.replace(
     inlineCodeRegex,
-    (_full, inlineCodeToEvaluate) => {
-      const value = evaluateInlineCode(inlineCodeToEvaluate, {
+    (_full, inlineCodeToEvaluate) =>
+      stringifyInlineCodeResult(inlineCodeToEvaluate, {
         variables,
         sessionStore,
-      });
-      return safeStringify(value) ?? value;
-    },
+      }),
   );
 
   return textWithInlineCodeParsed.replace(
@@ -53,13 +78,9 @@ export const parseVariables = (
       const dollarSign = (_dollarSign ?? "") as string;
       const matchedVarName = nameInCurlyBraces ?? nameInTemplateLitteral;
       const variable = variables.find((variable) => {
-        return (
-          matchedVarName === variable.name &&
-          (fieldToParse === "id" || isDefined(variable.value))
-        );
+        return matchedVarName === variable.name && isDefined(variable.value);
       }) as VariableWithValue | undefined;
       if (!variable) return `${dollarSign}`;
-      if (fieldToParse === "id") return dollarSign + variable.id;
       const { value } = variable;
       if (isInsideJson) return dollarSign + parseVariableValueInJson(value);
       const parsedValue =
@@ -74,6 +95,82 @@ export const parseVariables = (
       return parsedValue;
     },
   );
+};
+
+/**
+ * Replaces the variables of a code with their values, as data. The result is
+ * ready to run and must not be parsed again.
+ */
+export const parseVariableValuesInCode = (
+  code: string,
+  context: { variables: Variable[]; sessionStore: SessionStore },
+): string => {
+  const { codeWithPlaceholders, texts, addPlaceholder } =
+    replaceInlineCodeWithPlaceholders(code, context);
+  return injectTextsInCode(
+    replaceVariables(codeWithPlaceholders, context.variables, (variable) =>
+      addPlaceholder(safeStringify(variable?.value) ?? ""),
+    ),
+    { texts, plainTextInExpression: "string" },
+  );
+};
+
+const parseVariableIdsInCode = (
+  code: string,
+  context: { variables: Variable[]; sessionStore: SessionStore },
+): string => {
+  const { codeWithPlaceholders, texts } = replaceInlineCodeWithPlaceholders(
+    code,
+    context,
+  );
+  return injectTextsInCode(
+    replaceVariables(
+      codeWithPlaceholders,
+      context.variables,
+      (variable) => variable?.id ?? "",
+    ),
+    // The Set variable block falls back to its text when its code throws.
+    { texts, plainTextInExpression: "keepPlaceholder" },
+  );
+};
+
+const replaceInlineCodeWithPlaceholders = (
+  code: string,
+  context: { variables: Variable[]; sessionStore: SessionStore },
+) => {
+  const texts: string[] = [];
+  const addPlaceholder = (text: string) =>
+    createTextPlaceholder(texts.push(text) - 1);
+  return {
+    codeWithPlaceholders: code.replace(inlineCodeRegex, (_full, inlineCode) =>
+      addPlaceholder(stringifyInlineCodeResult(inlineCode, context)),
+    ),
+    texts,
+    addPlaceholder,
+  };
+};
+
+const replaceVariables = (
+  code: string,
+  variables: Variable[],
+  getReplacement: (variable: Variable | undefined) => string,
+) =>
+  code.replace(
+    variableRegex,
+    (_full, nameInCurlyBraces, dollarSign, nameInTemplateLitteral) => {
+      const name = nameInCurlyBraces ?? nameInTemplateLitteral;
+      return `${dollarSign ?? ""}${getReplacement(
+        variables.find((variable) => variable.name === name),
+      )}`;
+    },
+  );
+
+const stringifyInlineCodeResult = (
+  inlineCode: string,
+  context: { variables: Variable[]; sessionStore: SessionStore },
+): string => {
+  const value: unknown = evaluateInlineCode(inlineCode, context);
+  return safeStringify(value) ?? String(value);
 };
 
 const evaluateInlineCode = (

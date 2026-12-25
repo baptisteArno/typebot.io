@@ -5,7 +5,7 @@ import { byId } from "@typebot.io/lib/utils";
 import type { LogInSession } from "@typebot.io/logs/schemas";
 import type { SessionStore } from "@typebot.io/runtime-session-store";
 import { createHttpReqResponseMappingRunner } from "@typebot.io/variables/codeRunners";
-import { parseVariables } from "@typebot.io/variables/parseVariables";
+import { parseVariableValuesInCode } from "@typebot.io/variables/parseVariables";
 import type { VariableWithUnknowValue } from "@typebot.io/variables/schemas";
 import type { ExecuteIntegrationResponse } from "../../../types";
 import { updateVariablesInSession } from "../../../updateVariablesInSession";
@@ -84,7 +84,7 @@ export const saveDataInResponseVariableMapping = ({
 
     try {
       const value: unknown = run(
-        parseVariables(varMapping?.bodyPath, {
+        parseVariableValuesInCode(`(${varMapping.bodyPath})`, {
           variables: typebot.variables,
           sessionStore,
         }),

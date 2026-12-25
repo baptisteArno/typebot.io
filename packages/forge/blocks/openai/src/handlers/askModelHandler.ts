@@ -273,6 +273,7 @@ const createResponseStream = async ({
               const { output, newVariables } = await executeFunction({
                 variables: variables.list(),
                 body: functionDef.code,
+                variablesInjectedAs: "values",
                 args,
                 sessionStore,
               });

@@ -245,6 +245,7 @@ const createAssistantStream = async ({
                 const { output, newVariables } = await executeFunction({
                   variables: variables.list(),
                   body: functionToExecute.code,
+                  variablesInjectedAs: "values",
                   args: parameters,
                   sessionStore,
                 });

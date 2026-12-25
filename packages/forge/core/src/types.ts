@@ -1,4 +1,5 @@
 import type { SessionStore } from "@typebot.io/runtime-session-store";
+import type { ParseVariablesOptions } from "@typebot.io/variables/parseVariables";
 import type { WithoutVariables } from "@typebot.io/variables/types";
 import type { JSX, SVGProps } from "react";
 import type { z } from "zod";
@@ -11,7 +12,7 @@ export type UploadTemporaryFile = (
 export type VariableStore = {
   get: (variableId: string) => string | (string | null)[] | null | undefined;
   set: (variables: { id: string; value: unknown }[]) => void;
-  parse: (value: string) => string;
+  parse: (value: string, options?: ParseVariablesOptions) => string;
   list: () => {
     id: string;
     name: string;

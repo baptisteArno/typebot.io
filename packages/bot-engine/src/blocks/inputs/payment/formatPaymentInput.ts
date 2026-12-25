@@ -65,18 +65,15 @@ export const formatPaymentInput = async (
     });
 
   return {
-    input: deepParseVariables(
-      {
-        ...block,
-        runtimeOptions: {
-          paymentIntentSecret: paymentIntent.client_secret,
-          publicKey,
-          amountLabel: formatAmountLabel(price),
-        },
-        prefilledValue: getPrefilledInputValue(variables)(block),
+    input: {
+      ...deepParseVariables(block, { variables, sessionStore }),
+      runtimeOptions: {
+        paymentIntentSecret: paymentIntent.client_secret,
+        publicKey,
+        amountLabel: formatAmountLabel(price),
       },
-      { variables, sessionStore },
-    ),
+      prefilledValue: getPrefilledInputValue(variables)(block),
+    },
     newSessionState: {
       ...state,
       pendingPayment: {

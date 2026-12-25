@@ -31,16 +31,11 @@ export const injectVariableValuesInCardsBlock = (
         sessionStore,
       },
     );
-  return deepParseVariables(
-    {
-      ...block,
-      items: createDynamicCards(block.items[0], dynamicProps),
-    },
-    {
-      variables,
-      sessionStore,
-    },
-  );
+  const parsedBlock = deepParseVariables(block, { variables, sessionStore });
+  return {
+    ...parsedBlock,
+    items: createDynamicCards(parsedBlock.items[0], dynamicProps),
+  };
 };
 
 const getDynamicProps =

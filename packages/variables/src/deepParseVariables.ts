@@ -10,12 +10,14 @@ export const deepParseVariables = <T>(
     variables,
     guessCorrectTypes = false,
     removeEmptyStrings = false,
+    isFunctionCodeKeptRaw = false,
     sessionStore,
     ...parseVariablesOptions
   }: {
     variables: Variable[];
     guessCorrectTypes?: boolean;
     removeEmptyStrings?: boolean;
+    isFunctionCodeKeptRaw?: boolean;
     sessionStore: SessionStore;
   } & ParseVariablesOptions,
 ): WithoutVariables<T> => {
@@ -24,6 +26,11 @@ export const deepParseVariables = <T>(
   return Object.keys(object).reduce<WithoutVariables<T>>(
     (newObj, key) => {
       const currentValue = (object as Record<string, unknown>)[key];
+
+      if (isFunctionCodeKeptRaw && key === "code") {
+        (newObj as Record<string, unknown>)[key] = currentValue;
+        return newObj;
+      }
 
       if (typeof currentValue === "string") {
         const parsedVariable = parseVariables(currentValue, {
@@ -48,6 +55,7 @@ export const deepParseVariables = <T>(
             variables,
             guessCorrectTypes,
             removeEmptyStrings,
+            isFunctionCodeKeptRaw,
             sessionStore,
             ...parseVariablesOptions,
           },
@@ -62,6 +70,7 @@ export const deepParseVariables = <T>(
             variables,
             guessCorrectTypes,
             removeEmptyStrings,
+            isFunctionCodeKeptRaw,
             sessionStore,
             ...parseVariablesOptions,
           },

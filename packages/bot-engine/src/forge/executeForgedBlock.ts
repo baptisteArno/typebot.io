@@ -16,7 +16,6 @@ import { forgedBlockHandlers } from "@typebot.io/forge-repository/handlers";
 import type { ForgedBlock } from "@typebot.io/forge-repository/schemas";
 import { isDefined } from "@typebot.io/lib/utils";
 import type { SessionStore } from "@typebot.io/runtime-session-store";
-import { deepParseVariables } from "@typebot.io/variables/deepParseVariables";
 import {
   type ParseVariablesOptions,
   parseVariables,
@@ -25,6 +24,7 @@ import type { SetVariableHistoryItem } from "@typebot.io/variables/schemas";
 import { getNextBlock } from "../getNextBlock";
 import type { ExecuteIntegrationResponse } from "../types";
 import { updateVariablesInSession } from "../updateVariablesInSession";
+import { parseForgedBlockOptions } from "./parseForgedBlockOptions";
 import { uploadTemporaryFile } from "./uploadTemporaryFile";
 
 export const executeForgedBlock = async (
@@ -164,7 +164,7 @@ export const executeForgedBlock = async (
     };
   }
 
-  const parsedOptions = deepParseVariables(block.options, {
+  const parsedOptions = parseForgedBlockOptions(block.options, {
     variables: newSessionState.typebotsQueue[0].typebot.variables,
     sessionStore,
     removeEmptyStrings: true,
