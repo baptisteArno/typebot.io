@@ -1,5 +1,26 @@
 # Changelog
 
+<a name="3.21.1"></a>
+## 3.21.1 (2026-12-26)
+
+This is a security release: upgrade as soon as you can. It has no database migration.
+
+### Before you upgrade
+
+These changes only matter if your bots rely on one of these cases:
+
+- **Functions of AI blocks:** a variable is now always read as a value. If it holds code, an operator or the name of a function, it is now a text. The same goes for the results of inline code, and for variables in the response mapping of an HTTP request.
+- **Numbers in functions of AI blocks:** phone numbers such as `+336…` and very large integers stay texts. An empty variable is `undefined`.
+- **Variables inside a value:** `{{Other variable}}` contained in the value of a variable is no longer replaced in prefilled inputs, in the default body of HTTP requests and in dynamic cards.
+
+### Fixed
+
+- 🐛 Reply once per turn in WhatsApp conversations.
+
+### Security
+
+- 🐛 Keep variable values intact in the functions of AI blocks and in inline code.
+
 <a name="3.21.0"></a>
 ## 3.21.0 (2026-12-24)
 
