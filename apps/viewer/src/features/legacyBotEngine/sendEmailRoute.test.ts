@@ -8,7 +8,14 @@ let storedHost: string;
 let resolvedAddress: string;
 let sendMailError: Error | undefined;
 let transports: object[] = [];
+let sentEmails: object[] = [];
 let savedLogs: { details: unknown }[] = [];
+let credentialsWorkspaceId: string;
+let publishedBot: {
+  version: string | null;
+  isSuspended: boolean;
+  credentialsIds: string[];
+};
 
 mock.module("node:dns/promises", () => ({
   lookup: async () => [{ address: resolvedAddress, family: 4 }],
@@ -22,7 +29,45 @@ mock.module("@typebot.io/env", () => ({
 }));
 mock.module("@typebot.io/prisma", () => ({
   default: {
-    credentials: { findUnique: async () => ({ data: "encrypted", iv: "iv" }) },
+    credentials: {
+      findUnique: async ({
+        where,
+      }: {
+        where: { id: string; workspaceId?: string };
+      }) =>
+        where.workspaceId && where.workspaceId !== credentialsWorkspaceId
+          ? null
+          : {
+              id: where.id,
+              workspaceId: credentialsWorkspaceId,
+              data: "encrypted",
+              iv: "iv",
+            },
+    },
+    publicTypebot: {
+      findFirst: async ({
+        where,
+      }: {
+        where: {
+          version: null;
+          typebot: { workspace: { isSuspended: boolean } };
+        };
+      }) =>
+        publishedBot.version === where.version &&
+        publishedBot.isSuspended === where.typebot.workspace.isSuspended
+          ? {
+              groups: [
+                {
+                  blocks: publishedBot.credentialsIds.map((credentialsId) => ({
+                    type: "Email",
+                    options: { credentialsId },
+                  })),
+                },
+              ],
+              typebot: { workspaceId: "workspace" },
+            }
+          : null,
+    },
     log: {
       create: async ({ data }: { data: { details: unknown } }) =>
         savedLogs.push(data),
@@ -48,7 +93,8 @@ mock.module("nodemailer", () => ({
   createTransport: (options: object) => {
     transports.push(options);
     return {
-      sendMail: async () => {
+      sendMail: async (email: object) => {
+        sentEmails.push(email);
         if (sendMailError) throw sendMailError;
         return {};
       },
@@ -61,7 +107,7 @@ const { default: handler } = await import(
   "@/pages/api/typebots/[typebotId]/integrations/email"
 );
 
-const sendEmail = async (credentialsId: string) => {
+const sendEmail = async (credentialsId: string, body = {}) => {
   const response: { status?: number; body?: { message: string } } = {};
   const res = {
     getHeader: () => undefined,
@@ -87,6 +133,7 @@ const sendEmail = async (credentialsId: string) => {
         recipients: ["recipient@example.org"],
         body: "Hello",
         isCustomBody: true,
+        ...body,
       },
     } as unknown as NextApiRequest,
     res as unknown as NextApiResponse,
@@ -99,7 +146,14 @@ beforeEach(() => {
   resolvedAddress = "8.8.8.8";
   sendMailError = undefined;
   transports = [];
+  sentEmails = [];
   savedLogs = [];
+  credentialsWorkspaceId = "workspace";
+  publishedBot = {
+    version: null,
+    isSuspended: false,
+    credentialsIds: ["stored", "default"],
+  };
 });
 
 it("doesn't connect to a private host stored in user credentials", async () => {
@@ -143,3 +197,66 @@ it("keeps only the SMTP code of a server error", async () => {
   );
   expect(savedLogs[0]?.details).not.toContain(auth.pass);
 });
+
+it.each([
+  ["another workspace's", () => (credentialsWorkspaceId = "other"), "stored"],
+  ["unused", () => (publishedBot.credentialsIds = ["default"]), "stored"],
+  ["unused default", () => (publishedBot.credentialsIds = []), "default"],
+  ["a versioned bot's", () => (publishedBot.version = "6"), "stored"],
+  ["a suspended bot's", () => (publishedBot.isSuspended = true), "default"],
+])(
+  "doesn't send with %s credentials",
+  async (_name, arrange, credentialsId) => {
+    arrange();
+    const response = await sendEmail(credentialsId);
+    expect(response).toEqual({
+      status: 404,
+      body: { message: "Couldn't find credentials" },
+    });
+    expect(transports).toEqual([]);
+  },
+);
+
+it("downloads attachments itself and skips paths", async () => {
+  const { response, requestedUrls } = await sendEmailWithFiles(
+    "/etc/hostname, http://93.184.216.34/report.pdf",
+  );
+  expect(response.status).toBe(200);
+  expect(requestedUrls).toEqual(["http://93.184.216.34/report.pdf"]);
+  expect(sentEmails).toMatchObject([
+    {
+      attachments: [
+        { filename: "report.pdf", content: Buffer.from("content") },
+      ],
+      disableFileAccess: true,
+      disableUrlAccess: true,
+    },
+  ]);
+});
+
+it("doesn't send an email whose attachment is on a private host", async () => {
+  const { response, requestedUrls } = await sendEmailWithFiles(
+    "http://10.0.0.1/report.pdf",
+  );
+  expect(response.status).toBe(500);
+  expect(requestedUrls).toEqual([]);
+  expect(sentEmails).toEqual([]);
+});
+
+const sendEmailWithFiles = async (fileUrls: string) => {
+  const requestedUrls: string[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = Object.assign(
+    async (input: Parameters<typeof fetch>[0]) => {
+      requestedUrls.push(input instanceof Request ? input.url : String(input));
+      return new Response("content");
+    },
+    { preconnect: () => {} },
+  );
+  try {
+    const response = await sendEmail("default", { fileUrls });
+    return { response, requestedUrls };
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+};

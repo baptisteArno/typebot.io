@@ -31,6 +31,7 @@ import type Mail from "nodemailer/lib/mailer/index";
 import { getTypebotWorkspaceId } from "../../../queries/getTypebotWorkspaceId";
 import type { ExecuteIntegrationResponse } from "../../../types";
 import { defaultFrom, defaultTransportOptions } from "./constants";
+import { downloadAttachment } from "./downloadAttachment";
 import {
   getSmtpErrorMessage,
   unusableSmtpHostMessage,
@@ -207,6 +208,7 @@ const sendEmail = async ({
     });
     return logs;
   }
+  const attachmentUrls = parseAttachmentUrls(fileUrls);
   const fromName = isEmpty(replyToName) ? from.name : replyToName;
   const email: Mail.Options = {
     from: fromName ? `"${fromName}" <${from.email}>` : from.email,
@@ -215,7 +217,7 @@ const sendEmail = async ({
     to: recipients,
     replyTo,
     subject,
-    attachments: await parseAttachments(fileUrls, typebot.id),
+    attachments: attachmentUrls.map((path) => ({ path })),
     ...emailBody,
   };
 
@@ -251,7 +253,14 @@ const sendEmail = async ({
       ...destination,
       auth: { user: username, pass: password },
     });
-    await transporter.sendMail(email);
+    await transporter.sendMail({
+      ...email,
+      attachments: await Promise.all(
+        attachmentUrls.map((url) => resolveAttachment(url, typebot.id)),
+      ),
+      disableFileAccess: true,
+      disableUrlAccess: true,
+    });
     logs.push({
       status: "success",
       description: sendEmailSuccessDescription,
@@ -359,29 +368,33 @@ const stringifyUniqueVariableValueAsHtml = (
   return value.map(stringifyUniqueVariableValueAsHtml).join("<br />");
 };
 
-const parseAttachments = (
-  fileUrls: string | string[] | undefined,
-  typebotId: string,
-): Promise<{ path: string }[]> | undefined => {
-  if (!fileUrls) return undefined;
+const parseAttachmentUrls = (fileUrls: string | string[] | undefined) => {
+  if (!fileUrls) return [];
   const urls = Array.isArray(fileUrls) ? fileUrls : fileUrls.split(", ");
-  return Promise.all(
-    urls.map(async (url) => {
-      if (!url.startsWith(env.NEXTAUTH_URL)) return { path: url };
-      const {
-        typebotId: urlTypebotId,
-        resultId,
-        fileName,
-      } = extractDataFromPrivateUrl(url);
-      if (typebotId !== urlTypebotId) return { path: url };
-      const workspaceId = await getTypebotWorkspaceId(typebotId);
-      return {
-        path: await getFileTempUrl({
-          key: `private/workspaces/${workspaceId}/typebots/${typebotId}/results/${resultId}/${fileName}`,
-          expires: 600,
-        }),
-      };
+  return urls.map((url) => url.trim()).filter((url) => url.length > 0);
+};
+
+const resolveAttachment = async (
+  url: string,
+  typebotId: string,
+): Promise<Mail.Attachment> => {
+  // Nodemailer decodes data URLs and refuses everything else, such as a path.
+  if (!/^https?:\/\//i.test(url)) return { path: url };
+  if (!url.startsWith(env.NEXTAUTH_URL)) return downloadAttachment(url);
+  const {
+    typebotId: urlTypebotId,
+    resultId,
+    filePath,
+  } = extractDataFromPrivateUrl(url);
+  if (typebotId !== urlTypebotId) return downloadAttachment(url);
+  const workspaceId = await getTypebotWorkspaceId(typebotId);
+  // The storage host is set by the operator and may be private.
+  return downloadAttachment(
+    await getFileTempUrl({
+      key: `private/workspaces/${workspaceId}/typebots/${typebotId}/results/${resultId}/${filePath}`,
+      expires: 600,
     }),
+    fetch,
   );
 };
 
@@ -390,7 +403,17 @@ const extractDataFromPrivateUrl = (url: string) => {
 
   const typebotId = pathSegments[4];
   const resultId = pathSegments[6];
-  const fileName = pathSegments[7];
+  // Either `{fileName}` or `blocks/{blockId}/{fileName}`.
+  const filePath = decodeFilePath(pathSegments.slice(7).join("/"));
 
-  return { typebotId, resultId, fileName };
+  return { typebotId, resultId, filePath };
+};
+
+// File inputs encode the file name in the URL, text inputs keep it as it is.
+const decodeFilePath = (filePath: string) => {
+  try {
+    return decodeURIComponent(filePath);
+  } catch {
+    return filePath;
+  }
 };
