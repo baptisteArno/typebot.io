@@ -1,6 +1,21 @@
 {
   "name": "stories",
   "type": "module",
+  "nx": {
+    "targets": {
+      "typecheck": {
+        "dependsOn": [
+          "^typecheck",
+          {
+            "projects": [
+              "@typebot.io/react"
+            ],
+            "target": "build"
+          }
+        ]
+      }
+    }
+  },
   "scripts": {
     "dev": "ladle serve -p 3006"
   },

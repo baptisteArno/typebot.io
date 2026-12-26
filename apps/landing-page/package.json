@@ -5,6 +5,28 @@
   "private": true,
   "nx": {
     "targets": {
+      "content-collections:build": {
+        "cache": true,
+        "inputs": [
+          "default",
+          "^default"
+        ],
+        "outputs": [
+          "{projectRoot}/.content-collections"
+        ]
+      },
+      "typecheck": {
+        "dependsOn": [
+          "^typecheck",
+          "content-collections:build",
+          {
+            "projects": [
+              "@typebot.io/react"
+            ],
+            "target": "build"
+          }
+        ]
+      },
       "build": {
         "outputs": [
           "{projectRoot}/.vercel",

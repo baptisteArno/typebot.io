@@ -15,14 +15,37 @@
   "nx": {
     "targets": {
       "typecheck": {
+        "executor": "nx:run-commands",
+        "cache": true,
+        "inputs": [
+          "default",
+          "^default",
+          {
+            "externalDependencies": [
+              "typescript"
+            ]
+          }
+        ],
         "dependsOn": [
           {
             "projects": [
               "@typebot.io/react"
             ],
             "target": "build"
+          },
+          {
+            "projects": [
+              "landing-page"
+            ],
+            "target": "content-collections:build"
           }
-        ]
+        ],
+        "syncGenerators": [
+          "@nx/js:typescript-sync"
+        ],
+        "options": {
+          "command": "tsc --build --emitDeclarationOnly"
+        }
       },
       "test-preview-isolation": {
         "executor": "nx:run-commands",

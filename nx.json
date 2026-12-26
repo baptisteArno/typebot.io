@@ -11,7 +11,10 @@
       "plugin": "@nx/next/plugin"
     },
     {
-      "plugin": "@nx/vite/plugin"
+      "plugin": "@nx/vite/plugin",
+      "options": {
+        "typecheckTargetName": "vite-typecheck"
+      }
     }
   ],
   "targetDefaults": {
