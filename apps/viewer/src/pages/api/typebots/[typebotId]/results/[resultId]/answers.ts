@@ -1,16 +1,28 @@
-import { methodNotAllowed } from "@typebot.io/lib/api/utils";
+import {
+  badRequest,
+  forbidden,
+  methodNotAllowed,
+} from "@typebot.io/lib/api/utils";
 import prisma from "@typebot.io/prisma";
-import type { Prisma } from "@typebot.io/prisma/types";
+import { answerInputSchema } from "@typebot.io/results/schemas/answers";
 import type { NextApiRequest, NextApiResponse } from "next";
+import { expiredConversationMessage } from "@/features/results/expiredConversationMessage";
+import { getResultIdFromWriteKey } from "@/features/results/resultWriteKey";
 
 const handler = async (req: NextApiRequest, res: NextApiResponse) => {
   if (req.method === "PUT") {
-    // biome-ignore lint/correctness/noUnusedVariables: not used
-    const { uploadedFiles, ...answer } = (
-      typeof req.body === "string" ? JSON.parse(req.body) : req.body
-    ) as Prisma.Answer & { uploadedFiles: string[] };
-    const result = await prisma.answer.createMany({
-      data: [{ ...answer }],
+    const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body;
+    const resultId = getResultIdFromWriteKey(body.writeKey);
+    if (!resultId) return forbidden(res, expiredConversationMessage);
+    const answer = answerInputSchema.safeParse(body);
+    if (!answer.success)
+      return badRequest(res, "blockId, groupId and content are required");
+    const { blockId, groupId } = answer.data;
+    // A visitor who refreshes the page answers the same blocks again.
+    const result = await prisma.answer.upsert({
+      where: { resultId_blockId_groupId: { resultId, blockId, groupId } },
+      create: { ...answer.data, resultId },
+      update: answer.data,
     });
     return res.send(result);
   }

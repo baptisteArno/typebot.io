@@ -11,7 +11,7 @@ export const executeSendEmailBlock = (
     apiHost,
     isPreview,
     onNewLog,
-    resultId,
+    resultWriteKey,
     typebotId,
     resultValues,
   }: IntegrationState,
@@ -25,7 +25,7 @@ export const executeSendEmailBlock = (
   }
   const { options } = block;
   sendRequest({
-    url: `${apiHost}/api/typebots/${typebotId}/integrations/email?resultId=${resultId}`,
+    url: `${apiHost}/api/typebots/${typebotId}/integrations/email`,
     method: "POST",
     body: {
       credentialsId: options?.credentialsId,
@@ -41,6 +41,7 @@ export const executeSendEmailBlock = (
       isCustomBody: options?.isCustomBody,
       isBodyCode: options?.isBodyCode,
       resultValues,
+      resultWriteKey,
     },
   }).then(({ error }) => {
     onNewLog(

@@ -3,7 +3,7 @@ import type { Prisma } from "@typebot.io/prisma/types";
 import type { AnswerInput } from "@typebot.io/results/schemas/answers";
 
 export const upsertAnswerQuery = async (
-  answer: AnswerInput & { resultId: string } & { uploadedFiles?: boolean },
+  answer: AnswerInput & { writeKey: string } & { uploadedFiles?: boolean },
 ) =>
   sendRequest<Prisma.Answer>({
     url: `/api/typebots/t/results/r/answers`,

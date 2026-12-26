@@ -229,6 +229,7 @@ const publishedGroups = z.array(z.object({ blocks: z.array(z.unknown()) }));
 const cell = z.object({ column: z.string().min(1), value: z.string() });
 const operation = z.object({
   resultId: z.string().min(1),
+  resultWriteKey: z.string().optional(),
   source: z
     .object({ typebotId: z.string().min(1), blockId: z.string().min(1) })
     .optional(),

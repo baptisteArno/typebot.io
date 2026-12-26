@@ -17,6 +17,7 @@ import Cors from "cors";
 import type { GoogleSpreadsheetRow } from "google-spreadsheet";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getPublishedSheetsOperation } from "@/features/results/getPublishedSheetsOperation";
+import { getResultIdFromWriteKey } from "@/features/results/resultWriteKey";
 
 const cors = initMiddleware(Cors());
 
@@ -36,11 +37,12 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
     action,
     workspaceId,
     credentialsId,
-    resultId,
+    resultWriteKey,
     values,
     referenceCell,
     filter,
   } = operation;
+  const resultId = getResultIdFromWriteKey(resultWriteKey);
   const doc = await getGoogleSpreadsheet({
     credentialsId,
     spreadsheetId,

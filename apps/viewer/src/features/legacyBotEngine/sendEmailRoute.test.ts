@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, mock } from "bun:test";
+import { createHash } from "node:crypto";
 import type { NextApiRequest, NextApiResponse } from "next";
 
 const auth = { user: "fixture-user", pass: "fixture-password" };
@@ -9,7 +10,7 @@ let resolvedAddress: string;
 let sendMailError: Error | undefined;
 let transports: object[] = [];
 let sentEmails: object[] = [];
-let savedLogs: { details: unknown }[] = [];
+let savedLogs: { resultId: string; details: unknown }[] = [];
 let credentialsWorkspaceId: string;
 let publishedBot: {
   version: string | null;
@@ -69,7 +70,7 @@ mock.module("@typebot.io/prisma", () => ({
           : null,
     },
     log: {
-      create: async ({ data }: { data: { details: unknown } }) =>
+      create: async ({ data }: { data: (typeof savedLogs)[number] }) =>
         savedLogs.push(data),
     },
   },
@@ -127,12 +128,13 @@ const sendEmail = async (credentialsId: string, body = {}) => {
     {
       method: "POST",
       headers: {},
-      query: { typebotId: "bot-id", resultId: "result-id" },
+      query: { typebotId: "bot-id", resultId: "someone-elses-result" },
       body: {
         credentialsId,
         recipients: ["recipient@example.org"],
         body: "Hello",
         isCustomBody: true,
+        resultWriteKey: "write-key",
         ...body,
       },
     } as unknown as NextApiRequest,
@@ -196,6 +198,20 @@ it("keeps only the SMTP code of a server error", async () => {
     '"error":"Email not sent (SMTP 535)"',
   );
   expect(savedLogs[0]?.details).not.toContain(auth.pass);
+});
+
+it("logs only to the result whose write key the page sends", async () => {
+  await sendEmail("stored");
+  expect(savedLogs.map((log) => log.resultId)).toEqual([
+    createHash("sha256").update("write-key").digest("hex"),
+  ]);
+
+  savedLogs = [];
+  const response = await sendEmail("stored", {
+    resultWriteKey: undefined,
+  });
+  expect(response.status).toBe(200);
+  expect(savedLogs).toEqual([]);
 });
 
 it.each([

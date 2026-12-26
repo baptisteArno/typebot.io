@@ -8,10 +8,12 @@ import { TypebotViewer } from "bot-engine";
 import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 import { upsertAnswerQuery } from "@/features/answers/queries/upsertAnswerQuery";
+import { expiredConversationMessage } from "@/features/results/expiredConversationMessage";
 import { createResultQuery } from "@/features/results/queries/createResultQuery";
 import { updateResultQuery } from "@/features/results/queries/updateResultQuery";
 import {
   getExistingResultFromSession,
+  type StartedResult,
   setResultInSession,
 } from "@/helpers/sessionStorage";
 import { gtmBodyElement } from "@/lib/google-tag-manager";
@@ -35,7 +37,7 @@ const TypebotSession = ({ publishedTypebot, url }: TypebotPageProps) => {
     [key: string]: string;
   }>();
   const [error, setError] = useState<Error | undefined>(undefined);
-  const [resultId, setResultId] = useState<string | undefined>();
+  const [result, setResult] = useState<StartedResult | undefined>();
   const [chatStarted, setChatStarted] = useState(false);
 
   useEffect(() => {
@@ -68,9 +70,9 @@ const TypebotSession = ({ publishedTypebot, url }: TypebotPageProps) => {
   const initializeResult = async (isActive: () => boolean) => {
     const reuseResult =
       publishedTypebot.settings.general?.isNewResultOnRefreshEnabled !== true;
-    const resultIdFromSession =
+    const resultFromSession =
       reuseResult && getExistingResultFromSession(publishedTypebot.typebotId);
-    if (resultIdFromSession) setResultId(resultIdFromSession);
+    if (resultFromSession) setResult(resultFromSession);
     else {
       const { error, data } = await createResultQuery(
         publishedTypebot.typebotId,
@@ -79,35 +81,40 @@ const TypebotSession = ({ publishedTypebot, url }: TypebotPageProps) => {
       if (error) return setError(error);
       if (data?.hasReachedLimit)
         return setError(new Error("This bot is now closed."));
-      if (data?.result) {
-        setResultId(data.result.id);
-        if (reuseResult)
-          setResultInSession(publishedTypebot.typebotId, data.result.id);
-      }
+      if (!data?.writeKey)
+        return setError(new Error(expiredConversationMessage));
+      const result = { id: data.result.id, writeKey: data.writeKey };
+      setResult(result);
+      if (reuseResult) setResultInSession(publishedTypebot.typebotId, result);
     }
   };
 
   const handleNewVariables = async (variables: VariableWithValue[]) => {
-    if (!resultId) return;
-    const { error } = await updateResultQuery(resultId, { variables });
+    if (!result) return;
+    const { error } = await updateResultQuery(result, { variables });
     if (error) setError(error);
   };
 
   const handleNewAnswer = async (
     answer: AnswerInput & { uploadedFiles: boolean },
   ) => {
-    if (!resultId) return setError(new Error("Error: result was not created"));
-    const { error } = await upsertAnswerQuery({ ...answer, resultId });
+    if (!result) return setError(new Error("Error: result was not created"));
+    const { error } = await upsertAnswerQuery({
+      ...answer,
+      writeKey: result.writeKey,
+    });
     if (error) setError(error);
     if (chatStarted) return;
-    updateResultQuery(resultId, {
+    updateResultQuery(result, {
       hasStarted: true,
     }).then(({ error }) => (error ? setError(error) : setChatStarted(true)));
   };
 
   const handleCompleted = async () => {
-    if (!resultId) return setError(new Error("Error: result was not created"));
-    const { error } = await updateResultQuery(resultId, { isCompleted: true });
+    if (!result) return setError(new Error("Error: result was not created"));
+    const { error } = await updateResultQuery(result, {
+      isCompleted: true,
+    });
     if (error) setError(error);
   };
 
@@ -121,10 +128,11 @@ const TypebotSession = ({ publishedTypebot, url }: TypebotPageProps) => {
         typebotName={publishedTypebot.typebot.name}
         metadata={publishedTypebot.settings.metadata}
       />
-      {resultId && (
+      {result && (
         <TypebotViewer
           typebot={publishedTypebot}
-          resultId={resultId}
+          resultId={result.id}
+          resultWriteKey={result.writeKey}
           predefinedVariables={predefinedVariables}
           onNewAnswer={handleNewAnswer}
           onCompleted={handleCompleted}

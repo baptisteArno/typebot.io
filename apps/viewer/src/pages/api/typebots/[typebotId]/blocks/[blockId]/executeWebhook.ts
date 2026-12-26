@@ -28,6 +28,7 @@ import type { Typebot } from "@typebot.io/typebot/schemas/typebot";
 import type { Variable } from "@typebot.io/variables/schemas";
 import Cors from "cors";
 import type { NextApiRequest, NextApiResponse } from "next";
+import { getResultIdFromWriteKey } from "@/features/results/resultWriteKey";
 import { authenticateUser } from "@/helpers/authenticateUser";
 
 const cors = initMiddleware(Cors());
@@ -38,14 +39,15 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
     const user = await authenticateUser(req);
     const typebotId = req.query.typebotId as string;
     const blockId = req.query.blockId as string;
-    const resultId = req.query.resultId as string | undefined;
-    const { resultValues, variables, parentTypebotIds } = (
+    const { resultWriteKey, resultValues, variables, parentTypebotIds } = (
       typeof req.body === "string" ? JSON.parse(req.body) : req.body
     ) as {
+      resultWriteKey?: string;
       resultValues: ResultValues;
       variables: Variable[];
       parentTypebotIds: string[];
     };
+    const resultId = getResultIdFromWriteKey(resultWriteKey);
     const typebot = (await prisma.typebot.findUnique({
       where: { id: typebotId },
       include: { webhooks: true },

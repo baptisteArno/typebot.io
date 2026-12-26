@@ -70,7 +70,8 @@ export const ChatGroup = ({
     pushEdgeIdInLinkedTypebotQueue,
     pushParentTypebotId,
   } = useTypebot();
-  const { resultValues, updateVariables, resultId } = useAnswers();
+  const { resultValues, updateVariables, resultId, resultWriteKey } =
+    useAnswers();
   const { scroll } = useChat();
   const [processedBlocks, setProcessedBlocks] = useState<Block[]>([]);
   const [displayedChunks, setDisplayedChunks] = useState<ChatDisplayChunk[]>(
@@ -169,6 +170,7 @@ export const ChatGroup = ({
           groups: typebot.groups,
           onNewLog,
           resultId,
+          resultWriteKey,
           parentTypebotIds,
         },
       });
