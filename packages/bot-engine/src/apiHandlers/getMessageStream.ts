@@ -15,10 +15,6 @@ import {
   deleteSessionStore,
   getSessionStore,
 } from "@typebot.io/runtime-session-store";
-import {
-  type ParseVariablesOptions,
-  parseVariables,
-} from "@typebot.io/variables/parseVariables";
 import { OpenAI } from "openai";
 import { parseForgedBlockOptions } from "../forge/parseForgedBlockOptions";
 import { saveSetVariableHistoryItems } from "../queries/saveSetVariableHistoryItems";
@@ -134,12 +130,6 @@ export const getMessageStream = async ({
           );
         return variable?.value;
       },
-      parse: (text: string, params?: ParseVariablesOptions) =>
-        parseVariables(text, {
-          variables: newSessionState.typebotsQueue[0].typebot.variables,
-          sessionStore,
-          ...params,
-        }),
       set: async (variables) => {
         const newVariables = variables
           .map((variable) => {

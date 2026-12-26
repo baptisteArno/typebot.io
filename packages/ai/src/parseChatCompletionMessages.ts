@@ -1,5 +1,5 @@
 import type { VariableStore } from "@typebot.io/forge/types";
-import { isDefined, isEmpty } from "@typebot.io/lib/utils";
+import { isDefined } from "@typebot.io/lib/utils";
 import type { CoreAssistantMessage, CoreMessage, CoreUserMessage } from "ai";
 import { splitUserTextMessageIntoBlocks } from "./splitUserTextMessageIntoBlocks";
 import type { DialogueMessage, Message, StandardMessage } from "./types";
@@ -33,7 +33,6 @@ export const parseChatCompletionMessages = async ({
 
         return parseStandardMessage({
           message,
-          variables,
           isVisionEnabled,
           shouldDownloadImages,
         });
@@ -83,20 +82,14 @@ const parseDialogueMessage = async ({
 
 const parseStandardMessage = async ({
   message,
-  variables,
   isVisionEnabled,
   shouldDownloadImages,
-}: Pick<Props, "variables" | "isVisionEnabled" | "shouldDownloadImages"> & {
+}: Pick<Props, "isVisionEnabled" | "shouldDownloadImages"> & {
   message: StandardMessage;
 }) => {
-  if (!message.content) return;
-
-  // The options are already parsed: what looks like inline code is a value.
-  const content = variables.parse(message.content, {
-    isInlineCodeIgnored: true,
-  });
-
-  if (isEmpty(content)) return;
+  // The options are already parsed: what looks like a variable is a value.
+  const { content } = message;
+  if (!content) return;
 
   if (message.role === "user")
     return {

@@ -11,10 +11,6 @@ import { forgedBlocks } from "@typebot.io/forge-repository/definitions";
 import type { ForgedBlock } from "@typebot.io/forge-repository/schemas";
 import { isDefined } from "@typebot.io/lib/utils";
 import type { SessionStore } from "@typebot.io/runtime-session-store";
-import {
-  type ParseVariablesOptions,
-  parseVariables,
-} from "@typebot.io/variables/parseVariables";
 import type { SetVariableHistoryItem } from "@typebot.io/variables/schemas";
 import { getNextBlock } from "../getNextBlock";
 import type { ExecuteIntegrationResponse } from "../types";
@@ -93,12 +89,6 @@ export const executeForgedBlock = async (
       newSessionState = updatedState;
       setVariableHistory.push(...newSetVariableHistory);
     },
-    parse: (text: string, params?: ParseVariablesOptions) =>
-      parseVariables(text, {
-        variables: newSessionState.typebotsQueue[0].typebot.variables,
-        sessionStore,
-        ...params,
-      }),
     list: () => newSessionState.typebotsQueue[0].typebot.variables,
   };
   const logs: NonNullable<ContinueChatResponse["logs"]> = [];
