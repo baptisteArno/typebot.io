@@ -15,12 +15,12 @@ import {
   deleteSessionStore,
   getSessionStore,
 } from "@typebot.io/runtime-session-store";
-import { deepParseVariables } from "@typebot.io/variables/deepParseVariables";
 import {
   type ParseVariablesOptions,
   parseVariables,
 } from "@typebot.io/variables/parseVariables";
 import { OpenAI } from "openai";
+import { parseForgedBlockOptions } from "../forge/parseForgedBlockOptions";
 import { saveSetVariableHistoryItems } from "../queries/saveSetVariableHistoryItems";
 import { updateVariablesInSession } from "../updateVariablesInSession";
 import { getOpenAIChatCompletionStream } from "./legacy/getOpenAIChatCompletionStream";
@@ -176,7 +176,7 @@ export const getMessageStream = async ({
     };
     const { stream, error } = await action.run.stream.run({
       credentials: decryptedCredentials as any,
-      options: deepParseVariables(block.options, {
+      options: parseForgedBlockOptions(block.options, {
         variables: newSessionState.typebotsQueue[0].typebot.variables,
         sessionStore,
       }),

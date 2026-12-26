@@ -1271,6 +1271,7 @@
         "@typebot.io/prisma": "workspace:*",
         "@typebot.io/runtime-session-store": "workspace:*",
         "@typebot.io/zod": "workspace:*",
+        "acorn": "^8.15.0",
         "isolated-vm": "^5.0.1",
       },
       "devDependencies": {

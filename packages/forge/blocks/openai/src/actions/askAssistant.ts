@@ -379,6 +379,7 @@ const createAssistantStream = async ({
                   body: functionToExecute.code,
                   args: parameters,
                   sessionStore,
+                  variablesInjectedAs: "values",
                 });
 
                 if (newVariables && newVariables.length > 0)

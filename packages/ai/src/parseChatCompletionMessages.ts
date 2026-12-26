@@ -91,7 +91,10 @@ const parseStandardMessage = async ({
 }) => {
   if (!message.content) return;
 
-  const content = variables.parse(message.content);
+  // The options are already parsed: what looks like inline code is a value.
+  const content = variables.parse(message.content, {
+    isInlineCodeIgnored: true,
+  });
 
   if (isEmpty(content)) return;
 
