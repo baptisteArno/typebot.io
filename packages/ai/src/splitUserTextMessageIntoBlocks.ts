@@ -1,5 +1,6 @@
+import { safeKy } from "@typebot.io/lib/ky";
 import type { ImagePart, TextPart, UserContent } from "ai";
-import ky, { HTTPError } from "ky";
+import { HTTPError } from "ky";
 
 type Props = {
   input: string;
@@ -17,7 +18,7 @@ export const splitUserTextMessageIntoBlocks = async ({
       for (const url of urls) {
         const cleanUrl = url.trim();
         try {
-          const response = await ky.get(cleanUrl);
+          const response = await safeKy.get(cleanUrl);
           if (
             !response.ok ||
             !response.headers.get("content-type")?.startsWith("image/")

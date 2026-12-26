@@ -59,5 +59,8 @@
     "isolated-vm",
     "prisma",
     "sharp"
-  ]
+  ],
+  "patchedDependencies": {
+    "dify-ai-provider@0.1.6": "patches/dify-ai-provider@0.1.6.patch"
+  }
 }

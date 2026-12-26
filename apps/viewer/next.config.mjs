@@ -75,6 +75,9 @@ const nextConfig = {
     config.resolve.alias["nodemailer"] = false;
     config.resolve.alias["google-auth-library"] = false;
     config.resolve.alias["posthog-node"] = false;
+    config.resolve.alias["@typebot.io/lib/ky"] = false;
+    config.resolve.alias["@typebot.io/lib/safeFetch"] = false;
+    config.resolve.alias["@typebot.io/lib/ssrf/validateHttpReqUrl"] = false;
     return config;
   },
   async redirects() {

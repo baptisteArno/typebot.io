@@ -2,6 +2,7 @@ import { chatCompletionResponseValues } from "@typebot.io/ai/constants";
 import { runChatCompletion } from "@typebot.io/ai/runChatCompletion";
 import { runChatCompletionStream } from "@typebot.io/ai/runChatCompletionStream";
 import { createAction, option } from "@typebot.io/forge";
+import { safeFetch } from "@typebot.io/lib/safeFetch";
 import { isDefined } from "@typebot.io/lib/utils";
 import { createDifyProvider } from "dify-ai-provider";
 import { auth } from "../auth";
@@ -78,6 +79,7 @@ export const createChatMessage = createAction({
 
       const difyModel = createDifyProvider({
         baseURL: `${credentials.apiEndpoint}/v1`,
+        fetch: safeFetch,
       })(defaultAppId, {
         apiKey: credentials.apiKey,
         inputs: transformKeyValueListToObject(options.inputs),
@@ -138,6 +140,7 @@ export const createChatMessage = createAction({
 
         const difyModel = createDifyProvider({
           baseURL: `${credentials.apiEndpoint}/v1`,
+          fetch: safeFetch,
         })(defaultAppId, {
           apiKey: credentials.apiKey,
           inputs: transformKeyValueListToObject(options.inputs),

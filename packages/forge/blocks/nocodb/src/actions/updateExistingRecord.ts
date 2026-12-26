@@ -1,6 +1,6 @@
 import { createAction, option } from "@typebot.io/forge";
+import { safeKy } from "@typebot.io/lib/ky";
 import { parseUnknownError } from "@typebot.io/lib/parseUnknownError";
-import ky from "ky";
 import { auth } from "../auth";
 import {
   defaultBaseUrl,
@@ -66,7 +66,7 @@ export const updateExistingRecord = createAction({
       const whereClause = convertFilterToWhereClause(filter);
       if (whereClause.status === "refused") return logs.add(whereClause.reason);
       try {
-        const listData = await ky
+        const listData = await safeKy
           .get(
             `${baseUrl ?? defaultBaseUrl}/api/v2/tables/${tableId}/records`,
             {
@@ -82,7 +82,7 @@ export const updateExistingRecord = createAction({
           )
           .json<ListTableRecordsResponse>();
 
-        await ky.patch(
+        await safeKy.patch(
           `${baseUrl ?? defaultBaseUrl}/api/v2/tables/${tableId}/records`,
           {
             headers: {
