@@ -2,6 +2,7 @@ import type { StartChatResponse } from "@typebot.io/chat-api/schemas";
 import { defaultSettings } from "@typebot.io/settings/constants";
 
 const storageResultIdKey = "resultId";
+const storageResultKeyKey = "resultKey";
 
 export const getExistingResultIdFromStorage = (typebotId?: string) => {
   if (!typebotId) return;
@@ -18,16 +19,41 @@ export const getExistingResultIdFromStorage = (typebotId?: string) => {
 
 export const setResultInStorage =
   (storageType: "local" | "session" = "session") =>
-  (typebotId: string, resultId: string) => {
+  (
+    typebotId: string,
+    { resultId, resultKey }: { resultId: string; resultKey?: string },
+  ) => {
     try {
-      getStorage(storageType).setItem(
-        `${storageResultIdKey}-${typebotId}`,
-        resultId,
-      );
+      const storage = getStorage(storageType);
+      if (resultKey)
+        storage.setItem(`${storageResultKeyKey}-${resultId}`, resultKey);
+      storage.setItem(`${storageResultIdKey}-${typebotId}`, resultId);
     } catch {
       /* empty */
     }
   };
+
+export const getResultKeyFromStorage = (resultId?: string) => {
+  if (!resultId) return;
+  try {
+    return (
+      sessionStorage.getItem(`${storageResultKeyKey}-${resultId}`) ??
+      localStorage.getItem(`${storageResultKeyKey}-${resultId}`) ??
+      undefined
+    );
+  } catch {
+    /* empty */
+  }
+};
+
+export const removeResultKeyFromStorage = (resultId: string) => {
+  try {
+    sessionStorage.removeItem(`${storageResultKeyKey}-${resultId}`);
+    localStorage.removeItem(`${storageResultKeyKey}-${resultId}`);
+  } catch {
+    /* empty */
+  }
+};
 
 export const getInitialChatReplyFromStorage = (
   typebotId: string | undefined,

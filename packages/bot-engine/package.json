@@ -43,6 +43,7 @@
     "@typebot.io/runtime-session-store": "workspace:*",
     "@typebot.io/schemas": "workspace:*",
     "@typebot.io/settings": "workspace:*",
+    "@typebot.io/telemetry": "workspace:*",
     "@typebot.io/theme": "workspace:*",
     "@typebot.io/typebot": "workspace:*",
     "@typebot.io/variables": "workspace:*",

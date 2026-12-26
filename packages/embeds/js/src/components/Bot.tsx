@@ -35,6 +35,8 @@ import { setCssVariablesValue } from "../utils/setCssVariablesValue";
 import {
   getExistingResultIdFromStorage,
   getInitialChatReplyFromStorage,
+  getResultKeyFromStorage,
+  removeResultKeyFromStorage,
   setInitialChatReplyInStorage,
   setResultInStorage,
   wipeExistingChatStateInStorage,
@@ -97,6 +99,9 @@ export const Bot = (props: BotProps & { class?: string }) => {
     const typebotIdFromProps = props.typebot;
     const resultIdInStorage =
       getExistingResultIdFromStorage(typebotIdFromProps);
+    const resultId = isNotEmpty(props.resultId)
+      ? props.resultId
+      : resultIdInStorage;
     const { data, error } = await startChatQuery({
       initialChatReply: props.initialChatReply,
       stripeRedirectStatus: urlParams.get("redirect_status") ?? undefined,
@@ -105,7 +110,8 @@ export const Bot = (props: BotProps & { class?: string }) => {
       apiHost: props.apiHost,
       isPreview: isPreview(),
       isProgressBarEnabled: props.previewTheme?.general?.progressBar?.isEnabled,
-      resultId: isNotEmpty(props.resultId) ? props.resultId : resultIdInStorage,
+      resultId,
+      resultKey: getResultKeyFromStorage(resultId),
       prefilledVariables: {
         ...prefilledVariables,
         ...props.prefilledVariables,
@@ -161,12 +167,17 @@ export const Bot = (props: BotProps & { class?: string }) => {
       (data.typebot.settings.general?.rememberUser?.isEnabled ??
         defaultSettings.general.rememberUser.isEnabled)
     ) {
-      if (resultIdInStorage && resultIdInStorage !== data.resultId)
+      if (resultIdInStorage && resultIdInStorage !== data.resultId) {
         wipeExistingChatStateInStorage(data.typebot.id);
+        removeResultKeyFromStorage(resultIdInStorage);
+      }
       const storage =
         data.typebot.settings.general?.rememberUser?.storage ??
         defaultSettings.general.rememberUser.storage;
-      setResultInStorage(storage)(typebotIdFromProps, data.resultId);
+      setResultInStorage(storage)(typebotIdFromProps, {
+        resultId: data.resultId,
+        resultKey: "resultKey" in data ? data.resultKey : undefined,
+      });
       const initialChatInStorage = getInitialChatReplyFromStorage(
         data.typebot.id,
       );

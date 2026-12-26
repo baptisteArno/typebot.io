@@ -223,7 +223,13 @@ export const startChatInputSchema = z
     resultId: z
       .string()
       .optional()
-      .describe("Provide it if you'd like to overwrite an existing result."),
+      .describe(
+        "Provide it with `resultKey` if you'd like to overwrite an existing result.",
+      ),
+    resultKey: z
+      .string()
+      .optional()
+      .describe("The `resultKey` you received when this result was created."),
   })
   .merge(commonStartChatInputSchema);
 export type StartChatInput = z.infer<typeof startChatInputSchema>;
@@ -343,6 +349,12 @@ export const startChatResponseSchema = z
       .string()
       .describe("To save and use for /continueChat requests."),
     resultId: z.string().optional(),
+    resultKey: z
+      .string()
+      .optional()
+      .describe(
+        "To save and send with `resultId` in a later /startChat request to resume this result. Keep it private.",
+      ),
     typebot: z.object({
       id: z.string(),
       version: z.union([
@@ -362,6 +374,7 @@ export type StartChatResponse = z.infer<typeof startChatResponseSchema>;
 
 export const startPreviewChatResponseSchema = startChatResponseSchema.omit({
   resultId: true,
+  resultKey: true,
 });
 
 export const continueChatResponseSchema = chatResponseBaseSchema;

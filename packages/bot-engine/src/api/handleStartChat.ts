@@ -20,7 +20,13 @@ export const startChatInputSchema = z.object({
   resultId: z
     .string()
     .optional()
-    .describe("Provide it if you'd like to overwrite an existing result."),
+    .describe(
+      "Provide it with `resultKey` if you'd like to overwrite an existing result.",
+    ),
+  resultKey: z
+    .string()
+    .optional()
+    .describe("The `resultKey` you received when this result was created."),
   message: messageSchema
     .optional()
     .describe(
@@ -63,6 +69,7 @@ export const handleStartChat = async ({
     isStreamEnabled,
     prefilledVariables,
     resultId: startResultId,
+    resultKey: startResultKey,
     textBubbleContentFormat,
   },
   context: { origin, iframeReferrerOrigin, requestHost },
@@ -77,6 +84,7 @@ export const handleStartChat = async ({
       messages,
       input,
       resultId,
+      resultKey,
       dynamicTheme,
       logs,
       clientSideActions,
@@ -89,11 +97,13 @@ export const handleStartChat = async ({
       startParams: {
         type: "live",
         requestHost,
+        origin,
         isOnlyRegistering,
         isStreamEnabled,
         publicId,
         prefilledVariables,
         resultId: startResultId,
+        resultKey: startResultKey,
         textBubbleContentFormat,
         message,
       },
@@ -147,6 +157,7 @@ export const handleStartChat = async ({
       messages,
       input,
       resultId,
+      resultKey,
       dynamicTheme,
       logs: logs?.filter(filterPotentiallySensitiveLogs),
       clientSideActions,

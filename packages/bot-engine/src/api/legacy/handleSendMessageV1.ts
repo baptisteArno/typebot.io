@@ -95,6 +95,7 @@ export const handleSendMessageV1 = async ({
           : {
               type: "live",
               requestHost,
+              origin,
               isOnlyRegistering: startParams.isOnlyRegistering ?? false,
               isStreamEnabled: startParams.isStreamEnabled ?? false,
               publicId: startParams.typebot,

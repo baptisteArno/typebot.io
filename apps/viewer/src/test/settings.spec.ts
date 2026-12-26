@@ -29,20 +29,39 @@ test("Result should be overwritten on page refresh", async ({ page }) => {
     },
   ]);
 
+  // Playwright only exposes the body of this request when it is routed.
+  await page.route("**/startChat", (route) => route.continue());
   const [, response] = await Promise.all([
     page.goto(`/${typebotId}-public`),
     page.waitForResponse(/startChat/),
   ]);
-  const { resultId } = await response.json();
+  const { resultId, resultKey } = await response.json();
   expect(resultId).toBeDefined();
+  expect(resultKey).toBeDefined();
   await expect(page.getByRole("textbox")).toBeVisible();
 
   const [, secondResponse] = await Promise.all([
     page.reload(),
     page.waitForResponse(/startChat/),
   ]);
+  expect(secondResponse.request().postDataJSON()).toMatchObject({
+    resultId,
+    resultKey,
+  });
   const { resultId: secondResultId } = await secondResponse.json();
   expect(secondResultId).toBe(resultId);
+
+  await page.evaluate(
+    (key) => sessionStorage.removeItem(key),
+    `resultKey-${resultId}`,
+  );
+  const [, responseWithoutKey] = await Promise.all([
+    page.reload(),
+    page.waitForResponse(/startChat/),
+  ]);
+  expect(responseWithoutKey.request().postDataJSON().resultKey).toBeUndefined();
+  const { resultId: thirdResultId } = await responseWithoutKey.json();
+  expect(thirdResultId).toBe(resultId);
 });
 
 test.describe("Create result on page refresh enabled", () => {

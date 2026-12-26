@@ -491,6 +491,7 @@
         "@typebot.io/runtime-session-store": "workspace:*",
         "@typebot.io/schemas": "workspace:*",
         "@typebot.io/settings": "workspace:*",
+        "@typebot.io/telemetry": "workspace:*",
         "@typebot.io/theme": "workspace:*",
         "@typebot.io/typebot": "workspace:*",
         "@typebot.io/variables": "workspace:*",
@@ -614,7 +615,7 @@
     },
     "packages/embeds/js": {
       "name": "@typebot.io/js",
-      "version": "0.10.13",
+      "version": "0.10.14",
       "devDependencies": {
         "@ai-sdk/ui-utils": "^1.2.11",
         "@ark-ui/solid": "^5.19.0",
@@ -649,7 +650,7 @@
     },
     "packages/embeds/react": {
       "name": "@typebot.io/react",
-      "version": "0.10.13",
+      "version": "0.10.14",
       "dependencies": {
         "@typebot.io/js": "workspace:*",
         "react": "^19.2.4",

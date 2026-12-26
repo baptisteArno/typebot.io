@@ -1,5 +1,4 @@
 import { ORPCError } from "@orpc/server";
-import { createId } from "@paralleldrive/cuid2";
 import * as Sentry from "@sentry/nextjs";
 import { BubbleBlockType } from "@typebot.io/blocks-bubbles/constants";
 import { isInputBlock } from "@typebot.io/blocks-core/helpers";
@@ -39,6 +38,7 @@ import {
   defaultSystemMessages,
 } from "@typebot.io/settings/constants";
 import { settingsSchema } from "@typebot.io/settings/schemas";
+import { logResultResume } from "@typebot.io/telemetry/logResultResume";
 import { getTemplateWithTypebotBySlug } from "@typebot.io/templates/typebots";
 import {
   defaultGuestAvatarIsEnabled,
@@ -62,6 +62,11 @@ import { getStartingPoint } from "./getStartingPoint";
 import { isPublicTypebotAllowedOnRequestHost } from "./helpers/isPublicTypebotAllowedOnRequestHost";
 import type { RequestHost } from "./helpers/isRequestOnViewerHost";
 import { isTypebotInSessionAtLeastV6 } from "./helpers/isTypebotInSessionAtLeastV6";
+import {
+  createResultKey,
+  getResultIdFromKey,
+  isResultIdDerivedFromKey,
+} from "./helpers/resultKey";
 import { parseDynamicTheme } from "./parseDynamicTheme";
 import { findPublicTypebot } from "./queries/findPublicTypebot";
 import { findResult } from "./queries/findResult";
@@ -82,6 +87,7 @@ type StartParams =
   | ({
       type: "live";
       requestHost?: RequestHost;
+      origin?: string;
     } & StartChatInput);
 
 type Props = {
@@ -109,6 +115,8 @@ export const startSession = async ({
 
   const result = await getOrInitResult({
     resultId: startParams.type === "live" ? startParams.resultId : undefined,
+    resultKey: startParams.type === "live" ? startParams.resultKey : undefined,
+    origin: startParams.type === "live" ? startParams.origin : undefined,
     typebotId: typebot.id,
     isPreview: startParams.type !== "live",
     isRememberUserEnabled:
@@ -333,6 +341,7 @@ export const startSession = async ({
   return {
     newSessionState,
     resultId: result?.id,
+    resultKey: result?.key,
     typebot: {
       id: typebot.id,
       version: typebot.version,
@@ -447,10 +456,14 @@ const getTypebot = async (startParams: StartParams) => {
 const getOrInitResult = async ({
   isPreview,
   resultId,
+  resultKey,
+  origin,
   typebotId,
   isRememberUserEnabled,
 }: {
   resultId: string | undefined;
+  resultKey: string | undefined;
+  origin: string | undefined;
   typebotId: string;
   isPreview: boolean;
   isRememberUserEnabled: boolean;
@@ -461,12 +474,37 @@ const getOrInitResult = async ({
       ? await findResult({ id: resultId, typebotId })
       : undefined;
 
+  if (!existingResult?.id) {
+    const newResultKey = createResultKey();
+    return {
+      id: getResultIdFromKey(newResultKey),
+      key: newResultKey,
+      variables: undefined,
+      answers: [],
+    };
+  }
+
+  const isResultKeyValid =
+    isDefined(resultKey) && getResultIdFromKey(resultKey) === existingResult.id;
+
+  logResultResume({
+    typebotId,
+    keyStatus: isResultKeyValid
+      ? "valid"
+      : isDefined(resultKey)
+        ? "invalid"
+        : "missing",
+    isResultIdDerivedFromKey: isResultIdDerivedFromKey(existingResult.id),
+    hasOrigin: isDefined(origin),
+  });
+
   return {
-    id: existingResult?.id ?? createId(),
-    variables: existingResult?.variables
+    id: existingResult.id,
+    key: isResultKeyValid ? resultKey : undefined,
+    variables: existingResult.variables
       ? resultSchema.shape.variables.parse(existingResult.variables)
       : undefined,
-    answers: existingResult?.answers ?? [],
+    answers: existingResult.answers,
   };
 };
 

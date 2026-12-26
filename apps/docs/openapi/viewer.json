@@ -141,7 +141,11 @@
                 "properties": {
                   "resultId": {
                     "type": "string",
-                    "description": "Provide it if you'd like to overwrite an existing result."
+                    "description": "Provide it with `resultKey` if you'd like to overwrite an existing result."
+                  },
+                  "resultKey": {
+                    "type": "string",
+                    "description": "The `resultKey` you received when this result was created."
                   },
                   "message": {
                     "anyOf": [
@@ -206,6 +210,10 @@
                     },
                     "resultId": {
                       "type": "string"
+                    },
+                    "resultKey": {
+                      "type": "string",
+                      "description": "To save and send with `resultId` in a later /startChat request to resume this result. Keep it private."
                     },
                     "typebot": {
                       "type": "object",

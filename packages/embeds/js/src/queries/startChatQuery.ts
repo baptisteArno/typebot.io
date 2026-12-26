@@ -24,6 +24,7 @@ type Props = {
   isProgressBarEnabled?: boolean;
   prefilledVariables?: Record<string, unknown>;
   resultId?: string;
+  resultKey?: string;
   sessionId?: string;
   initialChatReply?: StartChatResponse;
 };
@@ -36,6 +37,7 @@ export async function startChatQuery({
   apiHost,
   prefilledVariables,
   resultId,
+  resultKey,
   stripeRedirectStatus,
   startFrom,
   sessionId,
@@ -95,6 +97,7 @@ export async function startChatQuery({
           isStreamEnabled: true,
           prefilledVariables,
           resultId,
+          resultKey,
           isOnlyRegistering: false,
         } satisfies Omit<
           StartChatInput,

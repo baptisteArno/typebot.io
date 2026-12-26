@@ -20,6 +20,9 @@
       "path": "../theme/tsconfig.lib.json"
     },
     {
+      "path": "../telemetry/tsconfig.lib.json"
+    },
+    {
       "path": "../settings/tsconfig.lib.json"
     },
     {
