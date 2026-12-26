@@ -28,6 +28,7 @@
       "inputs": ["default", "^default"]
     },
     "test": {
+      "cache": true,
       "dependsOn": ["^build"]
     }
   }
