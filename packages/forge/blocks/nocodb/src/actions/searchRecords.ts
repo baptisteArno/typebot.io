@@ -1,7 +1,7 @@
 import { createAction, option } from "@typebot.io/forge";
+import { safeKy } from "@typebot.io/lib/ky";
 import { parseUnknownError } from "@typebot.io/lib/parseUnknownError";
 import { isDefined, isNotDefined } from "@typebot.io/lib/utils";
-import ky from "ky";
 import { auth } from "../auth";
 import {
   defaultBaseUrl,
@@ -76,7 +76,7 @@ export const searchRecords = createAction({
         return logs.add(whereClause.reason);
       }
       try {
-        const data = await ky
+        const data = await safeKy
           .get(
             `${baseUrl ?? defaultBaseUrl}/api/v2/tables/${tableId}/records`,
             {

@@ -1,4 +1,6 @@
+import { IntegrationBlockType } from "@typebot.io/blocks-integrations/constants";
 import type { SendEmailBlock } from "@typebot.io/blocks-integrations/sendEmail/schema";
+import { downloadAttachment } from "@typebot.io/bot-engine/blocks/integrations/sendEmail/downloadAttachment";
 import {
   getSmtpErrorMessage,
   unusableSmtpHostMessage,
@@ -6,6 +8,7 @@ import {
 import { saveErrorLog } from "@typebot.io/bot-engine/logs/saveErrorLog";
 import { saveSuccessLog } from "@typebot.io/bot-engine/logs/saveSuccessLog";
 import { decrypt } from "@typebot.io/credentials/decrypt";
+import { getCredentials } from "@typebot.io/credentials/getCredentials";
 import type { SmtpCredentials } from "@typebot.io/credentials/schemas";
 import { renderDefaultBotNotificationEmail } from "@typebot.io/emails/transactional/DefaultBotNotificationEmail";
 import { env } from "@typebot.io/env";
@@ -15,8 +18,7 @@ import {
   methodNotAllowed,
 } from "@typebot.io/lib/api/utils";
 import { resolveSmtpHost } from "@typebot.io/lib/ssrf/resolveSmtpHost";
-import { isDefined, isEmpty, isNotDefined, omit } from "@typebot.io/lib/utils";
-import prisma from "@typebot.io/prisma";
+import { isEmpty, isNotDefined, omit } from "@typebot.io/lib/utils";
 import { parseAnswers } from "@typebot.io/results/parseAnswers";
 import type { ResultValues } from "@typebot.io/results/schemas/results";
 import type { PublicTypebot } from "@typebot.io/typebot/schemas/publicTypebot";
@@ -24,7 +26,10 @@ import Cors from "cors";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { createTransport, getTestMessageUrl } from "nodemailer";
 import type Mail from "nodemailer/lib/mailer";
+import { findPublishedBotWithoutVersion } from "@/features/legacyBotEngine/findPublishedBotWithoutVersion";
 import { getResultIdFromWriteKey } from "@/features/results/resultWriteKey";
+
+type BotOfEmail = Pick<PublicTypebot, "id" | "groups" | "variables">;
 
 const cors = initMiddleware(Cors());
 
@@ -74,8 +79,23 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
     if (!credentialsId)
       return res.status(404).send({ message: "Couldn't find credentials" });
 
+    const publishedBot = await findPublishedBotWithoutVersion(typebotId);
+    if (!publishedBot)
+      return res.status(404).send({ message: "Couldn't find credentials" });
+    const typebot = publishedBot as unknown as BotOfEmail;
+    const areCredentialsUsedInBot = typebot.groups.some((group) =>
+      group.blocks.some(
+        (block) =>
+          block.type === IntegrationBlockType.EMAIL &&
+          block.options?.credentialsId === credentialsId,
+      ),
+    );
+    if (!areCredentialsUsedInBot)
+      return res.status(404).send({ message: "Couldn't find credentials" });
+
     const { host, port, isTlsEnabled, username, password, from } =
-      (await getEmailInfo(credentialsId)) ?? {};
+      (await getEmailInfo(credentialsId, publishedBot.typebot.workspaceId)) ??
+      {};
     if (!from)
       return res.status(404).send({ message: "Couldn't find credentials" });
 
@@ -89,7 +109,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       body,
       isCustomBody,
       isBodyCode,
-      typebotId,
+      typebot,
       resultValues,
     });
 
@@ -110,6 +130,8 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       return res.status(404).send({ message: "Couldn't find email body" });
     }
     const fromName = isEmpty(replyToName) ? from.name : replyToName;
+    const attachmentUrls =
+      fileUrls?.split(", ").filter((url) => /^https?:\/\//i.test(url)) ?? [];
     const email: Mail.Options = {
       from: fromName ? `"${fromName}" <${from.email}>` : from.email,
       cc,
@@ -117,10 +139,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       to: recipients,
       replyTo,
       subject,
-      attachments: fileUrls
-        ?.split(", ")
-        .map((url) => (url.startsWith("http") ? { path: url } : undefined))
-        .filter(isDefined),
+      attachments: attachmentUrls.map((path) => ({ path })),
       ...emailBody,
     };
 
@@ -144,7 +163,14 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
         ...destination,
         auth: { user: username, pass: password },
       });
-      const info = await transporter.sendMail(email);
+      const info = await transporter.sendMail({
+        ...email,
+        attachments: await Promise.all(
+          attachmentUrls.map((url) => downloadAttachment(url)),
+        ),
+        disableFileAccess: true,
+        disableUrlAccess: true,
+      });
       await saveSuccessLog({
         resultId,
         message: "Email successfully sent",
@@ -178,6 +204,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
 
 const getEmailInfo = async (
   credentialsId: string,
+  workspaceId: string,
 ): Promise<SmtpCredentials["data"] | undefined> => {
   if (credentialsId === "default")
     return {
@@ -188,9 +215,7 @@ const getEmailInfo = async (
       isTlsEnabled: undefined,
       from: defaultFrom,
     };
-  const credentials = await prisma.credentials.findUnique({
-    where: { id: credentialsId },
-  });
+  const credentials = await getCredentials(credentialsId, workspaceId);
   if (!credentials) return;
   return (await decrypt(
     credentials.data,
@@ -202,10 +227,10 @@ const getEmailBody = async ({
   body,
   isCustomBody,
   isBodyCode,
-  typebotId,
+  typebot,
   resultValues,
 }: {
-  typebotId: string;
+  typebot: BotOfEmail;
   resultValues: ResultValues;
 } & Pick<
   NonNullable<SendEmailBlock["options"]>,
@@ -216,10 +241,6 @@ const getEmailBody = async ({
       html: isBodyCode ? body : undefined,
       text: !isBodyCode ? body : undefined,
     };
-  const typebot = (await prisma.publicTypebot.findUnique({
-    where: { typebotId },
-  })) as unknown as PublicTypebot;
-  if (!typebot) return;
   const answers = parseAnswers({
     answers: (resultValues as any).answers.map((answer: any) => ({
       key:

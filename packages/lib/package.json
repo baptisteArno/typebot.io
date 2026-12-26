@@ -13,7 +13,9 @@
     "@paralleldrive/cuid2": "^2.2.1",
     "next": "15.5.31",
     "@sentry/nextjs": "^10.8.0",
-    "uuidv7": "^1.0.2"
+    "uuidv7": "^1.0.2",
+    "ky": "^1.2.4",
+    "undici": "^7.16.0"
   },
   "devDependencies": {
     "@typebot.io/env": "workspace:*",

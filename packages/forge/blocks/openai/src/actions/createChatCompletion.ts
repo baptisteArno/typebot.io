@@ -5,6 +5,7 @@ import { parseChatCompletionOptions } from "@typebot.io/ai/parseChatCompletionOp
 import { runChatCompletion } from "@typebot.io/ai/runChatCompletion";
 import { runChatCompletionStream } from "@typebot.io/ai/runChatCompletionStream";
 import { createAction } from "@typebot.io/forge";
+import { safeFetch } from "@typebot.io/lib/safeFetch";
 import { auth } from "../auth";
 import { baseOptions } from "../baseOptions";
 import { chatModels, reasoningModels } from "../constants";
@@ -72,6 +73,7 @@ export const createChatCompletion = createAction({
       await runChatCompletion({
         model: createOpenAI({
           baseURL: baseUrl ?? options.baseUrl,
+          fetch: safeFetch,
           apiKey,
           compatibility: "strict",
         })(modelName),
@@ -120,6 +122,7 @@ export const createChatCompletion = createAction({
         return runChatCompletionStream({
           model: createOpenAI({
             baseURL: baseUrl ?? options.baseUrl,
+            fetch: safeFetch,
             apiKey,
             compatibility: "strict",
           })(modelName),

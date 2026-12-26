@@ -1,7 +1,7 @@
 import { createAction, option } from "@typebot.io/forge";
+import { safeKy } from "@typebot.io/lib/ky";
 import { parseUnknownError } from "@typebot.io/lib/parseUnknownError";
 import { isDefined } from "@typebot.io/lib/utils";
-import ky from "ky";
 import { auth } from "../auth";
 import { defaultBaseUrl } from "../constants";
 import type {
@@ -21,7 +21,7 @@ export const queryKnowledgeBase = createAction({
           return {
             data: [],
           };
-        const response = await ky
+        const response = await safeKy
           .get(`${apiEndpoint ?? defaultBaseUrl}/v1/datasets`, {
             headers: { Authorization: `Bearer ${knowledgeApiKey}` },
             searchParams: {
@@ -74,7 +74,7 @@ export const queryKnowledgeBase = createAction({
       if (!options.query) return logs.add("Query is empty");
       if (!options.responseMapping) return logs.add("Missing result variable");
       try {
-        const response = await ky
+        const response = await safeKy
           .post(
             `${apiEndpoint ?? defaultBaseUrl}/v1/datasets/${options.datasetId}/retrieve`,
             {

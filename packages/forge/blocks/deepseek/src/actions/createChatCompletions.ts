@@ -5,6 +5,7 @@ import { parseChatCompletionOptions } from "@typebot.io/ai/parseChatCompletionOp
 import { runChatCompletion } from "@typebot.io/ai/runChatCompletion";
 import { runChatCompletionStream } from "@typebot.io/ai/runChatCompletionStream";
 import { createAction } from "@typebot.io/forge";
+import { safeFetch } from "@typebot.io/lib/safeFetch";
 import { auth } from "../auth";
 import { deepSeekModels } from "../constants";
 
@@ -76,6 +77,7 @@ export const createChatCompletion = createAction({
         model: createDeepSeek({
           apiKey,
           baseURL: baseUrl ?? undefined,
+          fetch: safeFetch,
         })(modelName),
         variables,
         messages: options.messages,
@@ -119,6 +121,7 @@ export const createChatCompletion = createAction({
           model: createDeepSeek({
             apiKey,
             baseURL: baseUrl ?? undefined,
+            fetch: safeFetch,
           })(modelName),
           variables,
           messages: options.messages,

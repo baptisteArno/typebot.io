@@ -1,0 +1,28 @@
+diff --git a/dist/index.js b/dist/index.js
+index 4bd1e93..802f822 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -382,7 +382,8 @@ function createDifyProvider(options = {}) {
+       })}`,
+       "Content-Type": "application/json",
+       ...options.headers
+-    })
++    }),
++    fetch: options.fetch
+   });
+   const provider = function(modelId, settings) {
+     if (new.target) {
+diff --git a/dist/index.mjs b/dist/index.mjs
+index 63e380a..c3b716a 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -364,7 +364,8 @@ function createDifyProvider(options = {}) {
+       })}`,
+       "Content-Type": "application/json",
+       ...options.headers
+-    })
++    }),
++    fetch: options.fetch
+   });
+   const provider = function(modelId, settings) {
+     if (new.target) {
