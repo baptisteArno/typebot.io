@@ -288,11 +288,6 @@ export const startPreviewChatInputSchema = z
       .describe(
         "[Where to find my bot's ID?](../how-to#how-to-find-my-typebotid)",
       ),
-    typebot: startTypebotSchema
-      .optional()
-      .describe(
-        "If set, it will override the typebot that is used to start the chat.",
-      ),
     sessionId: z
       .string()
       .optional()

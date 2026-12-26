@@ -21,7 +21,6 @@ import type {
   TypebotInSession,
   TypebotInSessionV5,
 } from "@typebot.io/chat-session/schemas";
-import { env } from "@typebot.io/env";
 import { byId, isDefined, isNotEmpty, omit } from "@typebot.io/lib/utils";
 import type { Prisma } from "@typebot.io/prisma/types";
 import { resultSchema } from "@typebot.io/results/schemas/results";
@@ -117,6 +116,8 @@ export const startSession = async ({
   let initialState: SessionState = {
     version: "3",
     workspaceId: typebot.workspaceId,
+    previewUserId:
+      startParams.type === "preview" ? startParams.userId : undefined,
     publicTypebotId: typebot.publicTypebotId,
     typebotsQueue: [
       {
@@ -325,25 +326,9 @@ export const startSession = async ({
 };
 
 const getTypebot = async (startParams: StartParams) => {
-  if (startParams.type === "preview" && startParams.typebot)
-    return startParams.typebot;
-
-  if (
-    startParams.type === "preview" &&
-    !startParams.userId &&
-    !env.NEXT_PUBLIC_E2E_TEST
-  )
-    throw new TRPCError({
-      code: "UNAUTHORIZED",
-      message: "You need to be authenticated to perform this action",
-    });
-
   const typebotQuery =
     startParams.type === "preview"
-      ? await findTypebot({
-          id: startParams.typebotId,
-          userId: startParams.userId,
-        })
+      ? await findPreviewedTypebot(startParams)
       : await findPublicTypebot({ publicId: startParams.publicId });
 
   const parsedTypebot =
@@ -383,6 +368,22 @@ const getTypebot = async (startParams: StartParams) => {
     });
 
   return startTypebotSchema.parse(parsedTypebot);
+};
+
+const findPreviewedTypebot = ({
+  typebotId,
+  userId,
+}: {
+  typebotId: string;
+  userId?: string;
+}) => {
+  if (!userId)
+    throw new TRPCError({
+      code: "UNAUTHORIZED",
+      message: "You need to be authenticated to perform this action",
+    });
+
+  return findTypebot({ id: typebotId, userId });
 };
 
 const getOrInitResult = async ({
