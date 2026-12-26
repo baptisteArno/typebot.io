@@ -1,4 +1,5 @@
 import prisma from "@typebot.io/prisma";
+import { isReadableBy } from "@typebot.io/typebot/helpers/isReadableBy";
 
 type Props = {
   isPreview?: boolean;
@@ -15,30 +16,7 @@ export const fetchLinkedTypebots = async ({
     return prisma.publicTypebot.findMany({
       where: { typebotId: { in: typebotIds } },
     });
-  const linkedTypebots = await prisma.typebot.findMany({
-    where: { id: { in: typebotIds } },
-    include: {
-      collaborators: {
-        select: {
-          userId: true,
-        },
-      },
-      workspace: {
-        select: {
-          members: {
-            select: {
-              userId: true,
-            },
-          },
-        },
-      },
-    },
+  return prisma.typebot.findMany({
+    where: { id: { in: typebotIds }, ...isReadableBy(userId) },
   });
-
-  return linkedTypebots.filter(
-    (typebot) =>
-      typebot.collaborators.some(
-        (collaborator) => collaborator.userId === userId,
-      ) || typebot.workspace.members.some((member) => member.userId === userId),
-  );
 };

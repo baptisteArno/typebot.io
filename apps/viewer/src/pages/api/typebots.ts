@@ -1,5 +1,6 @@
 import { methodNotAllowed } from "@typebot.io/lib/api/utils";
 import prisma from "@typebot.io/prisma";
+import { isReadableBy } from "@typebot.io/typebot/helpers/isReadableBy";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { authenticateUser } from "@/helpers/authenticateUser";
 
@@ -9,7 +10,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
     if (!user) return res.status(401).json({ message: "Not authenticated" });
     const typebots = await prisma.typebot.findMany({
       where: {
-        workspace: { members: { some: { userId: user.id } } },
+        ...isReadableBy(user.id),
         isArchived: { not: true },
       },
       select: {

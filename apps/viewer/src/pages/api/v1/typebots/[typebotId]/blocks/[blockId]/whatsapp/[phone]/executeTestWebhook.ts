@@ -5,6 +5,7 @@ import { parseGroups } from "@typebot.io/groups/helpers/parseGroups";
 import { badRequest, forbidden, notFound } from "@typebot.io/lib/api/utils";
 import { byId } from "@typebot.io/lib/utils";
 import prisma from "@typebot.io/prisma";
+import { WorkspaceRole } from "@typebot.io/prisma/enum";
 import { isTypebotVersionAtLeastV6 } from "@typebot.io/schemas/helpers/isTypebotVersionAtLeastV6";
 import { isReadTypebotForbidden } from "@typebot.io/typebot/helpers/isReadTypebotForbidden";
 import { resumeWhatsAppFlow } from "@typebot.io/whatsapp/resumeWhatsAppFlow";
@@ -29,6 +30,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
             isSuspended: true,
             isPastDue: true,
             members: {
+              where: { role: { not: WorkspaceRole.GUEST } },
               select: {
                 userId: true,
               },
