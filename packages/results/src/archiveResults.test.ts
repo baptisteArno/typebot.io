@@ -109,17 +109,19 @@ describe.each([
 it.each([
   "mysql://local",
   "postgresql://local/typebot",
-])("commits the 12,000 logs of one result by batches before archiving it on %s", async (url) => {
+])("shares one batch limit across the logs and answers of a single result on %s", async (url) => {
   process.env.DATABASE_URL = url;
   db.run("DELETE FROM Log");
+  db.run("DELETE FROM AnswerV2");
   db.run("DELETE FROM Result");
   db.run("INSERT INTO Result VALUES ('heavy', 'bot', 0, ?, NULL)", [before]);
   db.run("INSERT INTO Result VALUES ('other', 'other-bot', 0, ?, NULL)", [
     before,
   ]);
   db.run(`INSERT INTO Log
-    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 12000)
+    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 6000)
     SELECT 'heavy' FROM n`);
+  db.run("INSERT INTO AnswerV2 SELECT resultId FROM Log");
   db.run("INSERT INTO Log VALUES ('other')");
 
   const steps = [];
@@ -127,14 +129,19 @@ it.each([
     // @ts-expect-error Only the client methods used here are implemented.
     const { resultIds, hasMore } = await archiveResults(tx, "bot", ["heavy"]);
     const remaining = db
-      .query("SELECT COUNT(*) AS logs FROM Log WHERE resultId = 'heavy'")
+      .query(`SELECT (SELECT COUNT(*) FROM Log WHERE resultId = 'heavy') AS logs,
+        (SELECT COUNT(*) FROM AnswerV2 WHERE resultId = 'heavy') AS answers`)
       .get();
     steps.push({ resultIds, hasMore, remaining });
   }
   expect(steps).toEqual([
-    { resultIds: [], hasMore: true, remaining: { logs: 7000 } },
-    { resultIds: [], hasMore: true, remaining: { logs: 2000 } },
-    { resultIds: ["heavy"], hasMore: false, remaining: { logs: 0 } },
+    { resultIds: [], hasMore: true, remaining: { logs: 1000, answers: 6000 } },
+    { resultIds: [], hasMore: true, remaining: { logs: 0, answers: 2000 } },
+    {
+      resultIds: ["heavy"],
+      hasMore: false,
+      remaining: { logs: 0, answers: 0 },
+    },
   ]);
   expect(db.query("SELECT resultId FROM Log").all()).toEqual([
     { resultId: "other" },

@@ -14,6 +14,9 @@ const workspace = { id: "workspace-id", members, customDomains: [] };
 
 type Result = { id: string; typebotId: string; isArchived: boolean };
 let results: Result[] = [];
+let botArchived = false;
+let msPerResult = 0;
+let transactionTimeout = 5000;
 type ResultWhere = { typebotId: string; id?: { in: string[] } };
 const findActiveResults = ({ typebotId, id }: ResultWhere) =>
   results.filter(
@@ -34,8 +37,32 @@ const prisma = {
       .slice(0, Number(values.at(-1)))
       .map(({ id }) => ({ id, lastChatSessionId: null }));
   },
-  $executeRaw: async () => 0,
-  $transaction: (run: (tx: unknown) => unknown) => run(prisma),
+  $executeRaw: async (...args: Parameters<typeof Prisma.sql>) => {
+    const { sql, values } = Prisma.sql(...args);
+    // The Log delete has one parameter per result, followed by its row limit.
+    const timeTaken = (values.length - 1) * msPerResult;
+    if (
+      sql.includes('"Log"') &&
+      archivedIds().length &&
+      timeTaken > transactionTimeout
+    )
+      throw new Prisma.PrismaClientKnownRequestError(
+        "A query cannot be executed on an expired transaction.",
+        {
+          clientVersion: Prisma.prismaVersion.client,
+          code: "P2028",
+          meta: { operation: "query", timeout: transactionTimeout, timeTaken },
+        },
+      );
+    return 0;
+  },
+  $transaction: (
+    run: (tx: unknown) => unknown,
+    options?: { timeout: number },
+  ) => {
+    transactionTimeout = options?.timeout ?? 5000;
+    return run(prisma);
+  },
   workspace: {
     findUnique: findWorkspace,
     findFirst: findWorkspace,
@@ -45,11 +72,15 @@ const prisma = {
     findUnique: async ({ where }: { where: { id: string } }) => ({
       id: where.id,
       workspaceId: workspace.id,
-      isArchived: false,
+      isArchived: botArchived,
       collaborators: [],
       workspace,
     }),
+    update: async ({ data }: { data: { isArchived: boolean } }) => {
+      botArchived = data.isArchived;
+    },
   },
+  publicTypebot: { deleteMany: async () => ({ count: 1 }) },
   result: {
     findMany: async ({ where, take }: { where: ResultWhere; take: number }) =>
       findActiveResults(where)
@@ -118,13 +149,49 @@ const json = (body: unknown): RequestInit => ({
 });
 
 beforeEach(() => {
+  botArchived = false;
+  msPerResult = 0;
   results = [
     ...botResultIds.map((id) => ({ id, typebotId: "bot", isArchived: false })),
     { id: "other", typebotId: "other-bot", isArchived: false },
   ];
 });
 
+describe("DELETE /v1/typebots/{typebotId}", () => {
+  it("finishes a large bot when a later batch exceeds the transaction timeout", async () => {
+    msPerResult = 6000;
+    expect((await sendDelete("/v1/typebots/bot")).status).toBe(200);
+    expect(archivedIds()).toEqual(botResultIds);
+    expect(botArchived).toBe(true);
+  });
+
+  it("can resume a stopped deletion without repeating completed batches", async () => {
+    msPerResult = 20_000;
+    const interrupted = await sendDelete("/v1/typebots/bot");
+    expect(interrupted.status).toBe(500);
+    expect(interrupted.body).toContain("Retry");
+    expect(archivedIds()).toEqual(botResultIds.slice(0, 25));
+    expect(botArchived).toBe(false);
+
+    msPerResult = 0;
+    expect((await sendDelete("/v1/typebots/bot")).status).toBe(200);
+    expect(archivedIds()).toEqual(botResultIds);
+    expect(botArchived).toBe(true);
+  });
+});
+
 describe("DELETE /v1/typebots/{typebotId}/results", () => {
+  it("keeps the original selection when a slow batch needs to be split", async () => {
+    msPerResult = 1000;
+    const selected = botResultIds.slice(10, 87);
+    const response = await sendDelete(
+      `${resultsPath}?resultIds=${selected.join(",")}`,
+    );
+    expect(response.status).toBe(200);
+    expect(archivedIds()).toEqual(selected);
+    expect(botArchived).toBe(false);
+  });
+
   const selections: [string, string, RequestInit | undefined, string[]][] = [
     ["one ID in the query", "?resultIds=r3", undefined, ["r3"]],
     [

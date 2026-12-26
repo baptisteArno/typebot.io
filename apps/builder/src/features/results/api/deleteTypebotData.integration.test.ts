@@ -164,6 +164,7 @@ it.skipIf(!ports)(
     ];
     const other = [
       `private/${root}results/${thirdParty}/attachment`,
+      `public/${root}results/${thirdParty}/attachment`,
       `public/${root}results/${resultId}extra/file`,
       `public/tmp/typebots/${typebotId}extra/file`,
     ];
@@ -254,12 +255,45 @@ it.skipIf(!ports)(
       );
       await read.$disconnect();
       expect(await retryFileDeletions()).toBe(0);
+      env.S3_BUCKET = secondary;
+      await expect(handleDeleteResults({ input, context })).rejects.toThrow(
+        "Retry this request",
+      );
+      env.S3_BUCKET = bucket;
       await handleDeleteResults({ input, context });
       const retained = [
         ...stale.filter((k) => !k.startsWith("public/workspaces/")),
         ...other,
       ];
       expect(await names(bucket)).toEqual([...retained, ...assets].sort());
+      const ids = Array.from({ length: 1001 }, () => randomUUID()).sort();
+      await prisma.result.createMany({
+        data: ids.map((id) => ({
+          id,
+          typebotId,
+          variables: [],
+          isCompleted: false,
+        })),
+      });
+      await put(bucket, [
+        `public/${root}results/${ids[0]}/file`,
+        `public/${root}results/${ids.at(-1)}/file`,
+      ]);
+      env.S3_BUCKET = secondary;
+      await expect(
+        handleDeleteTypebot({ input: { typebotId }, context }),
+      ).rejects.toThrow("Retry this request");
+      expect(
+        await prisma.typebot.count({
+          where: { id: typebotId, isArchived: true },
+        }),
+      ).toBe(1);
+      env.S3_BUCKET = bucket;
+      env.S3_FILE_DELETION_HOLD_WORKSPACE_IDS = workspace.id;
+      await expect(
+        handleDeleteTypebot({ input: { typebotId }, context }),
+      ).rejects.toThrow("paused for retention");
+      env.S3_FILE_DELETION_HOLD_WORKSPACE_IDS = "";
       await handleDeleteTypebot({ input: { typebotId }, context });
       expect(await names(bucket)).toEqual(
         [...retained, ...assets.slice(1)].sort(),
