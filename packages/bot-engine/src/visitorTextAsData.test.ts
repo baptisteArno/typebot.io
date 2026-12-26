@@ -38,6 +38,10 @@ vi.mock("@typebot.io/credentials/decrypt", () => ({
   decrypt: async () => ({ apiKey: "sk-test" }),
 }));
 
+vi.mock("@typebot.io/lib/safeFetch", () => ({
+  safeFetch: (...args: Parameters<typeof fetch>) => fetch(...args),
+}));
+
 const { executeForgedBlock } = await import("./forge/executeForgedBlock");
 const { getMessageStream } = await import("./apiHandlers/getMessageStream");
 const { formatInputForChatResponse } = await import(

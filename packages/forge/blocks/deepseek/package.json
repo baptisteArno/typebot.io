@@ -10,7 +10,8 @@
   "dependencies": {
     "@ai-sdk/deepseek": "^0.2.16",
     "@typebot.io/ai": "workspace:*",
-    "@typebot.io/forge": "workspace:*"
+    "@typebot.io/forge": "workspace:*",
+    "@typebot.io/lib": "workspace:*"
   },
   "devDependencies": {
     "@typebot.io/tsconfig": "workspace:*"

@@ -2,6 +2,7 @@ import { createAction, option } from "@typebot.io/forge";
 import { createId } from "@typebot.io/lib/createId";
 import { parseUnknownError } from "@typebot.io/lib/parseUnknownError";
 import { uploadFileToBucket } from "@typebot.io/lib/s3/uploadFileToBucket";
+import { safeFetch } from "@typebot.io/lib/safeFetch";
 import { isNotEmpty } from "@typebot.io/lib/utils";
 import OpenAI, { type ClientOptions } from "openai";
 import { auth } from "../auth";
@@ -47,6 +48,7 @@ export const createSpeech = createAction({
         const config = {
           apiKey: credentials.apiKey,
           baseURL: baseUrl,
+          fetch: safeFetch,
           defaultHeaders: {
             "api-key": credentials.apiKey,
           },
@@ -89,6 +91,7 @@ export const createSpeech = createAction({
       const config = {
         apiKey,
         baseURL: options.baseUrl,
+        fetch: safeFetch,
         defaultHeaders: {
           "api-key": apiKey,
         },

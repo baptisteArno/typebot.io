@@ -1,4 +1,5 @@
 import { createAction, option } from "@typebot.io/forge";
+import { safeFetch } from "@typebot.io/lib/safeFetch";
 import { isNotEmpty } from "@typebot.io/lib/utils";
 import OpenAI, { type ClientOptions } from "openai";
 import { auth } from "../auth";
@@ -28,6 +29,7 @@ export const createTranscription = createAction({
       const config = {
         apiKey,
         baseURL: options.baseUrl,
+        fetch: safeFetch,
         defaultHeaders: {
           "api-key": apiKey,
         },
@@ -41,7 +43,7 @@ export const createTranscription = createAction({
       const openai = new OpenAI(config);
 
       const result = await openai.audio.transcriptions.create({
-        file: await fetch(options.url),
+        file: await safeFetch(options.url),
         model: "whisper-1",
       });
 

@@ -4,6 +4,7 @@ import { parseChatCompletionOptions } from "@typebot.io/ai/parseChatCompletionOp
 import { runChatCompletion } from "@typebot.io/ai/runChatCompletion";
 import { runChatCompletionStream } from "@typebot.io/ai/runChatCompletionStream";
 import { createAction } from "@typebot.io/forge";
+import { safeFetch } from "@typebot.io/lib/safeFetch";
 import { isDefined } from "@typebot.io/lib/utils";
 import { auth } from "../auth";
 import { perplexityModels } from "../constants";
@@ -79,6 +80,7 @@ export const createChatCompletion = createAction({
         model: createPerplexity({
           apiKey,
           baseURL: baseUrl ?? undefined,
+          fetch: safeFetch,
         })(modelName),
         variables,
         messages: options.messages,
@@ -120,6 +122,7 @@ export const createChatCompletion = createAction({
           model: createPerplexity({
             apiKey,
             baseURL: baseUrl ?? undefined,
+            fetch: safeFetch,
           })(modelName),
           variables,
           messages: options.messages,

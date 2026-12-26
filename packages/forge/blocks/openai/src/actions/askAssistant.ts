@@ -6,6 +6,7 @@ import type {
   VariableStore,
 } from "@typebot.io/forge/types";
 import { parseUnknownError } from "@typebot.io/lib/parseUnknownError";
+import { safeFetch } from "@typebot.io/lib/safeFetch";
 import { safeStringify } from "@typebot.io/lib/safeStringify";
 import { isDefined, isEmpty, isNotEmpty } from "@typebot.io/lib/utils";
 import type { SessionStore } from "@typebot.io/runtime-session-store";
@@ -84,6 +85,7 @@ export const askAssistant = createAction({
         const config = {
           apiKey: credentials.apiKey,
           baseURL: credentials.baseUrl ?? options.baseUrl,
+          fetch: safeFetch,
           defaultHeaders: {
             "api-key": credentials.apiKey,
           },
@@ -132,6 +134,7 @@ export const askAssistant = createAction({
         const config = {
           apiKey: credentials.apiKey,
           baseURL: credentials.baseUrl ?? options.baseUrl,
+          fetch: safeFetch,
           defaultHeaders: {
             "api-key": credentials.apiKey,
           },
@@ -298,6 +301,7 @@ const createAssistantStream = async ({
   const config = {
     apiKey,
     baseURL: baseUrl,
+    fetch: safeFetch,
     defaultHeaders: {
       "api-key": apiKey,
     },
