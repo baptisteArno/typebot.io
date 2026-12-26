@@ -65,6 +65,20 @@ function RouteComponent() {
             connections with users.
           </p>
           <p>
+            Typebot also makes{" "}
+            <a className="underline" href="https://heythere.io">
+              Heythere
+            </a>
+            , a tool for building WhatsApp automations. With{" "}
+            <a
+              className="underline"
+              href="https://heythere.io/docs/concepts/tests"
+            >
+              Heythere Playground
+            </a>
+            , you can test a draft on your own phone before publishing it.
+          </p>
+          <p>
             I'm Baptiste, a software engineer passionate about user experience
             and design.
           </p>
