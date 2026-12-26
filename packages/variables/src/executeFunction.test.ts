@@ -68,6 +68,18 @@ describe("a variable in the code of an AI function", () => {
       output: false,
     },
     {
+      position: "a String.raw template",
+      body: "return String.raw`\\d+{{User}}`",
+      visitorText: `\${${flagCall}}\` + ${flagCall} + \``,
+      output: `\\d+\${${flagCall}}\` + ${flagCall} + \``,
+    },
+    {
+      position: "a String.raw template, after a backslash",
+      body: "return String.raw`\\{{User}}`",
+      visitorText: `\${${flagCall}}\` + ${flagCall} + \``,
+      output: `\\\${${flagCall}}\` + ${flagCall} + \``,
+    },
+    {
       position: "a line comment",
       body: "// {{User}}\nreturn 1",
       visitorText: `\n${flagCall}`,
@@ -174,6 +186,24 @@ describe("a variable in the code of an AI function", () => {
       body: "return /^{{User}}$/i.test('PARIS')",
       values: { User: "paris|london" },
       output: true,
+    },
+    {
+      usage: "a pattern in a String.raw template",
+      body: "return new RegExp(String.raw`^\\d+ {{User}}$`).test('12 a.b')",
+      values: { User: "a.b" },
+      output: true,
+    },
+    {
+      usage: "a path in a String.raw template",
+      body: "return String.raw`C:\\users\\{{User}}\\\\{{User}}`",
+      values: { User: "Bob" },
+      output: "C:\\users\\Bob\\\\Bob",
+    },
+    {
+      usage: "a template literal in a String.raw template",
+      body: "return String.raw`\\n${`\\t{{User}}`}`",
+      values: { User: "a@b.c" },
+      output: "\\n\ta@b.c",
     },
     {
       usage: "no value",
