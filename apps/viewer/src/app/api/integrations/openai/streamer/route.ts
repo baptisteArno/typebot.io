@@ -2,6 +2,7 @@ import { isForgedBlockType } from "@typebot.io/blocks-core/helpers";
 import { IntegrationBlockType } from "@typebot.io/blocks-integrations/constants";
 import type { ChatCompletionOpenAIOptions } from "@typebot.io/blocks-integrations/openai/schema";
 import { getOpenAIChatCompletionStream } from "@typebot.io/bot-engine/apiHandlers/legacy/getOpenAIChatCompletionStream";
+import { parseForgedBlockOptions } from "@typebot.io/bot-engine/forge/parseForgedBlockOptions";
 import { getSession } from "@typebot.io/chat-session/queries/getSession";
 import { decrypt } from "@typebot.io/credentials/decrypt";
 import { getCredentials } from "@typebot.io/credentials/getCredentials";
@@ -13,10 +14,6 @@ import {
   deleteSessionStore,
   getSessionStore,
 } from "@typebot.io/runtime-session-store";
-import {
-  type ParseVariablesOptions,
-  parseVariables,
-} from "@typebot.io/variables/parseVariables";
 import { NextResponse } from "next/dist/server/web/spec-extension/response";
 import OpenAI from "openai";
 
@@ -146,17 +143,14 @@ export async function POST(req: Request) {
         );
         return variable?.value;
       },
-      parse: (text: string, params?: ParseVariablesOptions) =>
-        parseVariables(text, {
-          variables: state.typebotsQueue[0].typebot.variables,
-          sessionStore,
-          ...params,
-        }),
       set: async (_) => {},
     };
     const { stream } = await action.run.stream.run({
       credentials: decryptedCredentials as any,
-      options: block.options,
+      options: parseForgedBlockOptions(block.options, {
+        variables: state.typebotsQueue[0].typebot.variables,
+        sessionStore,
+      }),
       variables,
       sessionStore,
     });
