@@ -30,6 +30,7 @@ export const parseTools = ({
           variables: variables.list(),
           args,
           body: tool.code!,
+          variablesInjectedAs: "values",
         });
         if (newVariables && newVariables.length > 0)
           variables.set(newVariables);

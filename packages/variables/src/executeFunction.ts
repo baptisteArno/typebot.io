@@ -6,7 +6,7 @@ import { Reference } from "isolated-vm";
 import { parseTransferrableValue } from "./codeRunners";
 import { extractVariablesFromText } from "./extractVariablesFromText";
 import { parseGuessedValueType } from "./parseGuessedValueType";
-import { parseVariables } from "./parseVariables";
+import { parseVariables, parseVariableValuesInCode } from "./parseVariables";
 import type { Variable } from "./schemas";
 
 const defaultTimeout = 10 * 1000;
@@ -16,6 +16,11 @@ type Props = {
   body: string;
   sessionStore: SessionStore;
   args?: Record<string, unknown>;
+  /**
+   * "values" also resolves the variables written inside strings, templates and
+   * property names, which AI functions rely on.
+   */
+  variablesInjectedAs?: "ids" | "values";
 };
 
 export const executeFunction = async ({
@@ -23,18 +28,24 @@ export const executeFunction = async ({
   body,
   sessionStore,
   args: initialArgs,
+  variablesInjectedAs = "ids",
 }: Props) => {
-  const parsedBody = parseVariables(body, {
-    fieldToParse: "id",
-    variables,
-    sessionStore,
-  });
+  const parsedBody =
+    variablesInjectedAs === "values"
+      ? parseVariableValuesInCode(body, { variables, sessionStore })
+      : parseVariables(body, {
+          fieldToParse: "id",
+          variables,
+          sessionStore,
+        });
 
   const args = (
-    extractVariablesFromText(variables)(body).map((variable) => ({
-      id: variable.id,
-      value: parseGuessedValueType(variable.value),
-    })) as { id: string; value: unknown }[]
+    (variablesInjectedAs === "values"
+      ? []
+      : extractVariablesFromText(variables)(body).map((variable) => ({
+          id: variable.id,
+          value: parseGuessedValueType(variable.value),
+        }))) as { id: string; value: unknown }[]
   ).concat(
     initialArgs
       ? Object.entries(initialArgs).map(([id, value]) => ({ id, value }))

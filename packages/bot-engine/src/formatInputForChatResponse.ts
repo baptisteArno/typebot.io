@@ -52,16 +52,10 @@ const injectVariableValuesInInputBlock = (
       });
     }
     case InputBlockType.NUMBER: {
-      return deepParseVariables(
-        {
-          ...block,
-          prefilledValue: getPrefilledInputValue(variables)(block),
-        },
-        {
-          variables,
-          sessionStore,
-        },
-      );
+      return {
+        ...deepParseVariables(block, { variables, sessionStore }),
+        prefilledValue: getPrefilledInputValue(variables)(block),
+      };
     }
     case InputBlockType.DATE: {
       return parseDateInput(block, {
@@ -70,16 +64,10 @@ const injectVariableValuesInInputBlock = (
       });
     }
     case InputBlockType.RATING: {
-      return deepParseVariables(
-        {
-          ...block,
-          prefilledValue: getPrefilledInputValue(variables)(block),
-        },
-        {
-          variables,
-          sessionStore,
-        },
-      );
+      return {
+        ...deepParseVariables(block, { variables, sessionStore }),
+        prefilledValue: getPrefilledInputValue(variables)(block),
+      };
     }
     case InputBlockType.CARDS: {
       return injectVariableValuesInCardsBlock(block, {
@@ -88,16 +76,10 @@ const injectVariableValuesInInputBlock = (
       });
     }
     default: {
-      return deepParseVariables(
-        {
-          ...block,
-          prefilledValue: getPrefilledInputValue(variables)(block),
-        },
-        {
-          variables,
-          sessionStore,
-        },
-      );
+      return {
+        ...deepParseVariables(block, { variables, sessionStore }),
+        prefilledValue: getPrefilledInputValue(variables)(block),
+      };
     }
   }
 };

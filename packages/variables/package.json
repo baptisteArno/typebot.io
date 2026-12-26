@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@typebot.io/lib": "workspace:*",
+    "acorn": "^8.15.0",
     "isolated-vm": "^5.0.1",
     "@typebot.io/zod": "workspace:*",
     "@typebot.io/prisma": "workspace:*",

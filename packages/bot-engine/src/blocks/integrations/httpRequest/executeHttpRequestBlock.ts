@@ -190,17 +190,12 @@ export const parseHttpRequestAttributes = async ({
     answers,
     variables: typebot.variables,
     isCustomBody,
+    sessionStore,
   });
   const method = httpRequest.method ?? defaultHttpRequestAttributes.method;
   const { data: body, isJson } =
     bodyContent && method !== HttpMethod.GET
-      ? safeJsonParse(
-          parseVariables(bodyContent, {
-            variables: typebot.variables,
-            sessionStore,
-            isInsideJson: !checkIfBodyIsAVariable(bodyContent),
-          }),
-        )
+      ? safeJsonParse(bodyContent)
       : { data: undefined, isJson: false };
 
   const proxyCredentials = proxy
@@ -358,20 +353,26 @@ const getBodyContent = async ({
   answers,
   variables,
   isCustomBody,
+  sessionStore,
 }: {
   body?: string | null;
   answers: AnswerInSessionState[];
   variables: Variable[];
   isCustomBody?: boolean;
+  sessionStore: SessionStore;
 }): Promise<string | undefined> => {
-  return body === "{{state}}" || isEmpty(body) || isCustomBody !== true
-    ? JSON.stringify(
-        parseAnswers({
-          answers,
-          variables,
-        }),
-      )
-    : (body ?? undefined);
+  if (body === "{{state}}" || isEmpty(body) || isCustomBody !== true)
+    return JSON.stringify(
+      parseAnswers({
+        answers,
+        variables,
+      }),
+    );
+  return parseVariables(body, {
+    variables,
+    sessionStore,
+    isInsideJson: !checkIfBodyIsAVariable(body),
+  });
 };
 
 export const convertKeyValueTableToObject = ({

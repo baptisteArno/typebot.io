@@ -11,6 +11,7 @@ import type { Prisma } from "@typebot.io/prisma/types";
 import type { Answer } from "@typebot.io/results/schemas/answers";
 import type { SessionStore } from "@typebot.io/runtime-session-store";
 import { evaluateSetVariableExpression } from "@typebot.io/variables/evaluateSetVariableExpression";
+import { parseSetVariableCodeForBrowser } from "@typebot.io/variables/parseSetVariableCodeForBrowser";
 import { parseVariables } from "@typebot.io/variables/parseVariables";
 import type {
   SetVariableHistoryItem,
@@ -77,6 +78,10 @@ export const executeSetVariable = async (
           setVariable: {
             scriptToExecute: {
               ...scriptToExecute,
+              content: parseSetVariableCodeForBrowser(
+                expressionToEvaluate.code,
+                { variables, sessionStore },
+              ),
               isCode,
             },
           },
