@@ -12,6 +12,7 @@ import prisma from "@typebot.io/prisma";
 import type { SessionStore } from "@typebot.io/runtime-session-store";
 import { isTypebotVersionAtLeastV6 } from "@typebot.io/schemas/helpers/isTypebotVersionAtLeastV6";
 import { settingsSchema } from "@typebot.io/settings/schemas";
+import { isReadableBy } from "@typebot.io/typebot/helpers/isReadableBy";
 import type { Edge } from "@typebot.io/typebot/schemas/edge";
 import { isSingleVariable } from "@typebot.io/variables/isSingleVariable";
 import { parseVariables } from "@typebot.io/variables/parseVariables";
@@ -237,8 +238,13 @@ const fetchTypebot = async (state: SessionState, typebotId: string) => {
   const { resultId } = state.typebotsQueue[0];
   const isPreview = !resultId;
   if (isPreview) {
+    if (!state.previewUserId) return null;
     const typebot = await prisma.typebot.findUnique({
-      where: { id: typebotId, workspaceId: state.workspaceId },
+      where: {
+        id: typebotId,
+        workspaceId: state.workspaceId,
+        ...isReadableBy(state.previewUserId),
+      },
       select: {
         version: true,
         id: true,

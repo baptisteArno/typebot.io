@@ -1,9 +1,5 @@
 import { BubbleBlockType } from "@typebot.io/blocks-bubbles/constants";
-import type {
-  Message,
-  StartFrom,
-  StartTypebot,
-} from "@typebot.io/chat-api/schemas";
+import type { Message, StartFrom } from "@typebot.io/chat-api/schemas";
 import { restartSession } from "@typebot.io/chat-session/queries/restartSession";
 import { createId } from "@typebot.io/lib/createId";
 import {
@@ -20,7 +16,6 @@ type Props = {
   isStreamEnabled: boolean;
   startFrom?: StartFrom;
   typebotId: string;
-  typebot?: StartTypebot;
   userId?: string;
   prefilledVariables?: Record<string, unknown>;
   textBubbleContentFormat: "richText" | "markdown";
@@ -32,7 +27,6 @@ export const startChatPreview = async ({
   isStreamEnabled,
   startFrom,
   typebotId,
-  typebot: startTypebot,
   userId,
   prefilledVariables,
   textBubbleContentFormat,
@@ -58,7 +52,6 @@ export const startChatPreview = async ({
       isStreamEnabled,
       startFrom,
       typebotId,
-      typebot: startTypebot,
       userId,
       prefilledVariables,
       textBubbleContentFormat,
