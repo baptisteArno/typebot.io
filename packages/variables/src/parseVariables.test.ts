@@ -38,3 +38,50 @@ describe("parseVariables", () => {
     expect(parse(`{{${inlineCodes}`)).toBe(`{{${"1 ".repeat(40)}`);
   });
 });
+
+describe("a visitor answers with the name of a variable", () => {
+  const parseWithAnswer = (
+    text: string,
+    answer: string,
+    options?: Pick<
+      Parameters<typeof parseVariables>[1],
+      "isInsideJson" | "isInsideHtml"
+    >,
+  ) =>
+    parseVariables(text, {
+      variables: [
+        { id: "answer", name: "Answer", value: answer },
+        { id: "secret", name: "Secret", value: "s3cr3t" },
+      ],
+      sessionStore: new SessionStore(),
+      ...options,
+    });
+
+  test.each([
+    ["Hi {{Answer}}", "{{Secret}}", "Hi {{Secret}}"],
+    ["Hi {{={{Answer}}=}}", "{{Secret}}", "Hi {{Secret}}"],
+    ["Hi {{={{Answer}}.trim()=}}", " {{Secret}}", "Hi {{Secret}}"],
+    ["Hi {{={{Answer}}=}}", "$" + "{{Secret}}", "Hi $" + "{{Secret}}"],
+    // The code throws and falls back to its text.
+    ["{{=Hello {{Answer}}=}}", "{{Secret}}", "Hello {{Secret}}"],
+    // The braces are split between the answer and the text of the creator.
+    ["{{={{Answer}}=}}}}", "{{Secret", "{{Secret}}"],
+    ["{{Text {{={{Answer}}=}}}}", "}} {{Secret", ""],
+    ["{{={{Answer}}=}}", "{{=1+1=}}", "{{=1+1=}}"],
+  ])("%s with the answer %s", (text, answer, expected) => {
+    expect(parseWithAnswer(text, answer)).toBe(expected);
+  });
+
+  test("keeps the answer as typed in JSON and HTML", () => {
+    expect(
+      parseWithAnswer('{"a":"{{={{Answer}}=}}"}', "{{Secret}}", {
+        isInsideJson: true,
+      }),
+    ).toBe('{"a":"{{Secret}}"}');
+    expect(
+      parseWithAnswer("<p>{{={{Answer}}=}}</p>", "{{Secret}}", {
+        isInsideHtml: true,
+      }),
+    ).toBe("<p>{{Secret}}</p>");
+  });
+});
