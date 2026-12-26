@@ -183,7 +183,6 @@ const runServer = async (
       set: (variables) => {
         savedValues.push(...variables);
       },
-      parse: (value) => value,
       list: () => [],
     },
     logs: {
@@ -209,7 +208,6 @@ const runStream = async (
     variables: {
       get: () => undefined,
       set: async () => {},
-      parse: (value) => value,
       list: () => [],
     },
     sessionStore: new SessionStore(),

@@ -91,7 +91,6 @@ const createVariablesStore = (
   set: (variables) => {
     setVariables.push(...variables);
   },
-  parse: (value) => value,
   list: () => [],
 });
 

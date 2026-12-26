@@ -87,7 +87,6 @@ const search = async ({
     set: (newVariables) => {
       for (const { id, value } of newVariables) variables[id] = value;
     },
-    parse: (value) => value,
     list: () => [],
   };
   await searchRecordsHandler.server?.({

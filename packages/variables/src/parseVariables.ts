@@ -10,7 +10,6 @@ export type ParseVariablesOptions = {
   isInsideJson?: boolean;
   takeLatestIfList?: boolean;
   isInsideHtml?: boolean;
-  isInlineCodeIgnored?: boolean;
 };
 
 // {{= inline code =}}
@@ -18,6 +17,13 @@ const inlineCodeRegex = /\{\{=(.+?)=\}\}/g;
 
 // {{variable}} and ${{{variable}}}
 const variableRegex = /\{\{([^{}]+)\}\}|(\$)\{\{([^{}]+)\}\}/g;
+
+// Matches both at once so that what replaces them is never parsed again. Inline
+// code can complete the name of a variable: {{Title {{={{Lang}}=}}}}
+// There, the lookahead keeps it from running past its "=}}", which would make
+// unclosed braces backtrack exponentially.
+const inlineCodeOrVariableRegex =
+  /\{\{=.+?=\}\}|\{\{((?:\{\{=(?:(?!=\}\}).)+=\}\}|[^{}])+)\}\}/g;
 
 export const hasInlineCode = (text: string) =>
   text.search(inlineCodeRegex) !== -1;
@@ -34,7 +40,6 @@ export const parseVariables = (
     isInsideJson = false,
     takeLatestIfList = false,
     isInsideHtml = false,
-    isInlineCodeIgnored = false,
   }: {
     variables: Variable[];
     sessionStore: SessionStore;
@@ -42,55 +47,33 @@ export const parseVariables = (
     isInsideJson?: boolean;
     takeLatestIfList?: boolean;
     isInsideHtml?: boolean;
-    isInlineCodeIgnored?: boolean;
   },
 ): string => {
   if (!text || text === "") return "";
   if (fieldToParse === "id")
     return parseVariableIdsInCode(text, { variables, sessionStore });
-  if (isInlineCodeIgnored && hasInlineCode(text))
-    return text
-      .split(/(\{\{=.+?=\}\})/g)
-      .map((part) =>
-        hasInlineCode(part)
-          ? part
-          : parseVariables(part, {
-              variables,
-              sessionStore,
-              isInsideJson,
-              takeLatestIfList,
-              isInsideHtml,
-            }),
-      )
-      .join("");
-  const textWithInlineCodeParsed = text.replace(
-    inlineCodeRegex,
-    (_full, inlineCodeToEvaluate) =>
-      stringifyInlineCodeResult(inlineCodeToEvaluate, {
-        variables,
-        sessionStore,
-      }),
-  );
+  const replaceInlineCode = (textWithInlineCode: string) =>
+    textWithInlineCode.replace(inlineCodeRegex, (_full, inlineCode) =>
+      stringifyInlineCodeResult(inlineCode, { variables, sessionStore }),
+    );
 
-  return textWithInlineCodeParsed.replace(
-    variableRegex,
-    (_full, nameInCurlyBraces, _dollarSign, nameInTemplateLitteral) => {
-      const dollarSign = (_dollarSign ?? "") as string;
-      const matchedVarName = nameInCurlyBraces ?? nameInTemplateLitteral;
+  return text.replace(
+    inlineCodeOrVariableRegex,
+    (match: string, nameWithInlineCode?: string) => {
+      if (nameWithInlineCode === undefined) return replaceInlineCode(match);
+      const variableName = replaceInlineCode(nameWithInlineCode);
       const variable = variables.find((variable) => {
-        return matchedVarName === variable.name && isDefined(variable.value);
+        return variableName === variable.name && isDefined(variable.value);
       }) as VariableWithValue | undefined;
-      if (!variable) return `${dollarSign}`;
+      if (!variable) return "";
       const { value } = variable;
-      if (isInsideJson) return dollarSign + parseVariableValueInJson(value);
-      const parsedValue =
-        dollarSign +
-        safeStringify(
-          takeLatestIfList && Array.isArray(value)
-            ? value[value.length - 1]
-            : value,
-        );
-      if (!parsedValue) return `${dollarSign}`;
+      if (isInsideJson) return parseVariableValueInJson(value);
+      const parsedValue = safeStringify(
+        takeLatestIfList && Array.isArray(value)
+          ? value[value.length - 1]
+          : value,
+      );
+      if (!parsedValue) return "";
       if (isInsideHtml) return parseVariableValueInHtml(parsedValue);
       return parsedValue;
     },

@@ -192,7 +192,6 @@ const executeRelationUpdates = (baseUrl: string) =>
 const createVariablesStore = (): VariableStore => ({
   get: () => undefined,
   set: () => {},
-  parse: (value) => value,
   list: () => [],
 });
 

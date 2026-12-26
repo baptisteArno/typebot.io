@@ -118,7 +118,6 @@ const createNameFilter = (
 const emptyVariableStore: VariableStore = {
   get: () => undefined,
   set: () => {},
-  parse: (value) => value,
   list: () => [],
 };
 
