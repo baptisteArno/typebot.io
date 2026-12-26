@@ -12,10 +12,8 @@ const { env } = require("@typebot.io/env");
 const {
   handleTestSmtpConfig,
   testSmtpConfigInputSchema,
-} = require("../../apps/builder/src/features/blocks/integrations/sendEmail/api/handleTestSmtpConfig.ts");
-const {
-  resolveSmtpHost,
-} = require("../../packages/lib/src/ssrf/resolveSmtpHost.ts");
+} = require("../handleTestSmtpConfig.ts");
+const { resolveSmtpHost } = require("@typebot.io/lib/ssrf/resolveSmtpHost");
 
 // Node, real Nodemailer and real local sockets. All DNS is synthetic. The only
 // socket remapping is here, after asserting the actual production destination.

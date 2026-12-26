@@ -1,5 +1,20 @@
 {
   "$schema": "./node_modules/nx/schemas/nx-schema.json",
+  "defaultBase": "origin/main",
+  "namedInputs": {
+    "testEnvironment": [
+      "{workspaceRoot}/vitest.config.ts",
+      "{workspaceRoot}/patches/**/*",
+      {
+        "runtime": "cat .env .env.local node_modules/.prisma/client/schema.prisma packages/prisma/.effect/index.ts 2>/dev/null | git hash-object --stdin"
+      },
+      { "runtime": "bun --version" },
+      { "env": "NODE_ENV" },
+      { "env": "DATABASE_URL" },
+      { "env": "FILE_DELETION_TEST_PORTS" },
+      { "env": "FILE_DELETION_PRE_MIGRATION" }
+    ]
+  },
   "tui": {
     "enabled": false
   },
@@ -25,9 +40,11 @@
     },
     "@nx/vitest:test": {
       "cache": true,
-      "inputs": ["default", "^default"]
+      "inputs": ["default", "^default", "testEnvironment"]
     },
     "test": {
+      "cache": true,
+      "inputs": ["default", "^default", "testEnvironment"],
       "dependsOn": ["^build"]
     }
   }

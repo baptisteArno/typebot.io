@@ -34,10 +34,6 @@
       },
       "test": {
         "executor": "nx:run-commands",
-        "inputs": [
-          "default",
-          "^default"
-        ],
         "options": {
           "cwd": "apps/builder",
           "command": "bun test --isolate"

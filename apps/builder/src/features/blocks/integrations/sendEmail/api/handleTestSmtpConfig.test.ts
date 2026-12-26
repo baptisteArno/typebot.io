@@ -74,10 +74,7 @@ describe("handleTestSmtpConfig", () => {
 it("guards real Nodemailer connections under Node", async () => {
   const build = await Bun.build({
     entrypoints: [
-      new URL(
-        "../../../../../../../../tests/smtp/connectionProbe.cjs",
-        import.meta.url,
-      ).pathname,
+      new URL("./fixtures/connectionProbe.cjs", import.meta.url).pathname,
     ],
     target: "node",
     format: "cjs",
