@@ -103,7 +103,11 @@ const paymentForm = (paymentIntentId: string) => ({
   type: "payment input",
   runtimeOptions: { paymentIntentSecret: `${paymentIntentId}_secret` },
 });
-const checkPaymentButton = { id: "payment", type: "choice input" };
+const checkPaymentButton = {
+  id: "payment",
+  type: "choice input",
+  options: { isMultipleChoice: false },
+};
 const failedMessage = "Payment failed. Please, try again.";
 const unconfirmedMessage =
   "Your payment is not confirmed yet. Please check again in a moment.";

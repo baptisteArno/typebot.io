@@ -97,6 +97,9 @@ const isPaymentForBlockAndPrice = (
 const createCheckPaymentButton = (block: PaymentInputBlock) => ({
   id: block.id,
   type: InputBlockType.CHOICE as const,
+  // Embeds up to @typebot.io/js 0.2.14 read `options.isMultipleChoice` without
+  // checking that `options` exists.
+  options: { isMultipleChoice: false },
   items: [
     {
       id: `${block.id}-check-payment`,
