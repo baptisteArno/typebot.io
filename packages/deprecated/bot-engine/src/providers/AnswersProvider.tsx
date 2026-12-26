@@ -11,6 +11,7 @@ import { safeStringify } from "@/features/variables";
 
 const answersContext = createContext<{
   resultId?: string;
+  resultWriteKey?: string;
   resultValues: ResultValuesInput;
   addAnswer: (
     existingVariables: Variable[],
@@ -25,10 +26,12 @@ const answersContext = createContext<{
 export const AnswersProvider = ({
   children,
   resultId,
+  resultWriteKey,
   onNewAnswer,
   onVariablesUpdated,
 }: {
   resultId?: string;
+  resultWriteKey?: string;
   onNewAnswer: (
     answer: AnswerInput & { uploadedFiles: boolean },
   ) => Promise<void> | undefined;
@@ -89,6 +92,7 @@ export const AnswersProvider = ({
     <answersContext.Provider
       value={{
         resultId,
+        resultWriteKey,
         resultValues,
         addAnswer,
         updateVariables,

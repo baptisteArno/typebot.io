@@ -3,6 +3,10 @@ import prisma from "@typebot.io/prisma";
 import type { ResultWithAnswers } from "@typebot.io/results/schemas/results";
 import { isReadableBy } from "@typebot.io/typebot/helpers/isReadableBy";
 import type { NextApiRequest, NextApiResponse } from "next";
+import {
+  createResultWriteKey,
+  getResultIdFromWriteKey,
+} from "@/features/results/resultWriteKey";
 import { authenticateUser } from "@/helpers/authenticateUser";
 
 const handler = async (req: NextApiRequest, res: NextApiResponse) => {
@@ -32,14 +36,16 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
     });
     if (typebot?.workspace.isQuarantined)
       return res.send({ result: null, hasReachedLimit: true });
+    const writeKey = createResultWriteKey();
     const result = await prisma.result.create({
       data: {
+        id: getResultIdFromWriteKey(writeKey),
         typebotId,
         isCompleted: false,
         variables: [],
       },
     });
-    res.send({ result });
+    res.send({ result, writeKey });
     return;
   }
   methodNotAllowed(res);

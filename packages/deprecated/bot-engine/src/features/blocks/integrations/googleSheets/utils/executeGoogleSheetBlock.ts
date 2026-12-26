@@ -37,7 +37,7 @@ export const executeGoogleSheetBlock = async (
 
 const insertRowInGoogleSheets = (
   options: GoogleSheetsInsertRowOptions,
-  { variables, apiHost, onNewLog, resultId }: IntegrationState,
+  { variables, apiHost, onNewLog, resultId, resultWriteKey }: IntegrationState,
 ) => {
   if (!options.cellsToInsert) {
     onNewLog({
@@ -53,6 +53,7 @@ const insertRowInGoogleSheets = (
       action: GoogleSheetsAction.INSERT_ROW,
       credentialsId: options.credentialsId,
       resultId,
+      resultWriteKey,
       values: parseCellValues(options.cellsToInsert, variables),
     },
   }).then(({ error }) => {
@@ -68,7 +69,7 @@ const insertRowInGoogleSheets = (
 
 const updateRowInGoogleSheets = (
   options: GoogleSheetsUpdateRowOptions,
-  { variables, apiHost, onNewLog, resultId }: IntegrationState,
+  { variables, apiHost, onNewLog, resultId, resultWriteKey }: IntegrationState,
 ) => {
   if (!options.cellsToUpsert || !("referenceCell" in options)) return;
   sendRequest({
@@ -79,6 +80,7 @@ const updateRowInGoogleSheets = (
       credentialsId: options.credentialsId,
       values: parseCellValues(options.cellsToUpsert, variables),
       resultId,
+      resultWriteKey,
       referenceCell: {
         column: options.referenceCell?.column,
         value: parseVariables(variables)(options.referenceCell?.value ?? ""),
@@ -106,6 +108,7 @@ const getRowFromGoogleSheets = async (
     apiHost,
     onNewLog,
     resultId,
+    resultWriteKey,
   }: IntegrationState,
 ) => {
   if (!options.cellsToExtract) return;
@@ -138,6 +141,7 @@ const getRowFromGoogleSheets = async (
         : undefined,
       columns: options.cellsToExtract.map((cell) => cell.column),
       resultId,
+      resultWriteKey,
     },
   });
   onNewLog(

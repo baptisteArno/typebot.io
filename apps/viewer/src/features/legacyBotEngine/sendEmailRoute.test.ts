@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, mock } from "bun:test";
+import { createHash } from "node:crypto";
 import type { NextApiRequest, NextApiResponse } from "next";
 
 const auth = { user: "fixture-user", pass: "fixture-password" };
@@ -8,7 +9,7 @@ let storedHost: string;
 let resolvedAddress: string;
 let sendMailError: Error | undefined;
 let transports: object[] = [];
-let savedLogs: { details: unknown }[] = [];
+let savedLogs: { resultId: string; details: unknown }[] = [];
 
 mock.module("node:dns/promises", () => ({
   lookup: async () => [{ address: resolvedAddress, family: 4 }],
@@ -24,7 +25,7 @@ mock.module("@typebot.io/prisma", () => ({
   default: {
     credentials: { findUnique: async () => ({ data: "encrypted", iv: "iv" }) },
     log: {
-      create: async ({ data }: { data: { details: unknown } }) =>
+      create: async ({ data }: { data: (typeof savedLogs)[number] }) =>
         savedLogs.push(data),
     },
   },
@@ -61,7 +62,12 @@ const { default: handler } = await import(
   "@/pages/api/typebots/[typebotId]/integrations/email"
 );
 
-const sendEmail = async (credentialsId: string) => {
+const sendEmail = async (
+  credentialsId: string,
+  resultWriteKeyField: { resultWriteKey?: string } = {
+    resultWriteKey: "write-key",
+  },
+) => {
   const response: { status?: number; body?: { message: string } } = {};
   const res = {
     getHeader: () => undefined,
@@ -81,12 +87,13 @@ const sendEmail = async (credentialsId: string) => {
     {
       method: "POST",
       headers: {},
-      query: { typebotId: "bot-id", resultId: "result-id" },
+      query: { typebotId: "bot-id", resultId: "someone-elses-result" },
       body: {
         credentialsId,
         recipients: ["recipient@example.org"],
         body: "Hello",
         isCustomBody: true,
+        ...resultWriteKeyField,
       },
     } as unknown as NextApiRequest,
     res as unknown as NextApiResponse,
@@ -142,4 +149,16 @@ it("keeps only the SMTP code of a server error", async () => {
     '"error":"Email not sent (SMTP 535)"',
   );
   expect(savedLogs[0]?.details).not.toContain(auth.pass);
+});
+
+it("logs only to the result whose write key the page sends", async () => {
+  await sendEmail("stored");
+  expect(savedLogs.map((log) => log.resultId)).toEqual([
+    createHash("sha256").update("write-key").digest("hex"),
+  ]);
+
+  savedLogs = [];
+  const response = await sendEmail("stored", {});
+  expect(response.status).toBe(200);
+  expect(savedLogs).toEqual([]);
 });

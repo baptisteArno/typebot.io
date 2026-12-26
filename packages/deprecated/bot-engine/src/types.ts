@@ -48,6 +48,7 @@ export type IntegrationState = {
   resultValues: ResultValuesInput;
   groups: Group[];
   resultId?: string;
+  resultWriteKey?: string;
   parentTypebotIds: string[];
   updateVariables: (variables: VariableWithUnknowValue[]) => void;
   updateVariableValue: (variableId: string, value: unknown) => void;

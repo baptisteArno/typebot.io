@@ -20,6 +20,7 @@ export type TypebotViewerProps = {
   apiHost?: string;
   predefinedVariables?: { [key: string]: string | undefined };
   resultId?: string;
+  resultWriteKey?: string;
   startGroupId?: string;
   isLoading?: boolean;
   onNewGroupVisible?: (edge: Edge) => void;
@@ -37,6 +38,7 @@ export const TypebotViewer = ({
   isPreview = false,
   isLoading = false,
   resultId,
+  resultWriteKey,
   startGroupId,
   predefinedVariables,
   onNewLog,
@@ -90,6 +92,7 @@ export const TypebotViewer = ({
       >
         <AnswersProvider
           resultId={resultId}
+          resultWriteKey={resultWriteKey}
           onNewAnswer={handleNewAnswer}
           onVariablesUpdated={onVariablesUpdated}
         >

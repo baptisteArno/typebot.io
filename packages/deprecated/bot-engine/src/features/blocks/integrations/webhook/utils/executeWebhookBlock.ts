@@ -4,7 +4,6 @@ import type { PabblyConnectBlock } from "@typebot.io/blocks-integrations/pabblyC
 import type { ZapierBlock } from "@typebot.io/blocks-integrations/zapier/schema";
 import { byId, sendRequest } from "@typebot.io/lib/utils";
 import type { VariableWithUnknowValue } from "@typebot.io/variables/schemas";
-import { stringify } from "qs";
 import { parseVariables } from "@/features/variables";
 import type { IntegrationState } from "@/types";
 
@@ -19,18 +18,18 @@ export const executeWebhook = async (
     apiHost,
     resultValues,
     onNewLog,
-    resultId,
+    resultWriteKey,
     parentTypebotIds,
   }: IntegrationState,
 ) => {
-  const params = stringify({ resultId });
   const { data, error } = await sendRequest({
-    url: `${apiHost}/api/typebots/${typebotId}/blocks/${blockId}/executeWebhook?${params}`,
+    url: `${apiHost}/api/typebots/${typebotId}/blocks/${blockId}/executeWebhook`,
     method: "POST",
     body: {
       variables,
       resultValues,
       parentTypebotIds,
+      resultWriteKey,
     },
   });
   const statusCode = (

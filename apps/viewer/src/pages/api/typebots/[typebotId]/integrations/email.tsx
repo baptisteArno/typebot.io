@@ -24,6 +24,7 @@ import Cors from "cors";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { createTransport, getTestMessageUrl } from "nodemailer";
 import type Mail from "nodemailer/lib/mailer";
+import { getResultIdFromWriteKey } from "@/features/results/resultWriteKey";
 
 const cors = initMiddleware(Cors());
 
@@ -47,7 +48,6 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
   await cors(req, res);
   if (req.method === "POST") {
     const typebotId = req.query.typebotId as string;
-    const resultId = req.query.resultId as string | undefined;
     const {
       credentialsId,
       recipients,
@@ -60,12 +60,15 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       isCustomBody,
       resultValues,
       fileUrls,
+      resultWriteKey,
     } = (
       typeof req.body === "string" ? JSON.parse(req.body) : req.body
     ) as SendEmailBlock["options"] & {
       resultValues: ResultValues;
       fileUrls?: string;
+      resultWriteKey?: string;
     };
+    const resultId = getResultIdFromWriteKey(resultWriteKey);
     const { name: replyToName } = parseEmailRecipient(replyTo);
 
     if (!credentialsId)
