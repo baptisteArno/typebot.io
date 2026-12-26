@@ -36,6 +36,7 @@ The `good-code` skill holds the coding conventions and the judgment a linter can
 
 - Every push to `main` requires a completed `$go` or `$rego` pass on the change. Use `$go` for new work. If the implementation already exists and no pass covers it, run `$rego`. Read the skill from `~/.agents/skills/<name>/SKILL.md` even if hidden from the skill list.
 - For code changes, include `bunx nx affected -t typecheck --base=origin/main` in the local checks. The Typecheck workflow only runs on pull requests.
+- Several worktrees share one machine. The pre-commit hook waits for one of two slots they share; run other heavy commands the same way, such as `bash scripts/with-heavy-slot.sh bunx nx affected -t typecheck --base=origin/main`.
 - Once the user approves landing, fetch `origin/main`. If it advanced, rebase onto it and recheck the result. Push only the reviewed commits directly to `main` (`git push origin HEAD:main`) and verify they reached `origin/main`. Do not open a pull request or force-push.
 - Use `trash` instead of `rm` when deleting files or directories.
 - To navigate to an authenticated session with Playwright, you need to inject cookies from `apps/viewer/src/test/.auth/user.json`.
