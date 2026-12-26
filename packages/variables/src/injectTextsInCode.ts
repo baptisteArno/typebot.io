@@ -1,5 +1,11 @@
 import { isDefined } from "@typebot.io/lib/utils";
-import { parse, type Token, tokTypes } from "acorn";
+import {
+  type Node,
+  parse,
+  type TaggedTemplateExpression,
+  type Token,
+  tokTypes,
+} from "acorn";
 import { parseGuessedValueType } from "./parseGuessedValueType";
 
 const placeholderRegex = /__typebotText(\d+)__/g;
@@ -45,6 +51,7 @@ export const injectTextsInCode = (
           tokenBeforePrevious: syntax.tokens[index - 2],
           previousToken: syntax.tokens[index - 1],
           nextToken: syntax.tokens[index + 1],
+          isInTaggedTemplate: syntax.taggedTemplateStarts.has(token.start),
           texts,
           plainTextInExpression,
         })
@@ -64,6 +71,7 @@ const replaceToken = (
     tokenBeforePrevious,
     previousToken,
     nextToken,
+    isInTaggedTemplate,
     texts,
     plainTextInExpression,
   }: {
@@ -71,6 +79,7 @@ const replaceToken = (
     tokenBeforePrevious: Token | undefined;
     previousToken: Token | undefined;
     nextToken: Token | undefined;
+    isInTaggedTemplate: boolean;
     texts: string[];
     plainTextInExpression: PlainTextPolicy;
   },
@@ -90,6 +99,13 @@ const replaceToken = (
       code: `(new RegExp(${toStringLiteral(pattern)}, "${flags}"))`,
     };
   }
+
+  if (isInTaggedTemplate)
+    return {
+      start,
+      end,
+      code: injectInTaggedTemplate(code.slice(start, end), texts),
+    };
 
   // Missing from the types of acorn.
   if (!("value" in token) || typeof token.value !== "string") return;
@@ -146,6 +162,19 @@ const escapeText = (text: string) =>
       `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
 
+// Tags such as String.raw read the source of the template, so the source stays
+// as is and each text becomes a "${}" value. A backslash right before the
+// placeholder would escape the "$": it moves into the value.
+const injectInTaggedTemplate = (source: string, texts: string[]) =>
+  source.replace(
+    /(\\*)__typebotText(\d+)__/g,
+    (_, backslashes: string, index) => {
+      const isEscaping = backslashes.length % 2 === 1;
+      const text = `${isEscaping ? "\\" : ""}${texts[Number(index)] ?? ""}`;
+      return `${isEscaping ? backslashes.slice(1) : backslashes}\${${toStringLiteral(text)}}`;
+    },
+  );
+
 // "user.emails[0]" reads a nested value, as if it was typed in the code.
 const toPropertyAccess = (path: string) => {
   const keys = Array.from(
@@ -188,18 +217,40 @@ const parseSyntax = (code: string) => {
   const tokens: Token[] = [];
   const comments: { start: number; end: number }[] = [];
   try {
-    parse(blankScriptTag(code), {
+    const program = parse(blankScriptTag(code), {
       ecmaVersion: "latest",
       allowReturnOutsideFunction: true,
       allowAwaitOutsideFunction: true,
       onToken: tokens,
       onComment: (_isBlock, _text, start, end) => comments.push({ start, end }),
     });
+    return {
+      tokens,
+      comments,
+      taggedTemplateStarts: new Set(findTaggedTemplateStarts(program)),
+    };
   } catch {
     return;
   }
-  return { tokens, comments };
 };
+
+const findTaggedTemplateStarts = (value: unknown): number[] => {
+  if (Array.isArray(value)) return value.flatMap(findTaggedTemplateStarts);
+  if (!isNode(value)) return [];
+  const starts = Object.values(value).flatMap(findTaggedTemplateStarts);
+  return isTaggedTemplate(value)
+    ? [...starts, ...value.quasi.quasis.map(({ start }) => start)]
+    : starts;
+};
+
+const isNode = (value: unknown): value is Node =>
+  typeof value === "object" &&
+  value !== null &&
+  "type" in value &&
+  typeof value.type === "string";
+
+const isTaggedTemplate = (node: Node): node is TaggedTemplateExpression =>
+  node.type === "TaggedTemplateExpression";
 
 // Script blocks accept code wrapped in a script tag.
 const blankScriptTag = (code: string) =>
