@@ -1,6 +1,7 @@
 import { methodNotAllowed } from "@typebot.io/lib/api/utils";
 import prisma from "@typebot.io/prisma";
 import type { ResultWithAnswers } from "@typebot.io/results/schemas/results";
+import { isReadableBy } from "@typebot.io/typebot/helpers/isReadableBy";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { authenticateUser } from "@/helpers/authenticateUser";
 
@@ -14,7 +15,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       where: {
         typebot: {
           id: typebotId,
-          workspace: { members: { some: { userId: user.id } } },
+          ...isReadableBy(user.id),
         },
       },
       orderBy: { createdAt: "desc" },

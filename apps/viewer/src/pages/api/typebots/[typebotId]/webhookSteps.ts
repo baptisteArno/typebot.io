@@ -1,8 +1,9 @@
 import { isHttpRequestBlock } from "@typebot.io/blocks-core/helpers";
 import type { Group } from "@typebot.io/groups/schemas";
-import { methodNotAllowed } from "@typebot.io/lib/api/utils";
+import { methodNotAllowed, notFound } from "@typebot.io/lib/api/utils";
 import { isNotDefined } from "@typebot.io/lib/utils";
 import prisma from "@typebot.io/prisma";
+import { isReadableBy } from "@typebot.io/typebot/helpers/isReadableBy";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { authenticateUser } from "@/helpers/authenticateUser";
 
@@ -14,18 +15,19 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
     const typebot = await prisma.typebot.findFirst({
       where: {
         id: typebotId,
-        workspace: { members: { some: { userId: user.id } } },
+        ...isReadableBy(user.id),
       },
       select: { groups: true, webhooks: true },
     });
-    const emptyWebhookBlocks = (typebot?.groups as Group[]).reduce<
+    if (!typebot) return notFound(res);
+    const emptyWebhookBlocks = (typebot.groups as Group[]).reduce<
       { groupId: string; id: string; name: string }[]
     >((emptyWebhookBlocks, group) => {
       const blocks = group.blocks.filter(
         (block) =>
           isHttpRequestBlock(block) &&
           isNotDefined(
-            typebot?.webhooks.find((w) => {
+            typebot.webhooks.find((w) => {
               if ("id" in w && "webhookId" in block)
                 return w.id === block.webhookId;
               return false;
