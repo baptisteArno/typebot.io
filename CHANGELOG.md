@@ -1,5 +1,29 @@
 # Changelog
 
+<a name="3.21.2"></a>
+## 3.21.2 (2026-12-26)
+
+This release includes a security fix: upgrade as soon as you can. It has no database migration.
+
+### Before you upgrade
+
+The value of a variable is now always inserted as it is. Check your bots if they rely on one of these cases, as they won't show an error:
+
+- **Prompts stored in a variable:** if `Prompt` contains `You are helping {{Name}}`, an AI block now receives this text without filling in `{{Name}}`. Write the prompt in the block instead. You can also store `You are helping [Name]` and use `{{={{Prompt}}.replaceAll("[Name]", {{Name}})=}}` in the message.
+- **Inline code results:** in the same way, `{{={{Prompt}}=}}` no longer fills in the variables contained in `Prompt`.
+- **Computed variable names in AI messages:** `{{Title {{Lang}}}}` no longer works. Use inline code for the inner variable, as in the other fields: `{{Title {{={{Lang}}=}}}}`.
+
+If you maintain your own Forge blocks, `variables.parse` was removed: the options a block receives are already parsed.
+
+### Fixed
+
+- 🐛 Keep backslashes and punctuation intact in `String.raw` templates that contain a variable. This was broken in 3.21.1.
+- 🐛 Finish deleting bots that have many results, and resume a deletion that was interrupted.
+
+### Security
+
+- 🐛 Keep variable values intact in AI messages and in the results of inline code.
+
 <a name="3.21.1"></a>
 ## 3.21.1 (2026-12-26)
 
