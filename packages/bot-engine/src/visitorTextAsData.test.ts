@@ -164,6 +164,29 @@ describe("inline code typed by the visitor", () => {
   });
 });
 
+describe("the name of a variable typed by the visitor", () => {
+  it("is sent as it is in the messages of an AI block", async () => {
+    await executeForgedBlock(buildChatCompletionBlock(), {
+      state: buildState("{{Flag}}"),
+      sessionStore: new SessionStore(),
+    });
+
+    expect(openAIRequests[0].messages[0].content).toBe("Visitor: {{Flag}}");
+  });
+
+  it("is sent as it is when the reply is streamed", async () => {
+    storedState = buildState("{{Flag}}", [buildChatCompletionBlock()]);
+
+    const { stream } = await getMessageStream({
+      sessionId: "session",
+      messages: undefined,
+    });
+    await new Response(stream).text();
+
+    expect(openAIRequests[0].messages[0].content).toBe("Visitor: {{Flag}}");
+  });
+});
+
 describe("the visitor's text in a response mapping", () => {
   for (const { visitorText, savedValue } of [
     { visitorText: "0] && 'executed' || [0", savedValue: undefined },
