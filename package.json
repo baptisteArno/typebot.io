@@ -14,6 +14,18 @@
   ],
   "nx": {
     "targets": {
+      "test": {
+        "dependsOn": [
+          {
+            "projects": [
+              "@typebot.io/env",
+              "@typebot.io/js",
+              "@typebot.io/react"
+            ],
+            "target": "build"
+          }
+        ]
+      },
       "typecheck": {
         "dependsOn": [
           {
