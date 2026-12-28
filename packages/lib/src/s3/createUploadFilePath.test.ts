@@ -7,7 +7,6 @@ import {
   normalizeUploadFileType,
   parseUploadPathSegment,
   resolveStoredUploadFileType,
-  resolveUploadContentDisposition,
   resolveUploadFileType,
 } from "./createUploadFilePath";
 
@@ -24,6 +23,49 @@ describe("createUploadFilePath", () => {
     const fileName = createUploadFileName("audio/webm");
 
     expect(fileName.endsWith(".webm")).toBe(true);
+  });
+
+  it.each([
+    ["text/plain", ".txt"],
+    ["text/csv", ".csv"],
+  ])("names a %s upload with the extension %s", (fileType, extension) => {
+    expect(createUploadFileName(fileType).endsWith(extension)).toBe(true);
+  });
+
+  it("prefixes the generated name with the sanitized original name", () => {
+    const fileName = createUploadFileName(
+      "application/pdf",
+      "Facture 2026 (final).pdf",
+    );
+
+    expect(fileName.startsWith("Facture_2026_final_.pdf__")).toBe(true);
+    expect(fileName.endsWith(".pdf")).toBe(true);
+    expect(fileName.split("__").pop()).toMatch(/^[a-z0-9]+\.pdf$/);
+  });
+
+  it("keeps the MIME-derived extension over the original one", () => {
+    const fileName = createUploadFileName("image/png", "evil.svg");
+
+    expect(fileName.startsWith("evil.svg__")).toBe(true);
+    expect(fileName.endsWith(".png")).toBe(true);
+  });
+
+  it("drops directories and traversal from the original name", () => {
+    const fileName = createUploadFileName(
+      "image/png",
+      "../../etc/pass/../avatar.png",
+    );
+
+    expect(fileName.startsWith("avatar.png__")).toBe(true);
+    expect(fileName).not.toContain("/");
+    expect(fileName).not.toContain("..");
+  });
+
+  it("falls back to the generated name when the original name sanitizes to nothing", () => {
+    const fileName = createUploadFileName("image/png", " .. ");
+
+    expect(fileName).not.toContain("__");
+    expect(fileName.endsWith(".png")).toBe(true);
   });
 
   it("creates a path under the provided server prefix", () => {
@@ -67,13 +109,11 @@ describe("createUploadFilePath", () => {
     expect(isUnsafeUploadFileType("image/png")).toBe(false);
   });
 
-  it("stores active web content as generic downloads", () => {
+  it("stores active web content under a generic type", () => {
     expect(resolveStoredUploadFileType("image/svg+xml")).toBe(
       "application/octet-stream",
     );
     expect(resolveStoredUploadFileType("image/png")).toBe("image/png");
-    expect(resolveUploadContentDisposition("image/svg+xml")).toBe("attachment");
-    expect(resolveUploadContentDisposition("image/png")).toBeUndefined();
   });
 
   it("rejects unsafe upload path segments", () => {
