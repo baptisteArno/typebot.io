@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { InputBlockType } from "@typebot.io/blocks-inputs/constants";
+import { z } from "zod";
 
 process.env.DATABASE_URL = "postgres://user:password@localhost:5432/typebot";
 process.env.ENCRYPTION_SECRET = "12345678901234567890123456789012";
@@ -42,6 +43,31 @@ describe("handleGenerateUploadUrl", () => {
     publicTypebotFindFirstMock.mockResolvedValue(buildPublicTypebot());
   });
 
+  it("uses the owner's key and private route for a merged result", async () => {
+    const session = buildSession();
+    const [linked] = session.state.typebotsQueue;
+    session.state.typebotsQueue.push({
+      ...linked,
+      typebot: { ...linked.typebot, id: "parent" },
+    });
+    getSessionMock.mockResolvedValue(session);
+    const response = await handleGenerateUploadUrl({
+      input: {
+        sessionId,
+        blockId: "request",
+        fileName: "test.png",
+        fileType: "image/png",
+      },
+      context: { apiOrigin: "http://localhost:3001" },
+    });
+    expect(parseSignedUploadFilePath(response.presignedUrl)).toContain(
+      "/typebots/parent/results/result-session/",
+    );
+    expect(response.fileUrl).toContain(
+      "/api/typebots/parent/results/result-session/",
+    );
+  });
+
   it("uses the session block for current uploads", async () => {
     const response = await handleGenerateUploadUrl({
       input: {
@@ -63,6 +89,23 @@ describe("handleGenerateUploadUrl", () => {
       true,
     );
     expect(response.maxFileSize).toBe(5);
+  });
+
+  it("keeps the original file name in the upload path", async () => {
+    const response = await handleGenerateUploadUrl({
+      input: {
+        sessionId,
+        blockId: blockIdFromSession,
+        fileName: "Facture 2026 (final).pdf",
+        fileType: "application/pdf",
+      },
+      context: { apiOrigin: "http://localhost:3001" },
+    });
+
+    expect(parseSignedUploadFilePath(response.presignedUrl)).toContain(
+      "Facture_2026_final_.pdf__",
+    );
+    expect(response.fileUrl).toContain("Facture_2026_final_.pdf__");
   });
 
   it("keeps enforcing an extension-based image allowlist for captured files", async () => {
@@ -96,6 +139,64 @@ describe("handleGenerateUploadUrl", () => {
     ).rejects.toThrow("File type application/pdf not allowed");
   });
 
+  it.each([
+    ["published", resultIdFromSession],
+    ["preview", undefined],
+  ])("rejects %s WhatsApp sessions like missing sessions", async (_name, resultId) => {
+    const generateUploadUrl = () =>
+      handleGenerateUploadUrl({
+        input: {
+          sessionId: "wa-phone-number-id-33600000000",
+          blockId: blockIdFromSession,
+          fileName: "file.png",
+          fileType: "image/png",
+        },
+        context: { apiOrigin: "http://localhost:3001" },
+      });
+    const missingSessionError = {
+      code: "BAD_REQUEST",
+      message: "Can't find session",
+    };
+
+    getSessionMock.mockResolvedValue(null);
+    await expect(generateUploadUrl()).rejects.toMatchObject(
+      missingSessionError,
+    );
+
+    getSessionMock.mockResolvedValue(
+      buildSession({ resultId, isWhatsApp: true }),
+    );
+    await expect(generateUploadUrl()).rejects.toMatchObject(
+      missingSessionError,
+    );
+    expect(publicTypebotFindFirstMock).not.toHaveBeenCalled();
+
+    getSessionMock.mockResolvedValue(buildSession({ resultId }));
+    await expect(generateUploadUrl()).resolves.toHaveProperty("presignedUrl");
+  });
+
+  it.each([
+    ["image/png", undefined],
+    ["application/pdf", undefined],
+    ["application/rss+xml", "attachment"],
+    ["image/png, text/html", "attachment"],
+    ["application/json", "attachment"],
+  ])("signs an upload of %p with the content disposition %p", async (fileType, contentDisposition) => {
+    const response = await handleGenerateUploadUrl({
+      input: {
+        sessionId,
+        blockId: blockIdFromSession,
+        fileName: "file",
+        fileType,
+      },
+      context: { apiOrigin: "http://localhost:3001" },
+    });
+
+    expect(
+      parseSignedUploadPayload(response.presignedUrl).contentDisposition,
+    ).toBe(contentDisposition);
+  });
+
   it("fails closed when an enabled allowlist cannot be resolved", async () => {
     publicTypebotFindFirstMock.mockResolvedValue(
       buildPublicTypebot(["image/x-unknown"]),
@@ -115,14 +216,24 @@ describe("handleGenerateUploadUrl", () => {
   });
 });
 
-const buildSession = () => ({
+const buildSession = ({
+  resultId = resultIdFromSession,
+  isWhatsApp = false,
+}: {
+  resultId?: string;
+  isWhatsApp?: boolean;
+} = {}) => ({
   state: {
     currentBlockId: blockIdFromSession,
+    whatsApp: isWhatsApp
+      ? { contact: { name: "Contact", phoneNumber: "33600000000" } }
+      : undefined,
     typebotsQueue: [
       {
-        resultId: resultIdFromSession,
+        resultId,
         typebot: {
           id: typebotIdFromSession,
+          ...(resultId ? {} : buildPublicTypebot()),
         },
       },
     ],
@@ -157,27 +268,25 @@ const buildPublicTypebot = (allowedFileTypes?: string[]) => ({
   },
 });
 
-const parseSignedUploadFilePath = (presignedUrl: string) => {
+const parseSignedUploadFilePath = (presignedUrl: string) =>
+  parseSignedUploadPayload(presignedUrl).filePath;
+
+const parseSignedUploadPayload = (presignedUrl: string) => {
   const token = new URL(presignedUrl).pathname.split("/").at(-1);
   if (!token) throw new Error("Missing upload token");
 
   const encodedPayload = decodeURIComponent(token).split(".")[0];
   if (!encodedPayload) throw new Error("Missing upload payload");
 
-  const payload: unknown = JSON.parse(
-    Buffer.from(encodedPayload, "base64url").toString("utf8"),
+  return signedUploadPayloadSchema.parse(
+    JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8")),
   );
-
-  if (
-    typeof payload !== "object" ||
-    payload === null ||
-    !("filePath" in payload) ||
-    typeof payload.filePath !== "string"
-  )
-    throw new Error("Invalid upload payload");
-
-  return payload.filePath;
 };
+
+const signedUploadPayloadSchema = z.object({
+  filePath: z.string(),
+  contentDisposition: z.string().optional(),
+});
 
 const expectedResultPrefix = () =>
   `private/workspaces/${workspaceIdFromPublicTypebot}/typebots/${typebotIdFromSession}/results/${resultIdFromSession}/`;
