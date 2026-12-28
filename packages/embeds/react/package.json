@@ -1,8 +1,13 @@
 {
   "name": "@typebot.io/react",
-  "version": "0.10.12",
+  "version": "0.10.13",
   "description": "Convenient library to display typebots on your React app",
   "license": "FSL-1.1-ALv2",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/baptisteArno/typebot.io.git",
+    "directory": "packages/embeds/react"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/packages/embeds/react/src/index.d.ts",

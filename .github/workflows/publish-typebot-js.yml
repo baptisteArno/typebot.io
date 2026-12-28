@@ -7,12 +7,12 @@ on:
 
 permissions:
   contents: read
+  id-token: write # npm trusted publishing
 
 jobs:
   publish:
     runs-on: ubuntu-latest
     env:
-      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
       DATABASE_URL: "${{ secrets.DATABASE_URL }}"
       ENCRYPTION_SECRET: "${{ secrets.ENCRYPTION_SECRET }}"
       NEXTAUTH_URL: "http://localhost:3000"
@@ -27,4 +27,8 @@ jobs:
           bun-version-file: "package.json"
       - run: bun install
       - run: bunx nx build js
-      - run: cd packages/embeds/js && bun publish --access public
+      # Bun resolves the workspace versions, npm supports trusted publishing.
+      - run: bun pm pack --filename "$RUNNER_TEMP/package.tgz"
+        working-directory: packages/embeds/js
+      - run: npm publish "$RUNNER_TEMP/package.tgz" --access public
+        working-directory: packages/embeds/js

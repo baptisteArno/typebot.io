@@ -1,8 +1,13 @@
 {
   "name": "@typebot.io/js",
-  "version": "0.10.12",
+  "version": "0.10.13",
   "description": "Javascript library to display typebots on your website",
   "license": "FSL-1.1-ALv2",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/baptisteArno/typebot.io.git",
+    "directory": "packages/embeds/js"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
