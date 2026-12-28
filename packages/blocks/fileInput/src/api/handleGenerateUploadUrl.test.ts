@@ -91,6 +91,23 @@ describe("handleGenerateUploadUrl", () => {
     expect(response.maxFileSize).toBe(5);
   });
 
+  it("keeps the original file name in the upload path", async () => {
+    const response = await handleGenerateUploadUrl({
+      input: {
+        sessionId,
+        blockId: blockIdFromSession,
+        fileName: "Facture 2026 (final).pdf",
+        fileType: "application/pdf",
+      },
+      context: { apiOrigin: "http://localhost:3001" },
+    });
+
+    expect(parseSignedUploadFilePath(response.presignedUrl)).toContain(
+      "Facture_2026_final_.pdf__",
+    );
+    expect(response.fileUrl).toContain("Facture_2026_final_.pdf__");
+  });
+
   it("keeps enforcing an extension-based image allowlist for captured files", async () => {
     publicTypebotFindFirstMock.mockResolvedValue(
       buildPublicTypebot([".JPG", ".png", ".jpeg"]),
