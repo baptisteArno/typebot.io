@@ -27,7 +27,16 @@ import {
   sendDeleteWorkspaceRequest,
   WorkspacesWorkflowsRpcLayer,
 } from "@typebot.io/workspaces/workflows/rpc";
-import { ConfigProvider, Effect, Exit, Layer, Stream, Tracer } from "effect";
+import {
+  ConfigProvider,
+  Effect,
+  Exit,
+  Layer,
+  Logger,
+  References,
+  Stream,
+  Tracer,
+} from "effect";
 import { TestClock } from "effect/testing";
 import { HttpServer } from "effect/unstable/http";
 import { WorkflowEngine } from "effect/unstable/workflow";
@@ -248,6 +257,47 @@ it("keeps exports and onboarding working across the cutoff without forwarding or
   ).toBe(true);
   for (const value of [first, second, "synthetic-wrong"])
     expect(JSON.stringify(attributes)).not.toContain(value);
+});
+
+it("logs every request under the same span name", async () => {
+  const requestSpanNames: string[][] = [];
+  const logger = Logger.make(({ fiber, message }) => {
+    if (String(message) !== "Sent HTTP response") return;
+    requestSpanNames.push(
+      fiber.getRef(References.CurrentLogSpans).map(([name]) => name),
+    );
+  });
+  const unusedResults = ResultsWorkflowsRpc.toLayer({
+    StartExportResultsWorkflow: () => Effect.die("unused"),
+    GetExportResultsWorkflowStatus: () => Stream.die("unused"),
+    SendExportToEmail: () => Effect.die("unused"),
+  });
+
+  await Effect.runPromise(
+    HttpServer.addressFormattedWith((url) =>
+      Effect.promise(async () => {
+        await fetch(`${url}/healthz`);
+        await fetch(`${url}/healthz`);
+      }),
+    ).pipe(
+      Effect.provide(
+        WorkflowsHttpServer.pipe(
+          Layer.provide(unusedResults),
+          Layer.provide(WorkspacesWorkflowsRpcLayer),
+          Layer.provide(UsersWorkflowsRpcLayer),
+          Layer.provide(WorkflowEngine.layerMemory),
+          Layer.provide(serverConfig({ WORKFLOWS_RPC_SECRET: first })),
+          Layer.provideMerge(
+            BunHttpServer.layer({ hostname: "127.0.0.1", port: 0 }),
+          ),
+          Layer.provideMerge(Logger.layer([logger])),
+        ),
+      ),
+      Effect.scoped,
+    ),
+  );
+
+  expect(requestSpanNames).toEqual([["http.span.1"], ["http.span.1"]]);
 });
 
 const serverConfig = (env: Record<string, string | undefined>) =>

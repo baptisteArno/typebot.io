@@ -7,6 +7,7 @@ import { WorkspacesWorkflowsRpc } from "@typebot.io/workspaces/workflows/rpc";
 import { Clock, Effect, Layer, Redacted } from "effect";
 import {
   Headers,
+  HttpMiddleware,
   HttpRouter,
   HttpServerRequest,
   HttpServerResponse,
@@ -78,6 +79,13 @@ const HealthRoute = HttpRouter.add(
 
 export const WorkflowsHttpServer = HttpRouter.serve(
   Layer.mergeAll(HealthRoute, RpcRoute),
+  {
+    disableLogger: true,
+    // The Effect logger numbers its span names per application of the
+    // middleware, and each new name becomes a new field in the log backend.
+    middleware: (httpEffect) =>
+      Effect.suspend(() => HttpMiddleware.logger(httpEffect)),
+  },
 ).pipe(
   Layer.updateService(Headers.CurrentRedactedNames, (names) => [
     ...names,
