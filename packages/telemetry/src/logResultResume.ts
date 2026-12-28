@@ -22,7 +22,8 @@ export const logResultResume = ({
       "result.id_derived_from_key": isResultIdDerivedFromKey,
       "http.request.has_origin": hasOrigin,
     },
-    body: `Result resumed with ${keyStatus} key`,
+    // A log backend can drop new attributes once its field limit is reached.
+    body: `Result resumed with ${keyStatus} key typebotId=${typebotId} isResultIdDerivedFromKey=${isResultIdDerivedFromKey} hasOrigin=${hasOrigin}`,
     severityNumber: SeverityNumber.INFO,
     severityText: "INFO",
   });
