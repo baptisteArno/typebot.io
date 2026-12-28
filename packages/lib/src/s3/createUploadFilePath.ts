@@ -60,13 +60,36 @@ export const createUploadSlotFilePath = ({
   fileName: string;
 }): string => `${prefix}/${parseUploadPathSegment(fileName)}`;
 
-export const createUploadFileName = (fileType: string): string => {
+export const createUploadFileName = (
+  fileType: string,
+  originalFileName?: string,
+): string => {
   const extension =
     extensionFromMimeType[fileType] ??
     extensionFromTextFileType[fileType] ??
     fallbackUploadFileExtension;
+  const generatedFileName = `${createId()}.${extension}`;
+  const originalNamePrefix = originalFileName
+    ? createUploadFileNamePrefix(originalFileName)
+    : undefined;
 
-  return `${createId()}.${extension}`;
+  return originalNamePrefix
+    ? `${originalNamePrefix}__${generatedFileName}`
+    : generatedFileName;
+};
+
+const maxUploadFileNamePrefixLength = 100;
+
+const createUploadFileNamePrefix = (
+  originalFileName: string,
+): string | undefined => {
+  const baseName = originalFileName.split(/[\\/]/).pop() ?? "";
+  const prefix = baseName
+    .replace(/[^\p{L}\p{N}._-]+/gu, "_")
+    .replace(/^[._-]+/, "")
+    .slice(0, maxUploadFileNamePrefixLength);
+
+  return prefix.length > 0 ? prefix : undefined;
 };
 
 export const parseUploadPathSegment = (pathSegment: string): string => {
