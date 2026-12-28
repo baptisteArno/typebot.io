@@ -10,8 +10,6 @@ import { parseAllowedFileTypesMetadata } from "@typebot.io/lib/extensionFromMime
 import {
   createUploadFileName,
   parseUploadPathSegment,
-  resolveStoredUploadFileType,
-  resolveUploadContentDisposition,
   resolveUploadFileType,
 } from "@typebot.io/lib/s3/createUploadFilePath";
 import { generateSignedUploadProxyUrl } from "@typebot.io/lib/s3/signedUploadProxy";
@@ -28,7 +26,7 @@ export const generateUploadUrlInputSchema = z.object({
 });
 
 export const handleGenerateUploadUrl = async ({
-  input: { sessionId, fileType, fileSize },
+  input: { sessionId, fileName, fileType, fileSize },
   context,
 }: {
   input: z.infer<typeof generateUploadUrlInputSchema>;
@@ -42,12 +40,18 @@ export const handleGenerateUploadUrl = async ({
 
   const session = await getSession(sessionId);
 
-  if (!session?.state)
+  if (!session?.state || session.state.whatsApp)
     throw new ORPCError("BAD_REQUEST", {
       message: "Can't find session",
     });
 
-  const typebotId = session.state.typebotsQueue[0].typebot.id;
+  const current = session.state.typebotsQueue[0];
+  // Linked bots may share their parent's result.
+  const typebotId = current.resultId
+    ? (session.state.typebotsQueue.findLast(
+        (entry) => entry.resultId === current.resultId,
+      )?.typebot.id ?? current.typebot.id)
+    : current.typebot.id;
 
   const isPreview = !session.state.typebotsQueue[0].resultId;
 
@@ -116,7 +120,7 @@ export const handleGenerateUploadUrl = async ({
     });
 
   const resultId = session.state.typebotsQueue[0].resultId;
-  const uploadFileName = createUploadFileName(resolvedFileType);
+  const uploadFileName = createUploadFileName(resolvedFileType, fileName);
   const typebotPathSegment = parseUploadPathSegment(typebotId);
   const blockPathSegment = parseUploadPathSegment(currentBlockId);
 
@@ -127,7 +131,7 @@ export const handleGenerateUploadUrl = async ({
         )}/typebots/${typebotPathSegment}/results/${parseUploadPathSegment(
           resultId,
         )}/blocks/${blockPathSegment}/${uploadFileName}`
-      : `public/tmp/typebots/${typebotPathSegment}/blocks/${blockPathSegment}/${uploadFileName}`;
+      : `public/tmp/${session.state.isTemplatePreview ? "templates" : "typebots"}/${typebotPathSegment}/blocks/${blockPathSegment}/${uploadFileName}`;
 
   const {
     presignedUrl,
@@ -136,8 +140,7 @@ export const handleGenerateUploadUrl = async ({
     maxFileSize: maxFileSizeMB,
   } = generateSignedUploadProxyUrl({
     baseUrl: getUploadProxyBaseUrl(context?.apiOrigin),
-    fileType: resolveStoredUploadFileType(resolvedFileType),
-    contentDisposition: resolveUploadContentDisposition(resolvedFileType),
+    fileType: resolvedFileType,
     filePath,
     maxFileSize,
   });
