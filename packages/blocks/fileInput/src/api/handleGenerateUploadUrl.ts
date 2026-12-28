@@ -26,7 +26,7 @@ export const generateUploadUrlInputSchema = z.object({
 });
 
 export const handleGenerateUploadUrl = async ({
-  input: { sessionId, fileType, fileSize },
+  input: { sessionId, fileName, fileType, fileSize },
   context,
 }: {
   input: z.infer<typeof generateUploadUrlInputSchema>;
@@ -120,7 +120,7 @@ export const handleGenerateUploadUrl = async ({
     });
 
   const resultId = session.state.typebotsQueue[0].resultId;
-  const uploadFileName = createUploadFileName(resolvedFileType);
+  const uploadFileName = createUploadFileName(resolvedFileType, fileName);
   const typebotPathSegment = parseUploadPathSegment(typebotId);
   const blockPathSegment = parseUploadPathSegment(currentBlockId);
 
