@@ -4,6 +4,13 @@ import { extensionFromMimeType } from "../extensionFromMimeType";
 const fallbackUploadFileType = "application/octet-stream";
 const fallbackUploadFileExtension = "bin";
 
+// Not in extensionFromMimeType, which also decides the files a bot accepts and
+// the links WhatsApp sends as documents.
+const extensionFromTextFileType: { [key: string]: string } = {
+  "text/csv": "csv",
+  "text/plain": "txt",
+};
+
 const unsafeUploadFileTypes = new Set([
   "image/svg+xml",
   "text/html",
@@ -37,11 +44,6 @@ export const isUnsafeUploadFileType = (
 export const resolveStoredUploadFileType = (fileType: string): string =>
   isUnsafeUploadFileType(fileType) ? fallbackUploadFileType : fileType;
 
-export const resolveUploadContentDisposition = (
-  fileType: string,
-): "attachment" | undefined =>
-  isUnsafeUploadFileType(fileType) ? "attachment" : undefined;
-
 export const createUploadFilePath = ({
   prefix,
   fileType,
@@ -58,11 +60,36 @@ export const createUploadSlotFilePath = ({
   fileName: string;
 }): string => `${prefix}/${parseUploadPathSegment(fileName)}`;
 
-export const createUploadFileName = (fileType: string): string => {
+export const createUploadFileName = (
+  fileType: string,
+  originalFileName?: string,
+): string => {
   const extension =
-    extensionFromMimeType[fileType] ?? fallbackUploadFileExtension;
+    extensionFromMimeType[fileType] ??
+    extensionFromTextFileType[fileType] ??
+    fallbackUploadFileExtension;
+  const generatedFileName = `${createId()}.${extension}`;
+  const originalNamePrefix = originalFileName
+    ? createUploadFileNamePrefix(originalFileName)
+    : undefined;
 
-  return `${createId()}.${extension}`;
+  return originalNamePrefix
+    ? `${originalNamePrefix}__${generatedFileName}`
+    : generatedFileName;
+};
+
+const maxUploadFileNamePrefixLength = 100;
+
+const createUploadFileNamePrefix = (
+  originalFileName: string,
+): string | undefined => {
+  const baseName = originalFileName.split(/[\\/]/).pop() ?? "";
+  const prefix = baseName
+    .replace(/[^\p{L}\p{N}._-]+/gu, "_")
+    .replace(/^[._-]+/, "")
+    .slice(0, maxUploadFileNamePrefixLength);
+
+  return prefix.length > 0 ? prefix : undefined;
 };
 
 export const parseUploadPathSegment = (pathSegment: string): string => {
