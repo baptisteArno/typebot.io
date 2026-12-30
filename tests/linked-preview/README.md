@@ -40,6 +40,6 @@ linked-draft fetches; it does not redesign session ownership or revocation.
 
 The exploitable entry requires access to a preview in the target workspace.
 Membership in an unrelated workspace alone does not establish that entry path.
-The HTTP test uses its existing entry-bot read policy and now expands only linked
-bots readable by the requesting user, preserving explicit cross-workspace
+The HTTP test requires write access to the entry bot and expands only linked bots
+readable by the requesting user, preserving explicit cross-workspace
 collaboration in this helper. Runtime execution retains its same-workspace limit.

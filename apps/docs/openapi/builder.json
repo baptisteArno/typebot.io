@@ -58871,7 +58871,8 @@
                               {
                                 "type": "null"
                               }
-                            ]
+                            ],
+                            "description": "Only set if you can edit the bot, `null` otherwise."
                           },
                           "answers": {
                             "type": "array",
@@ -59722,7 +59723,8 @@
                             {
                               "type": "null"
                             }
-                          ]
+                          ],
+                          "description": "Only set if you can edit the bot, `null` otherwise."
                         },
                         "answers": {
                           "type": "array",

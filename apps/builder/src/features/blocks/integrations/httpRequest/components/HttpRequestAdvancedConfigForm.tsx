@@ -50,7 +50,7 @@ export const HttpRequestAdvancedConfigForm = ({
   onOptionsChange,
   onNewTestResponse,
 }: Props) => {
-  const { typebot, save } = useTypebot();
+  const { typebot, currentUserMode, save } = useTypebot();
   const [testResponse, setTestResponse] = useState<string>();
   const [responseKeys, setResponseKeys] = useState<string[]>([]);
 
@@ -251,7 +251,7 @@ export const HttpRequestAdvancedConfigForm = ({
           </Accordion.Panel>
         </Accordion.Item>
       </Accordion.Root>
-      {httpRequest?.url && (
+      {httpRequest?.url && currentUserMode === "write" && (
         <Button onClick={executeTestRequest} disabled={isTestResponseLoading}>
           Test the request
         </Button>

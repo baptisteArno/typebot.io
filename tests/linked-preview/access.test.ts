@@ -347,13 +347,13 @@ test("HTTP test excludes private linked draft fields from the outbound sample", 
     async (request) => ({ response: { statusCode: 200, data: request.body } }),
   );
   try {
-    for (const userId of [guest, member, outsider]) {
+    for (const userId of [guest, member, collaborator, outsider]) {
       send.mockClear();
       const request = handleTestHttpRequest({
         input: { typebotId: entryId, blockId: "http" },
         context: { user: { id: userId, email: `${userId}@example.test` } },
       });
-      if (userId === outsider) {
+      if (userId === collaborator || userId === outsider) {
         await expect(request).rejects.toThrow("Typebot not found");
         expect(send).not.toHaveBeenCalled();
       } else {

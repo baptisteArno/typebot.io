@@ -21,7 +21,7 @@ import { edgeSchema } from "@typebot.io/typebot/schemas/edge";
 import type { User } from "@typebot.io/user/schemas";
 import { variableSchema } from "@typebot.io/variables/schemas";
 import { z } from "zod";
-import { canReadTypebots } from "@/helpers/databaseRules";
+import { canWriteTypebots } from "@/helpers/databaseRules";
 
 export const testHttpRequestInputSchema = z.object({
   typebotId: z.string(),
@@ -45,7 +45,7 @@ export const handleTestHttpRequest = async ({
   context: { user: Pick<User, "id" | "email"> };
 }) => {
   const typebot = await prisma.typebot.findFirst({
-    where: canReadTypebots(typebotId, user),
+    where: canWriteTypebots(typebotId, user),
     select: {
       version: true,
       groups: true,
