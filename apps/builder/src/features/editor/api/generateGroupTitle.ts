@@ -5,11 +5,11 @@ import { RejectedRequestORPCError } from "@typebot.io/config/orpc/RejectedReques
 import { decrypt } from "@typebot.io/credentials/decrypt";
 import { forgedBlocks } from "@typebot.io/forge-repository/definitions";
 import prisma from "@typebot.io/prisma";
+import { isWriteTypebotForbidden } from "@typebot.io/typebot/helpers/isWriteTypebotForbidden";
 import { defaultGroupTitleGenPrompt } from "@typebot.io/user/constants";
 import { groupTitlesAutoGenerationSchema } from "@typebot.io/user/schemas";
 import { APICallError, generateObject, RetryError } from "ai";
 import { z } from "zod";
-import { isWriteTypebotForbidden } from "@/features/typebot/helpers/isWriteTypebotForbidden";
 
 export const generateGroupTitle = authenticatedProcedure
   .input(

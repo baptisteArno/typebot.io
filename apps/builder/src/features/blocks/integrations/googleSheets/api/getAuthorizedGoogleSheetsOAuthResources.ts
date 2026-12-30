@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import prisma from "@typebot.io/prisma";
+import { isWriteTypebotForbidden } from "@typebot.io/typebot/helpers/isWriteTypebotForbidden";
 import type { User } from "@typebot.io/user/schemas";
-import { isWriteTypebotForbidden } from "@/features/typebot/helpers/isWriteTypebotForbidden";
 import { isWriteWorkspaceForbidden } from "@/features/workspace/helpers/isWriteWorkspaceForbidden";
 
 export const getAuthorizedGoogleSheetsOAuthResources = async ({

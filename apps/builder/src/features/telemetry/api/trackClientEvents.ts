@@ -3,8 +3,8 @@ import { authenticatedProcedure } from "@typebot.io/config/orpc/builder/middlewa
 import prisma from "@typebot.io/prisma";
 import { clientSideCreateEventSchema } from "@typebot.io/telemetry/schemas";
 import { trackEvents } from "@typebot.io/telemetry/trackEvents";
+import { isWriteTypebotForbidden } from "@typebot.io/typebot/helpers/isWriteTypebotForbidden";
 import { z } from "zod";
-import { isWriteTypebotForbidden } from "@/features/typebot/helpers/isWriteTypebotForbidden";
 import { getUserModeInWorkspace } from "@/features/workspace/helpers/getUserRoleInWorkspace";
 
 export const trackClientEvents = authenticatedProcedure

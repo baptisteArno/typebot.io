@@ -1,8 +1,8 @@
 import { ORPCError } from "@orpc/server";
 import prisma from "@typebot.io/prisma";
+import { isWriteTypebotForbidden } from "@typebot.io/typebot/helpers/isWriteTypebotForbidden";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
-import { isWriteTypebotForbidden } from "../helpers/isWriteTypebotForbidden";
 
 export const unpublishTypebotInputSchema = z.object({
   typebotId: z

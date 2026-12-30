@@ -3,6 +3,7 @@ import prisma from "@typebot.io/prisma";
 import { DbNull } from "@typebot.io/prisma/enum";
 import { getTypebotAccessRight } from "@typebot.io/typebot/helpers/getTypebotAccessRight";
 import { isReadTypebotDesignForbidden } from "@typebot.io/typebot/helpers/isReadTypebotDesignForbidden";
+import { isWriteTypebotForbidden } from "@typebot.io/typebot/helpers/isWriteTypebotForbidden";
 import { migrateTypebot } from "@typebot.io/typebot/migrations/migrateTypebot";
 import {
   type Typebot,
@@ -11,7 +12,6 @@ import {
 } from "@typebot.io/typebot/schemas/typebot";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
-import { isWriteTypebotForbidden } from "../helpers/isWriteTypebotForbidden";
 
 export const getTypebotInputSchema = z.object({
   typebotId: z

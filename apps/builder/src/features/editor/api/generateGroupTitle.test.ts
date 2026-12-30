@@ -20,7 +20,7 @@ mock.module("@typebot.io/prisma", () => ({
     },
   },
 }));
-mock.module("@/features/typebot/helpers/isWriteTypebotForbidden", () => ({
+mock.module("@typebot.io/typebot/helpers/isWriteTypebotForbidden", () => ({
   isWriteTypebotForbidden: async () => false,
 }));
 mock.module("@typebot.io/credentials/decrypt", () => ({

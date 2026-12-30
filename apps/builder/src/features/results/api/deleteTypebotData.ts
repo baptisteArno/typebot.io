@@ -16,7 +16,7 @@ import {
 import { checkFileDeletionHold } from "@typebot.io/results/checkFileDeletionHold";
 import { queueFileDeletion } from "@typebot.io/results/queueFileDeletion";
 import { retryFileDeletions } from "@typebot.io/results/retryFileDeletions";
-import { isWriteTypebotForbidden } from "@/features/typebot/helpers/isWriteTypebotForbidden";
+import { isWriteTypebotForbidden } from "@typebot.io/typebot/helpers/isWriteTypebotForbidden";
 
 export const deleteTypebotData = async (
   typebotId: string,

@@ -16,6 +16,7 @@ import type { TelemetryEvent } from "@typebot.io/telemetry/schemas";
 import { sendMessage } from "@typebot.io/telemetry/sendMessage";
 import { trackEvents } from "@typebot.io/telemetry/trackEvents";
 import { themeSchema } from "@typebot.io/theme/schemas";
+import { isWriteTypebotForbidden } from "@typebot.io/typebot/helpers/isWriteTypebotForbidden";
 import { edgeSchema } from "@typebot.io/typebot/schemas/edge";
 import { publicTypebotSchemaV6 } from "@typebot.io/typebot/schemas/publicTypebot";
 import { typebotV6Schema } from "@typebot.io/typebot/schemas/typebot";
@@ -23,7 +24,6 @@ import type { User } from "@typebot.io/user/schemas";
 import { variableSchema } from "@typebot.io/variables/schemas";
 import { z } from "zod";
 import { parseTypebotPublishEvents } from "@/features/telemetry/helpers/parseTypebotPublishEvents";
-import { isWriteTypebotForbidden } from "../helpers/isWriteTypebotForbidden";
 
 const warningSchema = z.object({
   type: z.enum(["trademarkInfringement"]),

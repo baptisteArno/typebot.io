@@ -2,9 +2,9 @@ import { ORPCError } from "@orpc/server";
 import prisma from "@typebot.io/prisma";
 import { resultWithAnswersSchema } from "@typebot.io/results/schemas/results";
 import { isReadTypebotForbidden } from "@typebot.io/typebot/helpers/isReadTypebotForbidden";
+import { isWriteTypebotForbidden } from "@typebot.io/typebot/helpers/isWriteTypebotForbidden";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
-import { isWriteTypebotForbidden } from "@/features/typebot/helpers/isWriteTypebotForbidden";
 
 export const getResultInputSchema = z.object({
   typebotId: z

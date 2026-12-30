@@ -3,6 +3,7 @@ import { parseGroups } from "@typebot.io/groups/helpers/parseGroups";
 import prisma from "@typebot.io/prisma";
 import { DbNull } from "@typebot.io/prisma/enum";
 import { settingsSchema } from "@typebot.io/settings/schemas";
+import { isWriteTypebotForbidden } from "@typebot.io/typebot/helpers/isWriteTypebotForbidden";
 import { migrateTypebot } from "@typebot.io/typebot/migrations/migrateTypebot";
 import {
   typebotSchema,
@@ -14,7 +15,6 @@ import { z } from "zod";
 import { hasProPerks } from "@/features/billing/helpers/hasProPerks";
 import { isCloudProdInstance } from "@/helpers/isCloudProdInstance";
 import { isPublicIdValid } from "../helpers/isPublicIdValid";
-import { isWriteTypebotForbidden } from "../helpers/isWriteTypebotForbidden";
 import {
   isCustomDomainNotAvailable,
   isPublicIdNotAvailable,

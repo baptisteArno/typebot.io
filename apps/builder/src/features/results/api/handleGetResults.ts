@@ -9,10 +9,10 @@ import {
   timeFilterValues,
 } from "@typebot.io/results/timeFilter";
 import { isReadTypebotForbidden } from "@typebot.io/typebot/helpers/isReadTypebotForbidden";
+import { isWriteTypebotForbidden } from "@typebot.io/typebot/helpers/isWriteTypebotForbidden";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
 import { assertValidTimeZone } from "@/features/results/helpers/assertValidTimeZone";
-import { isWriteTypebotForbidden } from "@/features/typebot/helpers/isWriteTypebotForbidden";
 
 const MAX_LIMIT = 500;
 
