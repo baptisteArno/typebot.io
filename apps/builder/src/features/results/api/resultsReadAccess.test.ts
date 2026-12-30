@@ -17,6 +17,10 @@ const getExportStatus = mock();
 const sendExportToEmail = mock();
 const signFileUrl = mock();
 
+const { env } = await import("@typebot.io/env");
+mock.module("@typebot.io/env", () => ({
+  env: { ...env, ADMIN_EMAIL: ["admin@example.com"] },
+}));
 mock.module("@typebot.io/prisma", () => ({
   default: {
     typebot: { findUnique: findTypebot, findFirst: findTypebot },
@@ -71,7 +75,7 @@ const storedResult = {
   isCompleted: true,
   hasStarted: true,
   isArchived: false,
-  lastChatSessionId: null,
+  lastChatSessionId: "session-id",
   answers: [],
   answersV2: [
     { blockId: "input", content: "Ada", createdAt: new Date("2026-01-01") },
@@ -205,6 +209,65 @@ describe("results of a publicly shared bot", () => {
       expect(await read()).toMatchObject(expected);
     });
   }
+});
+
+describe("the chat session ID of a result", () => {
+  const admin = { id: user.id, email: "admin@example.com" };
+  const readSessionIds = async (reader: typeof user) => {
+    const { results } = await handleGetResults({
+      input: { typebotId, limit: 50, timeFilter: "allTime" },
+      context: { user: reader },
+    });
+    const { result } = await handleGetResult({
+      input: { typebotId, resultId },
+      context: { user: reader },
+    });
+    return [results[0].lastChatSessionId, result.lastChatSessionId];
+  };
+
+  it.each([
+    [
+      "a read-only collaborator",
+      user,
+      { collaborators: [{ userId: user.id, type: CollaborationType.READ }] },
+    ],
+    [
+      "a read-only collaborator who is a workspace guest",
+      user,
+      {
+        collaborators: [{ userId: user.id, type: CollaborationType.READ }],
+        members: [{ userId: user.id, role: WorkspaceRole.GUEST }],
+      },
+    ],
+    ["an instance admin outside the workspace", admin, {}],
+  ])("is hidden from %s", async (_, reader, access) => {
+    findTypebot.mockResolvedValue(publiclySharedTypebot(access));
+
+    expect(await readSessionIds(reader)).toEqual([null, null]);
+  });
+
+  it.each([
+    [
+      "a collaborator with write access",
+      { collaborators: [{ userId: user.id, type: CollaborationType.WRITE }] },
+    ],
+    [
+      "a collaborator with full access",
+      {
+        collaborators: [
+          { userId: user.id, type: CollaborationType.FULL_ACCESS },
+        ],
+      },
+    ],
+    [
+      "a workspace member",
+      { members: [{ userId: user.id, role: WorkspaceRole.MEMBER }] },
+    ],
+  ])("is given to %s", async (_, access) => {
+    findTypebot.mockResolvedValue(publiclySharedTypebot(access));
+
+    expect(await readSessionIds(user)).toEqual(["session-id", "session-id"]);
+  });
 });
 
 // Carries `settings` whatever the handler selects, so these tests hold even if

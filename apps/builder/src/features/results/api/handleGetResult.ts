@@ -4,6 +4,7 @@ import { resultWithAnswersSchema } from "@typebot.io/results/schemas/results";
 import { isReadTypebotForbidden } from "@typebot.io/typebot/helpers/isReadTypebotForbidden";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
+import { isWriteTypebotForbidden } from "@/features/typebot/helpers/isWriteTypebotForbidden";
 
 export const getResultInputSchema = z.object({
   typebotId: z
@@ -86,10 +87,12 @@ export const handleGetResult = async ({
     throw new ORPCError("NOT_FOUND", { message: "Result not found" });
 
   const { answers, answersV2, ...result } = results[0];
+  const canWriteTypebot = !(await isWriteTypebotForbidden(typebot, user));
 
   return {
     result: resultWithAnswersSchema.parse({
       ...result,
+      lastChatSessionId: canWriteTypebot ? result.lastChatSessionId : null,
       answers: answers
         .concat(answersV2)
         .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),

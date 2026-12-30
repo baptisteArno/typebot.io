@@ -12,6 +12,7 @@ import { isReadTypebotForbidden } from "@typebot.io/typebot/helpers/isReadTypebo
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
 import { assertValidTimeZone } from "@/features/results/helpers/assertValidTimeZone";
+import { isWriteTypebotForbidden } from "@/features/typebot/helpers/isWriteTypebotForbidden";
 
 const MAX_LIMIT = 500;
 
@@ -119,6 +120,8 @@ export const handleGetResults = async ({
     ? queriedResults.slice(0, limit)
     : queriedResults;
 
+  const canWriteTypebot = !(await isWriteTypebotForbidden(typebot, user));
+
   let nextCursor: number | undefined;
   if (hasMoreResults && isDefined(cursor)) {
     nextCursor = cursor + limit;
@@ -128,6 +131,7 @@ export const handleGetResults = async ({
     results: z.array(resultWithAnswersSchema).parse(
       paginatedResults.map((r) => ({
         ...r,
+        lastChatSessionId: canWriteTypebot ? r.lastChatSessionId : null,
         answers: r.answersV2
           .concat(r.answers)
           .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),

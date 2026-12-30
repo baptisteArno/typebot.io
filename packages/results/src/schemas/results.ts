@@ -13,7 +13,10 @@ export const resultSchema = z.object({
   isCompleted: z.boolean(),
   hasStarted: z.boolean().nullable(),
   isArchived: z.boolean().nullable(),
-  lastChatSessionId: z.string().nullable(),
+  lastChatSessionId: z
+    .string()
+    .nullable()
+    .describe("Only set if you can edit the bot, `null` otherwise."),
 }) satisfies z.ZodType<Prisma.Result>;
 
 export const resultWithAnswersSchema = resultSchema.merge(
