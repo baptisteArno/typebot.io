@@ -4,6 +4,7 @@ import { LogicBlockType } from "@typebot.io/blocks-logic/constants";
 import { typebotLinkBlockSchema } from "@typebot.io/blocks-logic/typebotLink/schema";
 import { sessionStateSchema } from "@typebot.io/chat-session/schemas";
 import { WorkspaceRole } from "@typebot.io/prisma/enum";
+import type { Prisma } from "@typebot.io/prisma/types";
 import { withSessionStore } from "@typebot.io/runtime-session-store";
 
 // Never fall back to the developer's DATABASE_URL or authenticated browser data.
@@ -366,6 +367,75 @@ test("HTTP test excludes private linked draft fields from the outbound sample", 
     }
   } finally {
     send.mockRestore();
+  }
+});
+
+test("previews send the HTTP requests of the bots the user can edit only", async () => {
+  const httpBlock = (botId: string) => ({
+    id: `http-${botId}`,
+    type: "Webhook",
+    options: { webhook: { url: `https://93.184.216.34/${botId}` } },
+  });
+  const setBlocks = (id: string, blocks: Prisma.Prisma.InputJsonValue[]) =>
+    prisma.typebot.update({
+      where: { id },
+      data: {
+        groups: [
+          {
+            id: "target",
+            title: "Target",
+            graphCoordinates: coordinates,
+            blocks,
+          },
+        ],
+      },
+    });
+  await setBlocks(entryId, [
+    { id: "pause", type: "text input" },
+    httpBlock(entryId),
+    link(sharedId),
+  ]);
+  await setBlocks(sharedId, [
+    httpBlock(sharedId),
+    { id: "end", type: "text input" },
+  ]);
+  const originalFetch = globalThis.fetch;
+  const requestedBots: (string | undefined)[] = [];
+  globalThis.fetch = Object.assign(
+    async (input: Parameters<typeof fetch>[0]) => {
+      const { url } = input instanceof Request ? input : new Request(input);
+      requestedBots.push(url.split("/").at(-1));
+      return new Response("{}");
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+  const previewToTheEnd = async (sessionId: string) => {
+    requestedBots.length = 0;
+    const { input } = await continuePreview(sessionId);
+    expect(input?.id).toBe("end");
+    return [...requestedBots];
+  };
+  const setEntryRight = (type: "READ" | "WRITE") =>
+    prisma.collaboratorsOnTypebots.update({
+      where: { userId_typebotId: { userId: guest, typebotId: entryId } },
+      data: { type },
+    });
+  try {
+    // Entry / shared: member edits both, collaborator reads / edits, guest edits / reads.
+    for (const [userId, expectedBots] of [
+      [member, [entryId, sharedId]],
+      [collaborator, [sharedId]],
+      [guest, [entryId]],
+    ] as const)
+      expect(await previewToTheEnd((await start(userId)).sessionId)).toEqual([
+        ...expectedBots,
+      ]);
+    const { sessionId } = await start(guest);
+    await setEntryRight("READ");
+    expect(await previewToTheEnd(sessionId)).toEqual([]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await setEntryRight("WRITE");
   }
 });
 
