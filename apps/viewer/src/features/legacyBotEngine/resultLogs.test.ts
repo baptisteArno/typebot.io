@@ -61,16 +61,13 @@ mock.module("@typebot.io/runtime-session-store", () => ({
   getSessionStore: () => ({}),
   deleteSessionStore: () => {},
 }));
-mock.module("@/helpers/authenticateUser", () => ({
-  authenticateUser: async () => undefined,
-}));
 mock.module("@typebot.io/prisma", () => ({
   default: {
-    typebot: {
-      findUnique: async () => ({
-        id: "bot",
+    publicTypebot: {
+      findFirst: async () => ({
+        id: "public-bot",
+        typebotId: "bot",
         variables: [],
-        webhooks: [],
         groups: [
           {
             id: "group",

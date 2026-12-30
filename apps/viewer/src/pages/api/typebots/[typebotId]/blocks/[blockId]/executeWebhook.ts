@@ -24,19 +24,17 @@ import {
   getSessionStore,
 } from "@typebot.io/runtime-session-store";
 import type { PublicTypebot } from "@typebot.io/typebot/schemas/publicTypebot";
-import type { Typebot } from "@typebot.io/typebot/schemas/typebot";
 import type { Variable } from "@typebot.io/variables/schemas";
 import Cors from "cors";
 import type { NextApiRequest, NextApiResponse } from "next";
+import { findPublishedBotWithoutVersion } from "@/features/legacyBotEngine/findPublishedBotWithoutVersion";
 import { getResultIdFromWriteKey } from "@/features/results/resultWriteKey";
-import { authenticateUser } from "@/helpers/authenticateUser";
 
 const cors = initMiddleware(Cors());
 
 const handler = async (req: NextApiRequest, res: NextApiResponse) => {
   await cors(req, res);
   if (req.method === "POST") {
-    const user = await authenticateUser(req);
     const typebotId = req.query.typebotId as string;
     const blockId = req.query.blockId as string;
     const { resultWriteKey, resultValues, variables, parentTypebotIds } = (
@@ -48,11 +46,9 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       parentTypebotIds: string[];
     };
     const resultId = getResultIdFromWriteKey(resultWriteKey);
-    const typebot = (await prisma.typebot.findUnique({
-      where: { id: typebotId },
-      include: { webhooks: true },
-    })) as unknown as (Typebot & { webhooks: HttpRequest[] }) | null;
-    if (!typebot) return notFound(res);
+    const publishedBot = await findPublishedBotWithoutVersion(typebotId);
+    if (!publishedBot) return notFound(res);
+    const typebot = publishedBot as unknown as PublicTypebot;
     const block = typebot.groups
       .flatMap<Block>((g) => g.blocks)
       .find(byId(blockId));
@@ -61,24 +57,23 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
     const webhookId = "webhookId" in block ? block.webhookId : undefined;
     const webhook =
       block.options?.webhook ??
-      typebot.webhooks.find((w) => {
-        if ("id" in w) return w.id === webhookId;
-        return false;
-      });
+      (webhookId
+        ? ((await prisma.webhook.findUnique({
+            where: { id: webhookId, typebotId },
+          })) as HttpRequest | null)
+        : null);
     if (!webhook)
       return res
         .status(404)
         .send({ statusCode: 404, data: { message: `Couldn't find webhook` } });
     const { group } = getBlockById(blockId, typebot.groups);
     const linkedTypebotsParents = (await fetchLinkedParentTypebots({
-      isPreview: !("typebotId" in typebot),
       parentTypebotIds,
-      userId: user?.id,
-    })) as (Typebot | PublicTypebot)[];
+      userId: undefined,
+    })) as PublicTypebot[];
     const linkedTypebotsChildren = await fetchLinkedChildTypebots({
-      isPreview: !("typebotId" in typebot),
       typebots: [typebot],
-      userId: user?.id,
+      userId: undefined,
     })([]);
 
     const linkedTypebots = [

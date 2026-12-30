@@ -2,6 +2,7 @@ import { methodNotAllowed } from "@typebot.io/lib/api/utils";
 import prisma from "@typebot.io/prisma";
 import type { ResultWithAnswers } from "@typebot.io/results/schemas/results";
 import { isReadableBy } from "@typebot.io/typebot/helpers/isReadableBy";
+import { isWritableBy } from "@typebot.io/typebot/helpers/isWritableBy";
 import type { NextApiRequest, NextApiResponse } from "next";
 import {
   createResultWriteKey,
@@ -26,7 +27,15 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       take: limit,
       include: { answers: true },
     })) as unknown as ResultWithAnswers[];
-    return res.send({ results });
+    const writableTypebot = await prisma.typebot.findFirst({
+      where: { id: typebotId, ...isWritableBy(user.id) },
+      select: { id: true },
+    });
+    return res.send({
+      results: writableTypebot
+        ? results
+        : results.map((result) => ({ ...result, lastChatSessionId: null })),
+    });
   }
   if (req.method === "POST") {
     const typebotId = req.query.typebotId as string;
