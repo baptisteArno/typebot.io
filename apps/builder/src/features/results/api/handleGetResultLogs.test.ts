@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { WorkspaceRole } from "@typebot.io/prisma/enum";
+import { CollaborationType, WorkspaceRole } from "@typebot.io/prisma/enum";
 
 const typebotFindUnique = mock();
 const logFindMany = mock();
@@ -47,12 +47,34 @@ describe("handleGetResultLogs", () => {
     expect(logFindMany).not.toHaveBeenCalled();
   });
 
-  it("preserves log access for an explicitly collaborating guest", async () => {
-    const logs = [{ id: "log-id" }];
+  const logs = [
+    {
+      id: "current",
+      status: "success",
+      context: null,
+      description: "Webhook successfuly executed.",
+      details: '{"statusCode":200,"response":"PRIVATE"}',
+    },
+    {
+      id: "before-august-2023",
+      status: "error",
+      context: null,
+      description: "Webhook returned error: PRIVATE\nPRIVATE",
+      details: null,
+    },
+    {
+      id: "email",
+      status: "error",
+      context: "While sending email",
+      description: "Email not sent",
+      details: '{"to":"PRIVATE"}',
+    },
+  ];
+  const getLogs = async (type: CollaborationType) => {
     typebotFindUnique.mockResolvedValue({
       id: "typebot-id",
       groups: [],
-      collaborators: [{ userId: guest.id, type: "READ" }],
+      collaborators: [{ userId: guest.id, type }],
       workspace: {
         isSuspended: false,
         isPastDue: false,
@@ -60,12 +82,27 @@ describe("handleGetResultLogs", () => {
       },
     });
     logFindMany.mockResolvedValue(logs);
+    return handleGetResultLogs({
+      input: { typebotId: "typebot-id", resultId: "result-id" },
+      context: { user: guest },
+    });
+  };
 
-    await expect(
-      handleGetResultLogs({
-        input: { typebotId: "typebot-id", resultId: "result-id" },
-        context: { user: guest },
-      }),
-    ).resolves.toEqual({ logs });
+  it("shows what ran, without its content, to a guest who can only read the bot", async () => {
+    const response = await getLogs(CollaborationType.READ);
+
+    expect(JSON.stringify(response)).not.toContain("PRIVATE");
+    expect(response.logs).toMatchObject([
+      { status: "success", description: "Webhook successfuly executed." },
+      { status: "error", description: "Webhook returned error" },
+      { status: "error", description: "Email not sent" },
+    ]);
+  });
+
+  it.each([
+    CollaborationType.WRITE,
+    CollaborationType.FULL_ACCESS,
+  ])("shows whole logs to a guest with %s access", async (type) => {
+    expect(await getLogs(type)).toMatchObject({ logs });
   });
 });

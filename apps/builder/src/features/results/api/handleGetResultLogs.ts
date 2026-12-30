@@ -1,6 +1,8 @@
 import { ORPCError } from "@orpc/server";
+import type { Log } from "@typebot.io/logs/schemas";
 import prisma from "@typebot.io/prisma";
 import { isReadTypebotForbidden } from "@typebot.io/typebot/helpers/isReadTypebotForbidden";
+import { isWriteTypebotForbidden } from "@typebot.io/typebot/helpers/isWriteTypebotForbidden";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
 
@@ -11,6 +13,16 @@ export const getResultLogsInputSchema = z.object({
       "[Where to find my bot's ID?](../how-to#how-to-find-my-typebotid)",
     ),
   resultId: z.string(),
+});
+
+const hidePrivateLogContent = (log: Log): Log => ({
+  ...log,
+  // Logs saved before August 2023 hold the response in their description
+  description: log.description.replace(
+    /^(Webhook returned (?:error|success)):.*$/s,
+    "$1",
+  ),
+  details: null,
 });
 
 export const handleGetResultLogs = async ({
@@ -60,5 +72,7 @@ export const handleGetResultLogs = async ({
     },
   });
 
+  if (await isWriteTypebotForbidden(typebot, user))
+    return { logs: logs.map(hidePrivateLogContent) };
   return { logs };
 };

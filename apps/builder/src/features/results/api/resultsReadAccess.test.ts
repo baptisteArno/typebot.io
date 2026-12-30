@@ -67,6 +67,7 @@ const user = { id: "user-id", email: "user@example.com" };
 const typebotId = "typebot-id";
 const resultId = "result-id";
 const workflowId = `${typebotId}:export-id`;
+const storedLog = { id: "log-id", description: "Email sent", details: null };
 const storedResult = {
   id: resultId,
   typebotId,
@@ -104,7 +105,7 @@ const reads = [
     name: "the logs",
     read: () =>
       handleGetResultLogs({ input: { typebotId, resultId }, context }),
-    expected: { logs: [{ id: "log-id" }] },
+    expected: { logs: [storedLog] },
   },
   {
     name: "the transcript",
@@ -160,7 +161,7 @@ beforeEach(() => {
   findTypebot.mockReset();
   findResults.mockReset().mockResolvedValue([storedResult]);
   findResult.mockReset().mockResolvedValue(storedResult);
-  findLogs.mockReset().mockResolvedValue([{ id: "log-id" }]);
+  findLogs.mockReset().mockResolvedValue([storedLog]);
   signFileUrl.mockReset().mockResolvedValue("https://s3.example.com/signed");
   startExport.mockReset().mockReturnValue({ workflowId });
   getExportStatus.mockReset().mockReturnValue({ status: "completed" });
