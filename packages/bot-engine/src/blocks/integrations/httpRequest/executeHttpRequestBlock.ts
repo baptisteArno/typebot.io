@@ -46,9 +46,7 @@ import type { Variable } from "@typebot.io/variables/schemas";
 import { HTTPError, type Options, TimeoutError } from "ky";
 import { stringify } from "qs";
 import type { ProxyAgent } from "undici";
-import { isPreviewedWithoutEditAccess } from "../../../helpers/isPreviewedWithoutEditAccess";
 import type { ExecuteIntegrationResponse } from "../../../types";
-import { updateVariablesInSession } from "../../../updateVariablesInSession";
 import { saveDataInResponseVariableMapping } from "./saveDataInResponseVariableMapping";
 
 type ParsedHttpRequest = ExecutableHttpRequest & {
@@ -103,8 +101,6 @@ export const executeHttpRequestBlock = async (
         })) as HttpRequest | null)
       : null);
   if (!httpRequest) return { outgoingEdgeId: block.outgoingEdgeId };
-  if (await isPreviewedWithoutEditAccess(state))
-    return skipHttpRequest(block, { state });
   const isExecutedOnClient =
     block.options?.isExecutedOnClient && !state.whatsApp;
   const parsedHttpRequest = await parseHttpRequestAttributes({
@@ -161,34 +157,6 @@ export const executeHttpRequestBlock = async (
       sessionStore,
     }),
     startTimeShouldBeUpdated,
-  };
-};
-
-const skipHttpRequest = (
-  block: HttpRequestBlock | ZapierBlock | MakeComBlock | PabblyConnectBlock,
-  { state }: { state: SessionState },
-): ExecuteIntegrationResponse => {
-  const mappedVariableIds = block.options?.responseVariableMapping?.map(
-    ({ bodyPath, variableId }) => (bodyPath ? variableId : undefined),
-  );
-  const { updatedState, newSetVariableHistory } = updateVariablesInSession({
-    state,
-    currentBlockId: block.id,
-    newVariables: state.typebotsQueue[0].typebot.variables
-      .filter(({ id }) => mappedVariableIds?.includes(id))
-      .map((variable) => ({ ...variable, value: null })),
-  });
-  return {
-    outgoingEdgeId: block.outgoingEdgeId,
-    newSessionState: updatedState,
-    newSetVariableHistory,
-    logs: [
-      {
-        status: "info",
-        description:
-          "HTTP requests are not sent when you preview a bot you can't edit",
-      },
-    ],
   };
 };
 

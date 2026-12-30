@@ -18,6 +18,7 @@ import { isDefined } from "@typebot.io/lib/utils";
 import { withSessionStore } from "@typebot.io/runtime-session-store";
 import { OpenAI } from "openai";
 import { parseForgedBlockOptions } from "../forge/parseForgedBlockOptions";
+import { isPreviewedWithoutEditAccess } from "../helpers/isPreviewedWithoutEditAccess";
 import { saveSetVariableHistoryItems } from "../queries/saveSetVariableHistoryItems";
 import { updateVariablesInSession } from "../updateVariablesInSession";
 
@@ -62,6 +63,12 @@ export const getMessageStream = async ({
     return {
       status: 400,
       message: "This block does not have options",
+    };
+
+  if (await isPreviewedWithoutEditAccess(newSessionState))
+    return {
+      status: 403,
+      message: "This block is skipped when you preview a bot you can't edit",
     };
 
   return withSessionStore(sessionId, async (sessionStore) => {

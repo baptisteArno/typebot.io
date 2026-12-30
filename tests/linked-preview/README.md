@@ -40,8 +40,9 @@ linked-draft fetches; it does not redesign session ownership or revocation.
 
 The exploitable entry requires access to a preview in the target workspace.
 Membership in an unrelated workspace alone does not establish that entry path.
-Previews send the HTTP requests of a bot only while the user can edit that bot.
-Otherwise the preview continues and skips them. Sessions without a stored identity skip them
+Previews run the HTTP request, Google Sheets, OpenAI, Forge and Script blocks of a
+bot only while the user can edit that bot. Otherwise the preview continues and
+skips them. Sessions without a stored identity skip them
 too, until they are restarted; template previews and published bots are unchanged.
 The HTTP test requires write access to the entry bot and expands only linked bots
 readable by the requesting user, preserving explicit cross-workspace

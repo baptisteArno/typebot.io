@@ -1,30 +1,18 @@
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  mock,
-  spyOn,
-} from "bun:test";
+import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { HttpMethod } from "@typebot.io/blocks-integrations/httpRequest/constants";
 import { httpBlockSchemas } from "@typebot.io/blocks-integrations/httpRequest/schema";
 import {
   type SessionState,
   sessionStateSchema,
 } from "@typebot.io/chat-session/schemas";
-import { CollaborationType } from "@typebot.io/prisma/enum";
 import { SessionStore } from "@typebot.io/runtime-session-store";
 import { TimeoutError } from "ky";
 import { ProxyAgent } from "undici";
 
 const proxyUrl = "http://proxy-user:proxy-password@93.184.216.35:8080";
 
-const findTypebotAccess = mock();
-
 mock.module("@typebot.io/prisma", () => ({
   default: {
-    typebot: { findUnique: findTypebotAccess },
     webhook: {
       findUnique: mock(),
     },
@@ -147,105 +135,6 @@ describe("executeHttpRequestBlock with proxy credentials", () => {
   });
 });
 
-describe("executeHttpRequestBlock in a preview", () => {
-  const sendRequest = mock(async () => new Response("{}"));
-  const mappingBlock = httpBlockSchemas.v6.parse({
-    id: "http-request",
-    type: "Webhook",
-    outgoingEdgeId: "next",
-    options: {
-      webhook: { url: webhookUrl },
-      responseVariableMapping: [
-        { id: "mapping", variableId: "name", bodyPath: "data.name" },
-      ],
-    },
-  });
-  const buildPreviewState = (state: Partial<SessionState>): SessionState => {
-    const { typebotsQueue, ...rest } = buildState();
-    const [{ typebot }] = typebotsQueue;
-    return {
-      ...rest,
-      typebotsQueue: [
-        {
-          answers: [],
-          typebot: {
-            ...typebot,
-            variables: [{ id: "name", name: "Name", value: "Previous run" }],
-          },
-        },
-      ],
-      ...state,
-    };
-  };
-  const preview = async (
-    state: Partial<SessionState>,
-    block: Parameters<typeof executeHttpRequestBlock>[0] = mappingBlock,
-  ) => {
-    const { newSessionState, ...response } = await executeHttpRequestBlock(
-      block,
-      { state: buildPreviewState(state), sessionStore: new SessionStore() },
-    );
-    return {
-      ...response,
-      name: newSessionState?.typebotsQueue[0].typebot.variables[0].value,
-    };
-  };
-
-  beforeEach(() => {
-    sendRequest.mockClear();
-    globalThis.fetch = Object.assign(sendRequest, {
-      preconnect: originalFetch.preconnect,
-    });
-    findTypebotAccess.mockResolvedValue({
-      collaborators: [
-        { userId: "reader", type: CollaborationType.READ },
-        { userId: "editor", type: CollaborationType.WRITE },
-      ],
-      workspace: { isSuspended: false, isPastDue: false, members: [] },
-    });
-  });
-  afterEach(() => {
-    globalThis.fetch = originalFetch;
-  });
-
-  it.each([
-    { sentFor: "someone who can edit the bot", previewUserId: "editor" },
-    { sentFor: "a template", isTemplatePreview: true },
-  ])("sends the request for $sentFor", async ({ sentFor: _, ...state }) => {
-    expect((await preview(state)).logs?.[0].status).toBe("success");
-    expect(sendRequest).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([
-    { skippedFor: "someone who can only read it", previewUserId: "reader" },
-    { skippedFor: "someone who lost access to it", previewUserId: "former" },
-    { skippedFor: "a session without identity", previewUserId: undefined },
-  ])("goes on without the request for $skippedFor", async ({
-    previewUserId,
-  }) => {
-    expect(await preview({ previewUserId })).toMatchObject({
-      outgoingEdgeId: "next",
-      name: null,
-      logs: [
-        {
-          status: "info",
-          description:
-            "HTTP requests are not sent when you preview a bot you can't edit",
-        },
-      ],
-    });
-    expect(sendRequest).not.toHaveBeenCalled();
-  });
-
-  it("does not give a reader's browser the request to execute", async () => {
-    const { clientSideActions } = await preview(
-      { previewUserId: "reader" },
-      buildProxiedBlock({ isExecutedOnClient: true }),
-    );
-    expect(clientSideActions).toBeUndefined();
-  });
-});
-
 const buildProxiedBlock = ({
   isExecutedOnClient,
 }: {
@@ -273,7 +162,6 @@ const buildState = (whatsApp?: SessionState["whatsApp"]) =>
     workspaceId: "workspace",
     typebotsQueue: [
       {
-        resultId: "result",
         answers: [],
         typebot: {
           id: "bot",

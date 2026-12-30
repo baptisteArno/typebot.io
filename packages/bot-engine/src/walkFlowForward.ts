@@ -21,6 +21,7 @@ import type {
 import { executeIntegration } from "./executeIntegration";
 import { executeLogic } from "./executeLogic";
 import { formatInputForChatResponse } from "./formatInputForChatResponse";
+import { skipBlockPreviewedWithoutEditAccess } from "./helpers/skipBlockPreviewedWithoutEditAccess";
 import {
   type BubbleBlockWithDefinedContent,
   parseBubbleBlock,
@@ -260,8 +261,14 @@ const executeGroup = async (
         lastBubbleBlockId,
       };
     }
-    const logicOrIntegrationExecutionResponse = (
-      isLogicBlock(block)
+    const skippedBlockResponse =
+      isLogicBlock(block) || isIntegrationBlock(block)
+        ? await skipBlockPreviewedWithoutEditAccess(block, {
+            state: newSessionState,
+          })
+        : undefined;
+    const logicOrIntegrationExecutionResponse = (skippedBlockResponse ??
+      (isLogicBlock(block)
         ? await executeLogic({
             block,
             state: newSessionState,
@@ -275,8 +282,7 @@ const executeGroup = async (
               state: newSessionState,
               sessionStore,
             })
-          : null
-    ) as ExecuteLogicResponse | ExecuteIntegrationResponse | null;
+          : null)) as ExecuteLogicResponse | ExecuteIntegrationResponse | null;
 
     if (!logicOrIntegrationExecutionResponse) continue;
     if (
