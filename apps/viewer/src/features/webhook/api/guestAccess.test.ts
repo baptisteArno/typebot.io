@@ -5,7 +5,7 @@ type Members = { some: { userId: string; role?: { not: string } } };
 type AccessFilter = {
   id?: string;
   workspace?: { members: Members };
-  collaborators?: { some: { userId: string } };
+  collaborators?: { some: { userId: string; type?: { not: string } } };
   OR?: AccessFilter[];
 };
 
@@ -25,7 +25,8 @@ const workspace = {
   isPastDue: false,
   members: [
     { userId: "member", role: "MEMBER" },
-    { userId: "guest", role: "GUEST" },
+    { userId: "read-only guest", role: "GUEST" },
+    { userId: "guest with write access", role: "GUEST" },
   ],
 };
 const typebots = [
@@ -36,7 +37,10 @@ const typebots = [
     groups,
     webhooks: [],
     workspace,
-    collaborators: [{ userId: "guest", type: "READ" }],
+    collaborators: [
+      { userId: "read-only guest", type: "READ" },
+      { userId: "guest with write access", type: "WRITE" },
+    ],
   },
   {
     id: "other-bot",
@@ -62,7 +66,9 @@ const isMatching = (
     )) &&
   (!collaborators ||
     typebot.collaborators.some(
-      ({ userId }) => userId === collaborators.some.userId,
+      ({ userId, type }) =>
+        userId === collaborators.some.userId &&
+        type !== collaborators.some.type?.not,
     )) &&
   (!OR || OR.some((filter) => isMatching(typebot, filter)));
 
@@ -116,7 +122,10 @@ mock.module("@typebot.io/prisma", () => ({
       findMany: async ({ where }: { where: { typebot: AccessFilter } }) =>
         typebots
           .filter((typebot) => isMatching(typebot, where.typebot))
-          .map(({ id }) => ({ id: `${id}-result` })),
+          .map(({ id }) => ({
+            id: `${id}-result`,
+            lastChatSessionId: "session",
+          })),
     },
   },
 }));
@@ -181,11 +190,28 @@ beforeEach(() => {
   deliveries = 0;
 });
 
-for (const { user, readable, unreadable } of [
-  { user: "member", readable: ["shared-bot", "other-bot"], unreadable: [] },
-  { user: "guest", readable: ["shared-bot"], unreadable: ["other-bot"] },
+for (const { user, canEdit, readable, unreadable } of [
+  {
+    user: "member",
+    canEdit: true,
+    readable: ["shared-bot", "other-bot"],
+    unreadable: [],
+  },
+  {
+    user: "guest with write access",
+    canEdit: true,
+    readable: ["shared-bot"],
+    unreadable: ["other-bot"],
+  },
+  {
+    user: "read-only guest",
+    canEdit: false,
+    readable: ["shared-bot"],
+    unreadable: ["other-bot"],
+  },
   {
     user: "stranger",
+    canEdit: false,
     readable: [],
     unreadable: ["shared-bot", "other-bot"],
   },
@@ -204,9 +230,17 @@ for (const { user, readable, unreadable } of [
     });
 
     for (const typebotId of readable)
+      it(`${canEdit ? "gets" : "doesn't get"} the chat session ID of a result of ${typebotId}`, async () => {
+        const { body } = await call("results", { typebotId });
+        expect(body.results[0].lastChatSessionId).toBe(
+          canEdit ? "session" : null,
+        );
+      });
+
+    for (const typebotId of readable)
       it(`reads and tests ${typebotId}`, async () => {
         const { body } = await call("results", { typebotId });
-        expect(body.results).toEqual([{ id: `${typebotId}-result` }]);
+        expect(body.results).toMatchObject([{ id: `${typebotId}-result` }]);
         const { body: blocks } = await call("webhookBlocks", { typebotId });
         expect(blocks.blocks).toHaveLength(1);
         const { body: steps } = await call("webhookSteps", { typebotId });
