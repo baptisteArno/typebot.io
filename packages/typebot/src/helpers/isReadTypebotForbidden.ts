@@ -15,15 +15,15 @@ export const isReadTypebotForbidden = async (
 ) => {
   if (!user) return true;
   if (user.email && env.ADMIN_EMAIL?.includes(user.email)) return false;
+  if (typebot.workspace.isSuspended || typebot.workspace.isPastDue) return true;
+  const member = typebot.workspace.members.find(
+    (member) => member.userId === user.id,
+  );
+  if (!member) return true;
   return (
-    typebot.workspace.isSuspended ||
-    typebot.workspace.isPastDue ||
-    (!typebot.collaborators.some(
+    member.role === WorkspaceRole.GUEST &&
+    !typebot.collaborators.some(
       (collaborator) => collaborator.userId === user.id,
-    ) &&
-      !typebot.workspace.members.some(
-        (member) =>
-          member.userId === user.id && member.role !== WorkspaceRole.GUEST,
-      ))
+    )
   );
 };

@@ -44,6 +44,7 @@ const member = `${prefix}-member`;
 const owner = `${prefix}-owner`;
 const outsider = `${prefix}-outsider`;
 const collaborator = `${prefix}-collaborator`;
+const removed = `${prefix}-removed`;
 const entryId = `${prefix}-entry`;
 const sharedId = `${prefix}-shared`;
 const privateId = `${prefix}-private`;
@@ -115,7 +116,7 @@ const continuePreview = (sessionId: string) =>
   });
 
 beforeAll(async () => {
-  for (const id of [guest, member, owner, outsider, collaborator])
+  for (const id of [guest, member, owner, outsider, collaborator, removed])
     await prisma.user.create({
       data: { id, email: `${id}@example.test`, onboardingCategories: [] },
     });
@@ -126,6 +127,7 @@ beforeAll(async () => {
       members: {
         create: [
           { userId: guest, role: WorkspaceRole.GUEST },
+          { userId: collaborator, role: WorkspaceRole.GUEST },
           { userId: member, role: WorkspaceRole.MEMBER },
           { userId: owner, role: WorkspaceRole.ADMIN },
         ],
@@ -156,6 +158,8 @@ beforeAll(async () => {
       { userId: guest, typebotId: sharedId, type: "READ" },
       { userId: collaborator, typebotId: entryId, type: "READ" },
       { userId: collaborator, typebotId: sharedId, type: "WRITE" },
+      { userId: removed, typebotId: entryId, type: "WRITE" },
+      { userId: removed, typebotId: sharedId, type: "WRITE" },
     ],
   });
 });
@@ -164,16 +168,19 @@ afterAll(async () => {
   await prisma.chatSession.deleteMany({ where: { id: { in: sessions } } });
   await prisma.workspace.delete({ where: { id: workspaceId } });
   await prisma.user.deleteMany({
-    where: { id: { in: [guest, member, owner, outsider, collaborator] } },
+    where: {
+      id: { in: [guest, member, owner, outsider, collaborator, removed] },
+    },
   });
   await prisma.$disconnect();
 });
 
 for (const [label, userId, allowed] of [
-  ["guest", guest, [sharedId]],
+  ["guest who can view the linked bot", guest, [sharedId]],
   ["member", member, [sharedId, privateId]],
   ["owner", owner, [sharedId, privateId]],
-  ["explicit outsider collaborator", collaborator, [sharedId]],
+  ["guest who can edit the linked bot", collaborator, [sharedId]],
+  ["collaborator removed from the workspace", removed, []],
   ["outsider", outsider, []],
   ["anonymous", undefined, []],
 ] as const)
@@ -212,7 +219,8 @@ test("real start and persisted continuation deny the guest and allow the member"
       userId === member,
     );
   }
-  await expect(start(outsider)).rejects.toThrow("Typebot not found");
+  for (const userId of [outsider, removed])
+    await expect(start(userId)).rejects.toThrow("Typebot not found");
 });
 
 test("shared drafts execute through real start and continuation for explicit collaborators", async () => {
@@ -281,6 +289,59 @@ test("target collaboration is checked again after start", async () => {
   } finally {
     await prisma.collaboratorsOnTypebots.create({
       data: { userId: guest, typebotId: sharedId, type: "READ" },
+    });
+  }
+});
+
+test("a started preview stops once the person is removed from the workspace", async () => {
+  const response = await start(guest);
+  const membership = {
+    userId_workspaceId: { userId: guest, workspaceId },
+  };
+  await prisma.memberInWorkspace.delete({ where: membership });
+  try {
+    await expect(continuePreview(response.sessionId)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  } finally {
+    await prisma.memberInWorkspace.create({
+      data: { userId: guest, workspaceId, role: WorkspaceRole.GUEST },
+    });
+  }
+});
+
+test("a preview saved without the person who started it can't continue", async () => {
+  const { sessionId } = await start(guest);
+  const { state } = await prisma.chatSession.findUniqueOrThrow({
+    where: { id: sessionId },
+  });
+  await prisma.chatSession.update({
+    where: { id: sessionId },
+    data: {
+      state: { ...sessionStateSchema.parse(state), previewUserId: undefined },
+    },
+  });
+  await expect(continuePreview(sessionId)).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
+});
+
+test("a preview waiting in a linked bot stops once its parent is not shared anymore", async () => {
+  const { sessionId } = await start(guest);
+  expect(JSON.stringify(await continuePreview(sessionId))).toContain(
+    "SHARED_DRAFT",
+  );
+  const entryShare = {
+    userId_typebotId: { userId: guest, typebotId: entryId },
+  };
+  await prisma.collaboratorsOnTypebots.delete({ where: entryShare });
+  try {
+    await expect(continuePreview(sessionId)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  } finally {
+    await prisma.collaboratorsOnTypebots.create({
+      data: { userId: guest, typebotId: entryId, type: "WRITE" },
     });
   }
 });

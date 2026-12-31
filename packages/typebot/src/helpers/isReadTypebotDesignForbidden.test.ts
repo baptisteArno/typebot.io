@@ -103,6 +103,9 @@ const createTypebot = ({
   workspace: {
     isSuspended,
     isPastDue: false,
-    members: [{ userId: member.id, role: WorkspaceRole.MEMBER }],
+    members: [
+      { userId: member.id, role: WorkspaceRole.MEMBER },
+      { userId: collaborator.id, role: WorkspaceRole.GUEST },
+    ],
   },
 });

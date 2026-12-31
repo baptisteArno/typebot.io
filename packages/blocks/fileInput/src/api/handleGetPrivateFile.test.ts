@@ -34,6 +34,10 @@ describe("results export of a publicly shared bot", () => {
       "a workspace guest who is not a collaborator",
       { members: [{ userId: user.id, role: WorkspaceRole.GUEST }] },
     ],
+    [
+      "a collaborator removed from the workspace",
+      { collaborators: [{ userId: user.id, type: CollaborationType.WRITE }] },
+    ],
   ])("is refused to %s", async (_, access) => {
     findTypebot.mockResolvedValue(publiclySharedTypebot(access));
 
@@ -47,7 +51,10 @@ describe("results export of a publicly shared bot", () => {
   it.each([
     [
       "a read-only collaborator",
-      { collaborators: [{ userId: user.id, type: CollaborationType.READ }] },
+      {
+        collaborators: [{ userId: user.id, type: CollaborationType.READ }],
+        members: [{ userId: user.id, role: WorkspaceRole.GUEST }],
+      },
     ],
     [
       "a workspace member",

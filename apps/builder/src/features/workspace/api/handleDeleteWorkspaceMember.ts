@@ -1,5 +1,6 @@
 import prisma from "@typebot.io/prisma";
 import { WorkspaceRole } from "@typebot.io/prisma/enum";
+import { lockWorkspace } from "@typebot.io/prisma/lockWorkspace";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
 
@@ -15,14 +16,22 @@ export const handleDeleteWorkspaceMember = async ({
   input: z.infer<typeof deleteWorkspaceMemberInputSchema>;
   context: { user: Pick<User, "id"> };
 }) => {
-  const member = await prisma.memberInWorkspace.deleteMany({
-    where: {
-      userId: memberId,
-      workspace: {
-        id: workspaceId,
-        members: { some: { userId: user.id, role: WorkspaceRole.ADMIN } },
+  const member = await prisma.$transaction(async (transaction) => {
+    await lockWorkspace(transaction, workspaceId);
+    const deletedMember = await transaction.memberInWorkspace.deleteMany({
+      where: {
+        userId: memberId,
+        workspace: {
+          id: workspaceId,
+          members: { some: { userId: user.id, role: WorkspaceRole.ADMIN } },
+        },
       },
-    },
+    });
+    if (deletedMember.count)
+      await transaction.collaboratorsOnTypebots.deleteMany({
+        where: { userId: memberId, typebot: { workspaceId } },
+      });
+    return deletedMember;
   });
   return { member };
 };

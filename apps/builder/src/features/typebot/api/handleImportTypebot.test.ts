@@ -113,6 +113,7 @@ describe("handleImportTypebot uploaded files", () => {
     findTypebot.mockResolvedValue(
       sourceTypebotRecord({
         collaborators: [{ userId: importingUser.id }],
+        members: [{ userId: importingUser.id, role: WorkspaceRole.GUEST }],
       }),
     );
 
@@ -158,6 +159,10 @@ describe("handleImportTypebot uploaded files", () => {
 
   it.each([
     ["is not a member of the source workspace", { members: [] }],
+    [
+      "was removed from the source workspace",
+      { collaborators: [{ userId: importingUser.id }] },
+    ],
     [
       "is only a guest of the source workspace",
       { members: [{ userId: importingUser.id, role: WorkspaceRole.GUEST }] },

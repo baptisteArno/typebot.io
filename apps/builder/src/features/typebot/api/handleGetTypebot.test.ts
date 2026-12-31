@@ -92,14 +92,6 @@ const accessScenarios = [
     canWrite: false,
   },
   {
-    name: "READ collaborator",
-    user,
-    publicShare: false,
-    collaboration: CollaborationType.READ,
-    role: undefined,
-    canWrite: false,
-  },
-  {
     name: "READ guest collaborator",
     user,
     publicShare: false,
@@ -114,22 +106,6 @@ const accessScenarios = [
     collaboration: undefined,
     role: WorkspaceRole.GUEST,
     canWrite: false,
-  },
-  {
-    name: "WRITE collaborator",
-    user,
-    publicShare: false,
-    collaboration: CollaborationType.WRITE,
-    role: undefined,
-    canWrite: true,
-  },
-  {
-    name: "FULL_ACCESS collaborator without workspace membership",
-    user,
-    publicShare: false,
-    collaboration: CollaborationType.FULL_ACCESS,
-    role: undefined,
-    canWrite: true,
   },
   {
     name: "FULL_ACCESS guest collaborator",
@@ -229,6 +205,21 @@ for (const version of ["3", "4", "5"]) {
     }
   });
 }
+
+for (const collaboration of Object.values(CollaborationType))
+  it(`refuses a ${collaboration} collaborator removed from the workspace`, async () => {
+    typebotFindFirst.mockResolvedValue(
+      createLegacyTypebot("5", { publicShare: false, collaboration }),
+    );
+
+    await expect(
+      handleGetTypebot({
+        input: { typebotId: "typebot-id", migrateToLatestVersion: true },
+        context: { user },
+      }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(typebotUpdate).not.toHaveBeenCalled();
+  });
 
 it("no longer opens a publicly shared bot once it is deleted", async () => {
   typebotFindFirst.mockResolvedValue({

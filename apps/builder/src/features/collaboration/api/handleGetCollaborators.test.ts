@@ -47,7 +47,10 @@ describe("handleGetCollaborators", () => {
               },
             },
           },
-          { collaborators: { some: { userId: user.id } } },
+          {
+            collaborators: { some: { userId: user.id } },
+            workspace: { members: { some: { userId: user.id } } },
+          },
         ],
       },
       include: {

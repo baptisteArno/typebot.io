@@ -117,18 +117,23 @@ describe.each([true, false])("public sharing enabled: %s", (isPublic) => {
     "outsider",
     "guest",
     "reader",
+    "removed collaborator",
     "other-user",
     "admin",
   ])("rejects %s before looking up or resuming a session", async (role) => {
     const typebot = createTypebot();
     typebot.settings.publicShare.isEnabled = isPublic;
-    if (role === "guest")
+    if (role === "guest" || role === "reader")
       typebot.workspace.members = [
         { userId: user.id, role: WorkspaceRole.GUEST },
       ];
     if (role === "reader")
       typebot.collaborators = [
         { userId: user.id, type: CollaborationType.READ },
+      ];
+    if (role === "removed collaborator")
+      typebot.collaborators = [
+        { userId: user.id, type: CollaborationType.WRITE },
       ];
     if (role === "other-user") {
       typebot.workspace.members = [

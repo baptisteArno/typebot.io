@@ -2,16 +2,20 @@ import { expect, it, mock } from "bun:test";
 
 const findSession = mock();
 const findBot = mock();
+const countReadableBots = mock();
 const findWorkspace = mock().mockResolvedValue({ isSuspended: false });
 mock.module("@typebot.io/prisma", () => ({
   default: {
     chatSession: { findUnique: findSession },
-    typebot: { findFirst: findBot },
+    typebot: { findFirst: findBot, count: countReadableBots },
     workspace: { findUnique: findWorkspace },
   },
 }));
 mock.module("@sentry/nextjs", () => ({ setUser: mock() }));
 const { getSession } = await import("./getSession");
+const { isReadableBy } = await import(
+  "@typebot.io/typebot/helpers/isReadableBy"
+);
 
 const typebot = {
   id: "bot",
@@ -21,7 +25,7 @@ const typebot = {
   edges: [],
   variables: [],
 };
-const typebotsQueue = [{ typebot, answers: [] }];
+const typebotsQueue = [{ typebot, answers: [], resultId: "result" }];
 
 it("recovers the workspace for v1 and v2 sessions only from the active bot", async () => {
   for (const state of [
@@ -29,7 +33,7 @@ it("recovers the workspace for v1 and v2 sessions only from the active bot", asy
       typebot,
       currentTypebotId: typebot.id,
       linkedTypebots: { queue: [], typebots: [] },
-      result: { variables: [], answers: [] },
+      result: { id: "result", variables: [], answers: [] },
     },
     { version: "2", typebotsQueue },
   ]) {
@@ -61,7 +65,7 @@ it("checks the active v1 linked bot before reusing a merged session", async () =
     typebot,
     currentTypebotId: "linked",
     linkedTypebots: { typebots: [{ ...typebot, id: "linked" }], queue: [] },
-    result: { variables: [], answers: [] },
+    result: { id: "result", variables: [], answers: [] },
   };
   findSession.mockResolvedValue({ state });
   for (const workspaceId of ["same", "other", undefined]) {
@@ -84,7 +88,7 @@ it("cannot resume a live chat once its workspace is suspended or deleted", async
   findSession.mockResolvedValue({
     state: {
       version: "3",
-      typebotsQueue: [{ typebot, answers: [], resultId: "result" }],
+      typebotsQueue,
       workspaceId: "original",
     },
   });
@@ -97,10 +101,15 @@ it("cannot resume a live chat once its workspace is suspended or deleted", async
 });
 
 it("stops a Builder preview at revocation without blocking template previews", async () => {
-  const state = { version: "3", typebotsQueue, workspaceId: "original" };
+  const state = {
+    version: "3",
+    typebotsQueue: [{ typebot, answers: [] }],
+    workspaceId: "original",
+  };
   findSession.mockResolvedValue({
     state: { ...state, previewUserId: "former-member" },
   });
+  countReadableBots.mockResolvedValueOnce(1);
   findWorkspace.mockResolvedValueOnce({ isSuspended: false });
   expect((await getSession("session"))?.state?.previewUserId).toBe(
     "former-member",
@@ -116,14 +125,36 @@ it("stops a Builder preview at revocation without blocking template previews", a
   expect((await getSession("session"))?.state?.isTemplatePreview).toBe(true);
 });
 
-it("checks a legacy Builder preview even without a preview user or result", async () => {
-  findSession.mockResolvedValue({
-    state: { version: "3", workspaceId: "original", typebotsQueue },
-  });
+it("cannot continue a preview saved without the person who started it", async () => {
   findWorkspace.mockResolvedValueOnce({ isSuspended: false });
-  expect((await getSession("session"))?.state?.workspaceId).toBe("original");
-  findWorkspace.mockResolvedValueOnce({ isSuspended: true });
+  findSession.mockResolvedValue({
+    state: {
+      version: "3",
+      workspaceId: "original",
+      typebotsQueue: [{ typebot, answers: [] }],
+    },
+  });
   expect(await getSession("session")).toBeNull();
-  findWorkspace.mockResolvedValueOnce(null);
+});
+
+it("stops a preview once the person who started it can't read one of its bots anymore", async () => {
+  findWorkspace.mockResolvedValue({ isSuspended: false });
+  findSession.mockResolvedValue({
+    state: {
+      version: "3",
+      typebotsQueue: [
+        { typebot: { ...typebot, id: "linked" }, answers: [] },
+        { typebot, answers: [] },
+      ],
+      workspaceId: "original",
+      previewUserId: "user",
+    },
+  });
+  countReadableBots.mockResolvedValueOnce(2);
+  expect((await getSession("session"))?.state?.previewUserId).toBe("user");
+  expect(countReadableBots).toHaveBeenLastCalledWith({
+    where: { id: { in: ["linked", typebot.id] }, ...isReadableBy("user") },
+  });
+  countReadableBots.mockResolvedValueOnce(1);
   expect(await getSession("session")).toBeNull();
 });

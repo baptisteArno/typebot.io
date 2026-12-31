@@ -27,7 +27,10 @@ describe("findTypebot", () => {
               },
             },
           },
-          { collaborators: { some: { userId: "guest-id" } } },
+          {
+            collaborators: { some: { userId: "guest-id" } },
+            workspace: { members: { some: { userId: "guest-id" } } },
+          },
         ],
       },
       select: {

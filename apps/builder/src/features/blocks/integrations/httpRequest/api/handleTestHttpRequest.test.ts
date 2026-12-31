@@ -85,7 +85,10 @@ beforeEach(() => {
 describe("handleTestHttpRequest", () => {
   it.each<[string, Access]>([
     ["a user without access", {}],
-    ["a read-only collaborator", { collaborationType: CollaborationType.READ }],
+    [
+      "a collaborator removed from the workspace",
+      { collaborationType: CollaborationType.WRITE },
+    ],
     [
       "a read-only collaborator who is a workspace guest",
       { collaborationType: CollaborationType.READ, role: WorkspaceRole.GUEST },
@@ -105,7 +108,10 @@ describe("handleTestHttpRequest", () => {
     ],
     [
       "a collaborator with full access",
-      { collaborationType: CollaborationType.FULL_ACCESS },
+      {
+        collaborationType: CollaborationType.FULL_ACCESS,
+        role: WorkspaceRole.GUEST,
+      },
     ],
     ["a workspace member", { role: WorkspaceRole.MEMBER }],
   ])("sends the request for %s", async (_, userAccess) => {
@@ -120,17 +126,16 @@ describe("handleTestHttpRequest", () => {
 
 const isAllowedBy = ({ OR }: Prisma.Prisma.TypebotWhereInput) =>
   !Array.isArray(OR) ||
-  OR.some(({ workspace, collaborators }) => {
-    if (workspace)
-      return (
-        access.role !== undefined &&
-        access.role !== getRefusedValue(workspace.members?.some?.role)
-      );
-    return (
-      access.collaborationType !== undefined &&
-      access.collaborationType !== getRefusedValue(collaborators?.some?.type)
-    );
-  });
+  OR.some(
+    ({ workspace, collaborators }) =>
+      (!workspace ||
+        (access.role !== undefined &&
+          access.role !== getRefusedValue(workspace.members?.some?.role))) &&
+      (!collaborators ||
+        (access.collaborationType !== undefined &&
+          access.collaborationType !==
+            getRefusedValue(collaborators.some?.type))),
+  );
 
 const getRefusedValue = (filter: unknown) =>
   filter && typeof filter === "object" && "not" in filter

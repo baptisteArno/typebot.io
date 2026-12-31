@@ -67,6 +67,7 @@ const workspaceFindFirst = mock(() =>
 const transaction = mock(
   (
     callback: (transactionPrisma: {
+      collaboratorsOnTypebots: { deleteMany: () => Promise<unknown> };
       $queryRaw: () => Promise<unknown>;
       memberInWorkspace: typeof memberInWorkspace;
       workspace: {
@@ -78,6 +79,7 @@ const transaction = mock(
   ) => {
     const result = transactionQueue.then(() =>
       callback({
+        collaboratorsOnTypebots: { deleteMany: async () => ({ count: 0 }) },
         memberInWorkspace,
         workspace: {
           updateMany: workspaceUpdate,

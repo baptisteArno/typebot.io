@@ -53,6 +53,10 @@ export const handleCreateWorkspaceInvitation = async ({
             userId: existingUser.id,
           },
         });
+        // Shares left by an earlier membership must not come back with it.
+        await transaction.collaboratorsOnTypebots.deleteMany({
+          where: { userId: existingUser.id, typebot: { workspaceId } },
+        });
 
         return {
           workspace,

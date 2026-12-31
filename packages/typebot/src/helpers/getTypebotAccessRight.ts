@@ -7,15 +7,13 @@ export const getTypebotAccessRight = (
     workspace: { members: { userId: string; role: WorkspaceRole }[] };
   },
 ): "read" | "write" | "guest" => {
-  const collaborator = typebot.collaborators.find((c) => c.userId === user?.id);
-  const isMemberOfWorkspace = typebot.workspace.members.some(
-    (member) =>
-      member.userId === user?.id && member.role !== WorkspaceRole.GUEST,
-  );
+  const member = typebot.workspace.members.find((m) => m.userId === user?.id);
+  const collaborator =
+    member && typebot.collaborators.find((c) => c.userId === user?.id);
   if (
     collaborator?.type === "WRITE" ||
     collaborator?.type === "FULL_ACCESS" ||
-    isMemberOfWorkspace
+    (member && member.role !== WorkspaceRole.GUEST)
   )
     return "write";
 

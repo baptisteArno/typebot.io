@@ -15,6 +15,7 @@ const makeSession = (whatsApp: boolean, resultId: string | undefined) => ({
       : undefined,
     allowedOrigins: ["https://allowed.example"],
     expiryTimeout: whatsApp ? 14400000 : undefined,
+    isTemplatePreview: !whatsApp && !resultId ? true : undefined,
     typebotsQueue: [
       { resultId, typebot: { id: "test-bot", groups: [], variables: [] } },
     ],
@@ -375,7 +376,7 @@ for (const [version, handler] of [
 }
 
 for (const resultId of ["result", undefined]) {
-  test(`web and preview streaming remains available, resultId=${resultId}`, async () => {
+  test(`web and template preview streaming remains available, resultId=${resultId}`, async () => {
     session = makeSession(false, resultId);
     const response = await getMessageStream({
       sessionId: session.id,

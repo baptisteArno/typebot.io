@@ -48,6 +48,18 @@ describe("isReadTypebotForbidden", () => {
     ).resolves.toBe(false);
   });
 
+  it("forbids a collaborator removed from the workspace", async () => {
+    await expect(
+      isReadTypebotForbidden(
+        {
+          collaborators: [{ userId: "removed-id" }],
+          workspace: { ...activeWorkspace, members: [] },
+        },
+        { id: "removed-id", email: "removed@example.com" },
+      ),
+    ).resolves.toBe(true);
+  });
+
   it("preserves access for non-guest workspace members", async () => {
     await expect(
       isReadTypebotForbidden(

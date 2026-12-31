@@ -19,7 +19,10 @@ const workspace = {
   plan: Plan.FREE,
   isSuspended: false,
   isPastDue: false,
-  members: [{ userId: "owner", role: WorkspaceRole.ADMIN }],
+  members: [
+    { userId: "owner", role: WorkspaceRole.ADMIN },
+    { userId: "collaborator", role: WorkspaceRole.GUEST },
+  ],
 };
 const stored = typebotV6Schema.parse({
   id: "bot",

@@ -8,7 +8,7 @@ const userFindUnique = mock();
 const invitationCreate = mock();
 const invitationDeleteMany = mock();
 const collaboratorsOnTypebotsCreate = mock();
-const memberInWorkspaceUpsert = mock();
+const memberInWorkspaceCreateMany = mock();
 const sendGuestInvitationEmail = mock();
 
 process.env.SKIP_ENV_CHECK = "true";
@@ -33,12 +33,15 @@ mock.module("@typebot.io/emails/transactional/GuestInvitationEmail", () => ({
 const tx = {
   $queryRaw: async () => [{ id: "workspace-id" }],
   workspace: { updateMany: async () => ({ count: 1 }) },
-  collaboratorsOnTypebots: { create: collaboratorsOnTypebotsCreate },
+  collaboratorsOnTypebots: {
+    create: collaboratorsOnTypebotsCreate,
+    deleteMany: async () => ({ count: 0 }),
+  },
   invitation: {
     create: invitationCreate,
     deleteMany: invitationDeleteMany,
   },
-  memberInWorkspace: { upsert: memberInWorkspaceUpsert },
+  memberInWorkspace: { createMany: memberInWorkspaceCreateMany },
   typebot: { findFirst: typebotFindFirst },
   user: { findUnique: userFindUnique },
 };
@@ -116,7 +119,7 @@ describe("handleCreateInvitation", () => {
     invitationCreate.mockReset();
     invitationDeleteMany.mockReset();
     collaboratorsOnTypebotsCreate.mockReset();
-    memberInWorkspaceUpsert.mockReset();
+    memberInWorkspaceCreateMany.mockReset();
     sendGuestInvitationEmail.mockReset();
 
     gentleRateLimit.mockResolvedValue({ success: true });
@@ -127,6 +130,7 @@ describe("handleCreateInvitation", () => {
     );
     userFindUnique.mockResolvedValue(null);
     invitationCreate.mockResolvedValue({});
+    memberInWorkspaceCreateMany.mockResolvedValue({ count: 1 });
     invitationDeleteMany.mockResolvedValue({ count: 1 });
     sendGuestInvitationEmail.mockResolvedValue(undefined);
   });
@@ -179,7 +183,7 @@ describe("handleCreateInvitation", () => {
           expect(collaboratorsOnTypebotsCreate).toHaveBeenCalledWith({
             data: { type: "READ", typebotId: "typebot-id", userId: "guest" },
           });
-          expect(memberInWorkspaceUpsert).toHaveBeenCalledTimes(1);
+          expect(memberInWorkspaceCreateMany).toHaveBeenCalledTimes(1);
           expect(invitationCreate).not.toHaveBeenCalled();
         } else {
           expect(invitationCreate).toHaveBeenCalledWith({
@@ -262,7 +266,7 @@ describe("handleCreateInvitation", () => {
 
 const expectNoAccessGranted = () => {
   expect(collaboratorsOnTypebotsCreate).not.toHaveBeenCalled();
-  expect(memberInWorkspaceUpsert).not.toHaveBeenCalled();
+  expect(memberInWorkspaceCreateMany).not.toHaveBeenCalled();
   expect(invitationCreate).not.toHaveBeenCalled();
   expect(sendGuestInvitationEmail).not.toHaveBeenCalled();
 };

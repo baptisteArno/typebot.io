@@ -1,7 +1,8 @@
 import * as Sentry from "@sentry/nextjs";
 import prisma from "@typebot.io/prisma";
+import { isReadableBy } from "@typebot.io/typebot/helpers/isReadableBy";
 import { z } from "zod";
-import { sessionStateSchema } from "../schemas";
+import { type SessionState, sessionStateSchema } from "../schemas";
 
 type StoredSession = NonNullable<Awaited<ReturnType<typeof findStoredSession>>>;
 
@@ -79,18 +80,38 @@ const parseUsableSession = async (session: StoredSession) => {
     }
     parsedState.workspaceId = bot.workspaceId;
   }
-  // Older Builder previews have neither previewUserId nor a result. Only
-  // a template started by the server can run without a live workspace.
+  // Only a template started by the server can run without a live workspace.
   if (parsedState && !parsedState.isTemplatePreview) {
     const workspace = await prisma.workspace.findUnique({
       where: { id: parsedState.workspaceId },
       select: { isSuspended: true },
     });
     if (!workspace || workspace.isSuspended) return null;
+    if (await isPreviewWithoutAccess(parsedState)) return null;
   }
   Sentry.setUser({ id: parsedState?.typebotsQueue[0].typebot.id });
   return {
     ...session,
     state: parsedState,
   };
+};
+
+// A saved preview runs with the credentials of the workspace, so it stops as
+// soon as the person who started it can't read one of its bots anymore. A linked
+// bot returns to its parent without loading it again. Previews saved before
+// `previewUserId` existed can't be checked, so they have to be started again.
+const isPreviewWithoutAccess = async ({
+  typebotsQueue,
+  previewUserId,
+}: SessionState) => {
+  const isPreview = !typebotsQueue[0]?.resultId;
+  if (!isPreview) return false;
+  if (!previewUserId) return true;
+  const typebotIds = [
+    ...new Set(typebotsQueue.map(({ typebot }) => typebot.id)),
+  ];
+  const readableBotsCount = await prisma.typebot.count({
+    where: { id: { in: typebotIds }, ...isReadableBy(previewUserId) },
+  });
+  return readableBotsCount !== typebotIds.length;
 };

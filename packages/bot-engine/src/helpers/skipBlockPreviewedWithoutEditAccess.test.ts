@@ -3,7 +3,7 @@ import {
   type SessionState,
   sessionStateSchema,
 } from "@typebot.io/chat-session/schemas";
-import { CollaborationType } from "@typebot.io/prisma/enum";
+import { CollaborationType, WorkspaceRole } from "@typebot.io/prisma/enum";
 import { SessionStore } from "@typebot.io/runtime-session-store";
 
 let storedState: SessionState | undefined;
@@ -16,9 +16,18 @@ mock.module("@typebot.io/prisma", () => ({
         collaborators: [
           { userId: "reader", type: CollaborationType.READ },
           { userId: "editor", type: CollaborationType.WRITE },
+          { userId: "removed", type: CollaborationType.WRITE },
         ],
-        workspace: { isSuspended: false, isPastDue: false, members: [] },
+        workspace: {
+          isSuspended: false,
+          isPastDue: false,
+          members: [
+            { userId: "reader", role: WorkspaceRole.GUEST },
+            { userId: "editor", role: WorkspaceRole.GUEST },
+          ],
+        },
       }),
+      count: async () => 1,
     },
     workspace: { findUnique: async () => ({ isSuspended: false }) },
     chatSession: {
@@ -211,6 +220,7 @@ it.each(
 it.each([
   ["a reader", "reader"],
   ["someone who lost access to the bot", "former"],
+  ["someone removed from the workspace", "removed"],
   ["a session without identity", undefined],
 ])("skips the scripts in the preview of %s", async (_, previewUserId) => {
   for (const isExecutedOnClient of [true, false])

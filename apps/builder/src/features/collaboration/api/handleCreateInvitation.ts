@@ -77,6 +77,18 @@ export const handleCreateInvitation = async ({
       });
 
     if (existingUser) {
+      const { count: joinedMembersCount } =
+        await tx.memberInWorkspace.createMany({
+          data: [
+            { role: WorkspaceRole.GUEST, userId: existingUser.id, workspaceId },
+          ],
+          skipDuplicates: true,
+        });
+      // Shares left by an earlier membership must not come back with it.
+      if (joinedMembersCount)
+        await tx.collaboratorsOnTypebots.deleteMany({
+          where: { userId: existingUser.id, typebot: { workspaceId } },
+        });
       try {
         await tx.collaboratorsOnTypebots.create({
           data: {
@@ -93,21 +105,6 @@ export const handleCreateInvitation = async ({
         }
         throw error;
       }
-
-      await tx.memberInWorkspace.upsert({
-        where: {
-          userId_workspaceId: {
-            userId: existingUser.id,
-            workspaceId: typebot.workspaceId,
-          },
-        },
-        create: {
-          role: WorkspaceRole.GUEST,
-          userId: existingUser.id,
-          workspaceId: typebot.workspaceId,
-        },
-        update: {},
-      });
     } else {
       await tx.invitation.create({
         data: { email: email.toLowerCase().trim(), type, typebotId },

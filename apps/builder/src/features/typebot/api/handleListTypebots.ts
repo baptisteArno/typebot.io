@@ -1,6 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import prisma from "@typebot.io/prisma";
 import { getTypebotAccessRight } from "@typebot.io/typebot/helpers/getTypebotAccessRight";
+import { isReadableBy } from "@typebot.io/typebot/helpers/isReadableBy";
 import type { User } from "@typebot.io/user/schemas";
 import { z } from "zod";
 import { getUserModeInWorkspace } from "@/features/workspace/helpers/getUserRoleInWorkspace";
@@ -45,8 +46,7 @@ export const handleListTypebots = async ({
             ? null
             : folderId,
       workspaceId,
-      collaborators:
-        userRole === "guest" ? { some: { userId: user.id } } : undefined,
+      ...(userRole === "guest" ? isReadableBy(user.id) : {}),
     },
     orderBy: { createdAt: "desc" },
     select: {

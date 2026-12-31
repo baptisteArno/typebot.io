@@ -176,6 +176,10 @@ describe("results of a publicly shared bot", () => {
         "a workspace guest who is not a collaborator",
         { members: [{ userId: user.id, role: WorkspaceRole.GUEST }] },
       ],
+      [
+        "a collaborator removed from the workspace",
+        { collaborators: [{ userId: user.id, type: CollaborationType.WRITE }] },
+      ],
     ])(`refuses ${name} to %s`, async (_, access) => {
       findTypebot.mockResolvedValue(publiclySharedTypebot(access));
 
@@ -198,6 +202,7 @@ describe("results of a publicly shared bot", () => {
         "a read-only collaborator",
         {
           collaborators: [{ userId: user.id, type: CollaborationType.READ }],
+          members: [{ userId: user.id, role: WorkspaceRole.GUEST }],
         },
       ],
       [
@@ -230,11 +235,6 @@ describe("the chat session ID of a result", () => {
     [
       "a read-only collaborator",
       user,
-      { collaborators: [{ userId: user.id, type: CollaborationType.READ }] },
-    ],
-    [
-      "a read-only collaborator who is a workspace guest",
-      user,
       {
         collaborators: [{ userId: user.id, type: CollaborationType.READ }],
         members: [{ userId: user.id, role: WorkspaceRole.GUEST }],
@@ -250,7 +250,10 @@ describe("the chat session ID of a result", () => {
   it.each([
     [
       "a collaborator with write access",
-      { collaborators: [{ userId: user.id, type: CollaborationType.WRITE }] },
+      {
+        collaborators: [{ userId: user.id, type: CollaborationType.WRITE }],
+        members: [{ userId: user.id, role: WorkspaceRole.GUEST }],
+      },
     ],
     [
       "a collaborator with full access",
@@ -258,6 +261,7 @@ describe("the chat session ID of a result", () => {
         collaborators: [
           { userId: user.id, type: CollaborationType.FULL_ACCESS },
         ],
+        members: [{ userId: user.id, role: WorkspaceRole.GUEST }],
       },
     ],
     [
