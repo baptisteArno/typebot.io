@@ -13,6 +13,7 @@ export const isWritableBy = (userId: string) =>
         collaborators: {
           some: { userId, type: { not: CollaborationType.READ } },
         },
+        workspace: { members: { some: { userId } } },
       },
     ],
   }) satisfies Prisma.Prisma.TypebotWhereInput;

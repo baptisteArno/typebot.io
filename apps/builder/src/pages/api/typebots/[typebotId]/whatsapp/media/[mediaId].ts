@@ -6,10 +6,10 @@ import {
   notFound,
 } from "@typebot.io/lib/api/utils";
 import prisma from "@typebot.io/prisma";
+import { isReadTypebotForbidden } from "@typebot.io/typebot/helpers/isReadTypebotForbidden";
 import { downloadMedia } from "@typebot.io/whatsapp/downloadMedia";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getAuthenticatedUser } from "@/features/auth/helpers/getAuthenticatedUser";
-import { isReadWorkspaceFobidden } from "@/features/workspace/helpers/isReadWorkspaceFobidden";
 
 const handler = async (req: NextApiRequest, res: NextApiResponse) => {
   if (req.method === "GET") {
@@ -24,8 +24,11 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       },
       select: {
         whatsAppCredentialsId: true,
+        collaborators: { select: { userId: true } },
         workspace: {
           select: {
+            isSuspended: true,
+            isPastDue: true,
             credentials: {
               where: {
                 type: "whatsApp",
@@ -34,6 +37,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
             members: {
               select: {
                 userId: true,
+                role: true,
               },
             },
           },
@@ -41,10 +45,8 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       },
     });
 
-    if (!typebot?.workspace || isReadWorkspaceFobidden(typebot.workspace, user))
-      return notFound(res, "Workspace not found");
-
-    if (!typebot) return notFound(res, "Typebot not found");
+    if (!typebot || (await isReadTypebotForbidden(typebot, user)))
+      return notFound(res, "Typebot not found");
 
     const mediaIdWithExtension = req.query.mediaId as string;
     const mediaId = mediaIdWithExtension.split(".")[0];
@@ -67,7 +69,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
     });
 
     res.setHeader("Content-Type", mimeType);
-    res.setHeader("Cache-Control", "public, max-age=86400");
+    res.setHeader("Cache-Control", "private, no-store");
 
     return res.send(file);
   }

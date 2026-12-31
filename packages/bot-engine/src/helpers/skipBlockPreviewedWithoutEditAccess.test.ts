@@ -15,7 +15,7 @@ const { findTypebot, findSession } = vi.hoisted(() => ({
 vi.mock("isolated-vm", () => ({ default: {}, Isolate: class {} }));
 vi.mock("@typebot.io/prisma", () => ({
   default: {
-    typebot: { findUnique: findTypebot },
+    typebot: { findUnique: findTypebot, count: async () => 1 },
     workspace: { findUnique: async () => ({ isSuspended: false }) },
     chatSession: { findUnique: findSession },
   },
@@ -32,7 +32,10 @@ const editableBy = (userId: string) => ({
   workspace: { isSuspended: false, isPastDue: false },
   OR: [
     { workspace: { members: { some: { userId, role: { not: "GUEST" } } } } },
-    { collaborators: { some: { userId, type: { not: "READ" } } } },
+    {
+      collaborators: { some: { userId, type: { not: "READ" } } },
+      workspace: { members: { some: { userId } } },
+    },
   ],
 });
 findTypebot.mockImplementation(async ({ where }) =>

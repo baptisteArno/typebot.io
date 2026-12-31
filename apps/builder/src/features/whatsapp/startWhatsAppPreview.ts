@@ -69,6 +69,7 @@ export const startWhatsAppPreview = authenticatedProcedure
             members: {
               select: {
                 userId: true,
+                role: true,
               },
             },
           },

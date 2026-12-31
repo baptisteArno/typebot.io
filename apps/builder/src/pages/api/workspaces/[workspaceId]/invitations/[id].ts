@@ -9,15 +9,16 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
   const user = await getAuthenticatedUser(req, res);
   if (!user) return notAuthenticated(res);
   if (req.method === "PATCH") {
-    const data = req.body as Omit<Prisma.WorkspaceInvitation, "createdAt">;
+    const id = req.query.id as string;
+    const { email, type } = req.body as Partial<Prisma.WorkspaceInvitation>;
     const invitation = await prisma.workspaceInvitation.updateMany({
       where: {
-        id: data.id,
+        id,
         workspace: {
           members: { some: { userId: user.id, role: WorkspaceRole.ADMIN } },
         },
       },
-      data,
+      data: { email, type },
     });
     return res.send({ invitation });
   }

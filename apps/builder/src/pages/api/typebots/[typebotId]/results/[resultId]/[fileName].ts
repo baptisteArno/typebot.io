@@ -40,6 +40,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
             members: {
               select: {
                 userId: true,
+                role: true,
               },
             },
           },

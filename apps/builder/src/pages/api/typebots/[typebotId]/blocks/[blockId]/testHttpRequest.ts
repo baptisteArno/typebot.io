@@ -7,9 +7,12 @@ import {
 } from "@typebot.io/bot-engine/blocks/integrations/httpRequest/executeHttpRequestBlock";
 import { parseSampleResult } from "@typebot.io/bot-engine/blocks/integrations/httpRequest/parseSampleResult";
 import { fetchLinkedChildTypebots } from "@typebot.io/bot-engine/blocks/logic/typebotLink/fetchLinkedChildTypebots";
-import { saveLog } from "@typebot.io/bot-engine/logs/saveLog";
 import { getBlockById } from "@typebot.io/groups/helpers/getBlockById";
-import { methodNotAllowed, notFound } from "@typebot.io/lib/api/utils";
+import {
+  methodNotAllowed,
+  notAuthenticated,
+  notFound,
+} from "@typebot.io/lib/api/utils";
 import { byId } from "@typebot.io/lib/utils";
 import prisma from "@typebot.io/prisma";
 import type { AnswerInSessionState } from "@typebot.io/results/schemas/answers";
@@ -21,20 +24,21 @@ import type { Typebot } from "@typebot.io/typebot/schemas/typebot";
 import type { Variable } from "@typebot.io/variables/schemas";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getAuthenticatedUser } from "@/features/auth/helpers/getAuthenticatedUser";
+import { canWriteTypebots } from "@/helpers/databaseRules";
 
 const handler = async (req: NextApiRequest, res: NextApiResponse) => {
   if (req.method === "POST") {
     const user = await getAuthenticatedUser(req, res);
+    if (!user) return notAuthenticated(res);
     const typebotId = req.query.typebotId as string;
     const blockId = req.query.blockId as string;
-    const resultId = req.query.resultId as string | undefined;
     const { variables } = (
       typeof req.body === "string" ? JSON.parse(req.body) : req.body
     ) as {
       variables: Variable[];
     };
-    const typebot = (await prisma.typebot.findUnique({
-      where: { id: typebotId },
+    const typebot = (await prisma.typebot.findFirst({
+      where: canWriteTypebots(typebotId, user),
       include: { webhooks: true },
     })) as unknown as (Typebot & { webhooks: HttpRequest[] }) | null;
     if (!typebot) return notFound(res);
@@ -58,7 +62,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
     const linkedTypebots = await fetchLinkedChildTypebots({
       isPreview: !("typebotId" in typebot),
       typebots: [typebot],
-      userId: user?.id,
+      userId: user.id,
     })([]);
 
     const answers = arrayify(
@@ -95,21 +99,9 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
         data: { message: `Couldn't parse webhook attributes` },
       });
 
-    const { response, logs } = await executeHttpRequest(parsedWebhook, {
+    const { response } = await executeHttpRequest(parsedWebhook, {
       timeout: block.options?.timeout,
     });
-
-    if (resultId)
-      await Promise.all(
-        logs?.map((log) =>
-          saveLog({
-            message: log.description,
-            details: log.details,
-            status: log.status as "error" | "success" | "info",
-            resultId,
-          }),
-        ) ?? [],
-      );
 
     return res.status(200).send(response);
   }

@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import prisma from "@typebot.io/prisma";
 import { getTypebotAccessRight } from "@typebot.io/typebot/helpers/getTypebotAccessRight";
+import { isReadableBy } from "@typebot.io/typebot/helpers/isReadableBy";
 import { typebotV5Schema } from "@typebot.io/typebot/schemas/typebot";
 import { z } from "@typebot.io/zod";
 import { getUserModeInWorkspace } from "@/features/workspace/helpers/getUserRoleInWorkspace";
@@ -72,8 +73,7 @@ export const listTypebots = authenticatedProcedure
               ? null
               : folderId,
         workspaceId,
-        collaborators:
-          userRole === "guest" ? { some: { userId: user.id } } : undefined,
+        ...(userRole === "guest" ? isReadableBy(user.id) : {}),
       },
       orderBy: { createdAt: "desc" },
       select: {
