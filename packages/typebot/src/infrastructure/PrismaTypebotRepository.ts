@@ -1,8 +1,9 @@
 import { PrismaService } from "@typebot.io/prisma/effect";
-import { WorkspaceRole } from "@typebot.io/prisma/enum";
 import type { TypebotId, UserId } from "@typebot.io/shared-core/domain";
 import { Effect, Layer } from "effect";
 import { TypebotRepo } from "../application/TypebotRepo";
+import { isReadableBy } from "../helpers/isReadableBy";
+import { isWritableBy } from "../helpers/isWritableBy";
 
 export const PrismaTypebotRepository = Layer.effect(
   TypebotRepo,
@@ -15,16 +16,7 @@ export const PrismaTypebotRepository = Layer.effect(
           .findFirst({
             where: {
               id: typebotId,
-              OR: [
-                {
-                  workspace: {
-                    members: {
-                      some: { userId, role: { not: WorkspaceRole.GUEST } },
-                    },
-                  },
-                },
-                { collaborators: { some: { userId } } },
-              ],
+              ...isReadableBy(userId),
             },
             select: { id: true },
           })
@@ -41,23 +33,7 @@ export const PrismaTypebotRepository = Layer.effect(
         .findFirst({
           where: {
             id: typebotId,
-            OR: [
-              {
-                workspace: {
-                  members: {
-                    some: { userId, role: { not: WorkspaceRole.GUEST } },
-                  },
-                },
-              },
-              {
-                collaborators: {
-                  some: {
-                    userId,
-                    type: { in: ["WRITE", "FULL_ACCESS"] },
-                  },
-                },
-              },
-            ],
+            ...isWritableBy(userId),
           },
           select: { id: true },
         })

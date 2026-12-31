@@ -1,12 +1,10 @@
 import { env } from "@typebot.io/env";
 import { forbidden } from "@typebot.io/lib/api/utils";
 import prisma from "@typebot.io/prisma";
-import {
-  CollaborationType,
-  Plan,
-  WorkspaceRole,
-} from "@typebot.io/prisma/enum";
+import { Plan, WorkspaceRole } from "@typebot.io/prisma/enum";
 import type { Prisma } from "@typebot.io/prisma/types";
+import { isReadableBy } from "@typebot.io/typebot/helpers/isReadableBy";
+import { isWritableBy } from "@typebot.io/typebot/helpers/isWritableBy";
 import type { User } from "@typebot.io/user/schemas";
 import type { NextApiResponse } from "next";
 
@@ -15,20 +13,7 @@ export const canWriteTypebots = (
   user: Pick<Prisma.User, "email" | "id">,
 ): Prisma.Prisma.TypebotWhereInput => ({
   id: typeof typebotIds === "string" ? typebotIds : { in: typebotIds },
-  OR: [
-    {
-      workspace: {
-        members: {
-          some: { userId: user.id, role: { not: WorkspaceRole.GUEST } },
-        },
-      },
-    },
-    {
-      collaborators: {
-        some: { userId: user.id, type: { not: CollaborationType.READ } },
-      },
-    },
-  ],
+  ...isWritableBy(user.id),
 });
 
 export const canReadTypebots = (
@@ -36,19 +21,9 @@ export const canReadTypebots = (
   user: Pick<Prisma.User, "email" | "id">,
 ): Prisma.Prisma.TypebotWhereInput => ({
   id: typeof typebotIds === "string" ? typebotIds : { in: typebotIds },
-  OR:
-    user.email && env.ADMIN_EMAIL?.includes(user.email)
-      ? undefined
-      : [
-          {
-            workspace: {
-              members: {
-                some: { userId: user.id, role: { not: WorkspaceRole.GUEST } },
-              },
-            },
-          },
-          { collaborators: { some: { userId: user.id } } },
-        ],
+  ...(user.email && env.ADMIN_EMAIL?.includes(user.email)
+    ? {}
+    : isReadableBy(user.id)),
 });
 
 export const canEditGuests = (user: Pick<User, "id">, typebotId: string) => ({

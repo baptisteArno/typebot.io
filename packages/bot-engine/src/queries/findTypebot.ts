@@ -1,5 +1,5 @@
 import prisma from "@typebot.io/prisma";
-import { WorkspaceRole } from "@typebot.io/prisma/enum";
+import { isReadableBy } from "@typebot.io/typebot/helpers/isReadableBy";
 
 type Props = {
   id: string;
@@ -10,16 +10,7 @@ export const findTypebot = ({ id, userId }: Props) =>
   prisma.typebot.findFirst({
     where: {
       id,
-      OR: [
-        {
-          workspace: {
-            members: {
-              some: { userId, role: { not: WorkspaceRole.GUEST } },
-            },
-          },
-        },
-        { collaborators: { some: { userId } } },
-      ],
+      ...isReadableBy(userId),
     },
     select: {
       version: true,

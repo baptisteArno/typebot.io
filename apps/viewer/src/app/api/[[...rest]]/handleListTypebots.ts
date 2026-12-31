@@ -1,5 +1,5 @@
 import prisma from "@typebot.io/prisma";
-import { WorkspaceRole } from "@typebot.io/prisma/enum";
+import { isReadableBy } from "@typebot.io/typebot/helpers/isReadableBy";
 import type { User } from "@typebot.io/user/schemas";
 
 export const handleListTypebots = async ({
@@ -9,19 +9,7 @@ export const handleListTypebots = async ({
 }) => {
   const typebots = await prisma.typebot.findMany({
     where: {
-      OR: [
-        {
-          workspace: {
-            members: {
-              some: {
-                userId: user.id,
-                role: { not: WorkspaceRole.GUEST },
-              },
-            },
-          },
-        },
-        { collaborators: { some: { userId: user.id } } },
-      ],
+      ...isReadableBy(user.id),
       isArchived: { not: true },
     },
     select: {

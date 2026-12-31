@@ -1,5 +1,5 @@
 import prisma from "@typebot.io/prisma";
-import { WorkspaceRole } from "@typebot.io/prisma/enum";
+import { isReadableBy } from "@typebot.io/typebot/helpers/isReadableBy";
 
 type Props = {
   isPreview?: boolean;
@@ -20,16 +20,7 @@ export const fetchLinkedTypebots = async ({
   return prisma.typebot.findMany({
     where: {
       id: { in: typebotIds },
-      OR: [
-        {
-          workspace: {
-            members: {
-              some: { userId, role: { not: WorkspaceRole.GUEST } },
-            },
-          },
-        },
-        { collaborators: { some: { userId } } },
-      ],
+      ...isReadableBy(userId),
     },
   });
 };
