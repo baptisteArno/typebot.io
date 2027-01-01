@@ -13,9 +13,11 @@ export const evaluateSetVariableExpression = async (
   {
     variables,
     sessionStore,
+    isFetchDisabled,
   }: {
     variables: Variable[];
     sessionStore: SessionStore;
+    isFetchDisabled?: boolean;
   },
 ): Promise<{
   value: unknown;
@@ -40,6 +42,7 @@ export const evaluateSetVariableExpression = async (
     body: injectReturnKeywordIfNeeded(expression.code),
     variables,
     sessionStore,
+    isFetchDisabled,
   });
   if (error) {
     return {

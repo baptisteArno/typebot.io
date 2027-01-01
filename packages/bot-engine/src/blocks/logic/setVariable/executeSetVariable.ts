@@ -23,6 +23,7 @@ import {
   computeResultTranscript,
   parseTranscriptMessageText,
 } from "../../../computeResultTranscript";
+import { isPreviewedWithoutEditAccess } from "../../../helpers/isPreviewedWithoutEditAccess";
 import type { ExecuteLogicResponse } from "../../../types";
 import { updateVariablesInSession } from "../../../updateVariablesInSession";
 import { parseScriptToExecuteClientSideAction } from "../script/executeScript";
@@ -57,11 +58,16 @@ export const executeSetVariable = async (
   const isCode =
     (!block.options.type || block.options.type === "Custom") &&
     (block.options.isCode ?? defaultSetVariableOptions.isCode);
+  const isCustomCodeRestricted =
+    (!block.options.type || block.options.type === "Custom") &&
+    expressionToEvaluate !== null &&
+    (await isPreviewedWithoutEditAccess(state));
   if (
     expressionToEvaluate &&
     expressionToEvaluate.type === "code" &&
     !state.whatsApp &&
-    (block.options.isExecutedOnClient ||
+    // Only the server can keep custom code from sending requests
+    ((block.options.isExecutedOnClient && !isCustomCodeRestricted) ||
       block.options.type === "Moment of the day" ||
       block.options.type === "Device type")
   ) {
@@ -95,13 +101,16 @@ export const executeSetVariable = async (
       ? await evaluateSetVariableExpression(expressionToEvaluate, {
           variables,
           sessionStore,
+          isFetchDisabled: isCustomCodeRestricted,
         })
       : undefined) ?? {};
   const existingVariable = variables.find(byId(block.options.variableId));
   if (!existingVariable) return { outgoingEdgeId: block.outgoingEdgeId };
+  const hasRestrictedCodeFailed =
+    isCode && isCustomCodeRestricted && error !== undefined;
   const newVariable = {
     ...existingVariable,
-    value,
+    value: hasRestrictedCodeFailed ? null : value,
   };
   const saveInErrorVariable =
     (block.options.type === "Custom" || !block.options.type) &&
@@ -137,7 +146,19 @@ export const executeSetVariable = async (
     outgoingEdgeId: block.outgoingEdgeId,
     newSessionState: updatedState,
     newSetVariableHistory,
-    logs: error && isCode ? [error] : undefined,
+    logs: hasRestrictedCodeFailed
+      ? [
+          {
+            status: "info",
+            context: block.type,
+            description:
+              "Its code failed. Requests and browser features are off when you preview a bot you can't edit",
+            details: error.description,
+          },
+        ]
+      : error && isCode
+        ? [error]
+        : undefined,
   };
 };
 

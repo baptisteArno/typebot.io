@@ -23,6 +23,8 @@ type Props = {
    * property names, which AI functions rely on.
    */
   variablesInjectedAs?: "ids" | "values";
+  /** `fetch` sends nothing and fails. */
+  isFetchDisabled?: boolean;
 };
 
 export const executeFunction = async ({
@@ -31,6 +33,7 @@ export const executeFunction = async ({
   sessionStore,
   args: initialArgs,
   variablesInjectedAs = "ids",
+  isFetchDisabled = false,
 }: Props) => {
   const parsedBody =
     variablesInjectedAs === "values"
@@ -81,6 +84,17 @@ export const executeFunction = async ({
       }),
     ],
   );
+
+  // Built in the isolate: a rejection from the host that the code doesn't await
+  // breaks the next context.
+  if (isFetchDisabled)
+    context.evalClosure(
+      `globalThis.fetch = () => {
+        const response = Promise.reject(new Error("Requests are disabled"));
+        response.catch(() => {});
+        return response;
+      }`,
+    );
 
   args.forEach(({ id, value }) => {
     jail.setSync(id, parseTransferrableValue(value));

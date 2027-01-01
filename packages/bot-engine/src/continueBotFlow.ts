@@ -41,6 +41,7 @@ import { executeInvalidReplyEvent } from "./events/executeInvalidReplyEvent";
 import { executeReplyEvent } from "./events/executeReplyEvent";
 import { formatInputForChatResponse } from "./formatInputForChatResponse";
 import { getReplyOutgoingEdge } from "./getReplyOutgoingEdge";
+import { isPreviewedWithoutEditAccess } from "./helpers/isPreviewedWithoutEditAccess";
 import { saveAnswer } from "./queries/saveAnswer";
 import { resetSessionState } from "./resetSessionState";
 import { startBotFlow } from "./startBotFlow";
@@ -86,7 +87,13 @@ export const continueBotFlow = async (
     state.typebotsQueue[0].typebot.groups,
   ).block;
 
-  if (
+  const isPaymentSkipped =
+    currentBlock?.type === InputBlockType.PAYMENT &&
+    (await isPreviewedWithoutEditAccess(state));
+
+  if (isPaymentSkipped)
+    newSessionState = { ...state, pendingPayment: undefined };
+  else if (
     currentBlock?.type === InputBlockType.PAYMENT &&
     state.pendingPayment?.blockId !== currentBlock.id
   )
@@ -144,6 +151,7 @@ export const continueBotFlow = async (
 
     if (
       block.type === InputBlockType.PAYMENT &&
+      !isPaymentSkipped &&
       parsedReplyResult.status === "success"
     ) {
       const verifiedPayment = await verifyPaymentReply(parsedReplyResult, {
