@@ -3,6 +3,7 @@ import { IntegrationBlockType } from "@typebot.io/blocks-integrations/constants"
 import type { ChatCompletionOpenAIOptions } from "@typebot.io/blocks-integrations/openai/schema";
 import { getOpenAIChatCompletionStream } from "@typebot.io/bot-engine/apiHandlers/legacy/getOpenAIChatCompletionStream";
 import { parseForgedBlockOptions } from "@typebot.io/bot-engine/forge/parseForgedBlockOptions";
+import { isPreviewedWithoutEditAccess } from "@typebot.io/bot-engine/helpers/isPreviewedWithoutEditAccess";
 import { getSession } from "@typebot.io/chat-session/queries/getSession";
 import { decrypt } from "@typebot.io/credentials/decrypt";
 import { getCredentials } from "@typebot.io/credentials/getCredentials";
@@ -72,6 +73,14 @@ export async function POST(req: Request) {
     return NextResponse.json(
       { message: "Current block does not have options" },
       { status: 400, headers: responseHeaders },
+    );
+
+  if (await isPreviewedWithoutEditAccess(state))
+    return NextResponse.json(
+      {
+        message: "This block is skipped when you preview a bot you can't edit",
+      },
+      { status: 403, headers: responseHeaders },
     );
 
   const sessionStore = getSessionStore(sessionId);

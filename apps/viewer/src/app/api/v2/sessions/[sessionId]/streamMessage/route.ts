@@ -35,7 +35,8 @@ export async function POST(
   if (!stream)
     return NextResponse.json(
       { message, status, details, context },
-      { headers: responseHeaders },
+      // Embeds send the request again on a 500, so other errors keep a 200
+      { status: status === 403 ? 403 : 200, headers: responseHeaders },
     );
   return new Response(stream, {
     headers: responseHeaders,

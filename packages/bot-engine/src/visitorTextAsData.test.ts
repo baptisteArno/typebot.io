@@ -375,6 +375,7 @@ const buildState = (
     currentBlockId: "chat",
     typebotsQueue: [
       {
+        resultId: "result",
         answers: [],
         typebot: {
           id: "bot",
