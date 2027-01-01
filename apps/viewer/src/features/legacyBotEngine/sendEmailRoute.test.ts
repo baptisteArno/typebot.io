@@ -336,6 +336,7 @@ it.each([
   ["{{Name}} <owner@example.org>", "<else@example.com> <owner@example.org>"],
   ["{{Name}} <owner@example.org>", "G: else@example.com; <owner@example.org>"],
   ["order-{{Order}}@example.org", "order-,else@example.com,a@example.org"],
+  ["{{User}}@example.org", "jane@example.org, joe@example.org"],
 ])(
   "doesn't add recipients through a variable of %s",
   async (template, recipient) => {

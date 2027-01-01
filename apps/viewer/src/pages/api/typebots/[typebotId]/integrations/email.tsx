@@ -252,20 +252,28 @@ const isEmailOfBlock = (
     );
   });
 
+const wholeVariable = "{{variable}}";
+
 // Nodemailer reads each text as a list, so a variable next to a saved address
-// could add other ones.
+// could add other ones. Only a whole variable may hold several addresses.
 const isAddressFilledFromTemplate = (value: string, template: string) => {
   const savedAddresses = addressparser(
-    template.replace(/\{\{.*?\}\}/g, "{{variable}}"),
+    template.replace(/\{\{.*?\}\}/g, wholeVariable),
     { flatten: true },
   ).map(({ address, name }) => address || name);
   return (
     isFilledFromTemplate(value, template) &&
     addressparser(value, { flatten: true })
       .filter(({ address }) => address)
-      .every(({ address }) =>
-        savedAddresses.some((saved) => isFilledFromTemplate(address, saved)),
-      )
+      .every(({ address }) => {
+        const index = savedAddresses.findIndex((saved) =>
+          isFilledFromTemplate(address, saved),
+        );
+        if (index === -1) return false;
+        if (savedAddresses[index] !== wholeVariable)
+          savedAddresses.splice(index, 1);
+        return true;
+      })
   );
 };
 
