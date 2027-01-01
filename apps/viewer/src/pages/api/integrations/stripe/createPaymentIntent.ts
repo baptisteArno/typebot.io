@@ -44,7 +44,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
   await cors(req, res);
   if (req.method === "POST") {
     const {
-      inputOptions: requestedOptions,
+      inputOptions: sentOptions,
       isPreview,
       variables,
     } = (typeof req.body === "string" ? JSON.parse(req.body) : req.body) as {
@@ -52,13 +52,13 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       isPreview: boolean;
       variables: Variable[];
     };
-    if (!requestedOptions?.credentialsId) return forbidden(res);
+    if (!sentOptions?.credentialsId) return forbidden(res);
     const credentials = await prisma.credentials.findUnique({
-      where: { id: requestedOptions.credentialsId },
+      where: { id: sentOptions.credentialsId },
     });
     if (credentials?.type !== "stripe") return forbidden(res);
     const inputOptions = await findPublishedPaymentOptions(
-      requestedOptions,
+      sentOptions,
       credentials.workspaceId,
     );
     if (!inputOptions)

@@ -1,36 +1,35 @@
-import type { Block } from "@typebot.io/blocks-core/schemas/schema";
 import { InputBlockType } from "@typebot.io/blocks-inputs/constants";
 import type { PaymentInputBlock } from "@typebot.io/blocks-inputs/payment/schema";
+import type { Group } from "@typebot.io/groups/schemas";
 import prisma from "@typebot.io/prisma";
-import type { PublicTypebot } from "@typebot.io/typebot/schemas/publicTypebot";
 import { isPublishedWithoutVersion } from "./findPublishedBotWithoutVersion";
 
-/**
- * The first engine sends the options of its payment block without naming its
- * bot, so look for that block in the bots of the workspace that gets paid.
- */
+type PaymentOptions = NonNullable<PaymentInputBlock["options"]>;
+
+// The first bot engine sends the options of its payment block without the ID of
+// the bot. They must be the ones of a bot it still runs, in the workspace that
+// owns the Stripe account.
 export const findPublishedPaymentOptions = async (
-  requestedOptions: NonNullable<PaymentInputBlock["options"]>,
+  sentOptions: PaymentOptions,
   workspaceId: string,
-) => {
-  const publishedBots = (await prisma.publicTypebot.findMany({
+): Promise<PaymentOptions | undefined> => {
+  const publishedBots = await prisma.publicTypebot.findMany({
     where: {
       ...isPublishedWithoutVersion,
       typebot: { ...isPublishedWithoutVersion.typebot, workspaceId },
     },
     select: { groups: true },
-  })) as unknown as Pick<PublicTypebot, "groups">[];
-  return publishedBots
-    .flatMap<Block>(({ groups }) =>
-      groups.flatMap<Block>(({ blocks }) => blocks),
-    )
-    .filter((block) => block.type === InputBlockType.PAYMENT)
-    .find(
-      ({ options }) =>
-        options?.credentialsId === requestedOptions.credentialsId &&
-        options?.amount === requestedOptions.amount &&
-        options?.currency === requestedOptions.currency &&
-        options?.additionalInformation?.email ===
-          requestedOptions.additionalInformation?.email,
-    )?.options;
+  });
+  for (const { groups } of publishedBots as unknown as { groups: Group[] }[])
+    for (const { blocks } of groups)
+      for (const block of blocks)
+        if (
+          block.type === InputBlockType.PAYMENT &&
+          block.options?.credentialsId === sentOptions.credentialsId &&
+          block.options?.amount === sentOptions.amount &&
+          block.options?.currency === sentOptions.currency &&
+          block.options?.additionalInformation?.email ===
+            sentOptions.additionalInformation?.email
+        )
+          return block.options;
 };

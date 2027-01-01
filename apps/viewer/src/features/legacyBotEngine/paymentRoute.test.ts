@@ -1,69 +1,98 @@
 import { beforeEach, expect, it, mock } from "bun:test";
 import type { NextApiRequest, NextApiResponse } from "next";
 
-const savedOptions = {
-  provider: "Stripe",
+const options = {
   credentialsId: "stripe",
-  amount: "{{Total}}",
+  amount: "{{Price}}",
   currency: "EUR",
   additionalInformation: { email: "{{Email}}" },
 };
+const variables = [
+  { id: "price", name: "Price", value: "12.5" },
+  { id: "email", name: "Email", value: "john@example.org" },
+];
 
-let publishedBots: {
-  workspaceId: string;
+let publishedBot: {
   version: string | null;
-  options: object;
-}[];
-let payments: object[];
+  workspaceId: string;
+  isArchived: boolean;
+  isClosed: boolean;
+  isSuspended: boolean;
+};
+let credentialsType: string;
 let stripeError: object | undefined;
+let paymentIntents: { key: string; params: object }[] = [];
 
-mock.module("isolated-vm", () => ({
-  default: {},
-  Isolate: class {},
-  Reference: class {},
-}));
+mock.module("isolated-vm", () => ({ default: {}, Isolate: class {} }));
 mock.module("@typebot.io/env", () => ({ env: {} }));
+mock.module("stripe", () => ({
+  default: class {
+    constructor(private key: string) {}
+    paymentIntents = {
+      create: async (params: object) => {
+        if (stripeError) throw stripeError;
+        paymentIntents.push({ key: this.key, params });
+        return { client_secret: "client-secret" };
+      },
+    };
+  },
+}));
+mock.module("@typebot.io/credentials/decrypt", () => ({
+  decrypt: async () => ({
+    live: { secretKey: "live-key", publicKey: "live-public-key" },
+    test: { secretKey: "test-key", publicKey: "test-public-key" },
+  }),
+}));
 mock.module("@typebot.io/prisma", () => ({
   default: {
     credentials: {
       findUnique: async ({ where }: { where: { id: string } }) =>
-        ({
-          stripe: { type: "stripe", workspaceId: "workspace" },
-          smtp: { type: "smtp", workspaceId: "workspace" },
-        })[where.id] ?? null,
+        ["stripe", "unused-stripe"].includes(where.id)
+          ? {
+              type: credentialsType,
+              workspaceId: "workspace",
+              data: "encrypted",
+              iv: "iv",
+            }
+          : null,
     },
     publicTypebot: {
       findMany: async ({
         where,
       }: {
-        where: { version: null; typebot: { workspaceId: string } };
+        where: {
+          version: null;
+          typebot: {
+            workspaceId: string;
+            isArchived: boolean;
+            isClosed: boolean;
+            workspace: { isSuspended: boolean };
+          };
+        };
       }) =>
-        publishedBots
-          .filter(
-            ({ workspaceId, version }) =>
-              workspaceId === where.typebot.workspaceId &&
-              version === where.version,
-          )
-          .map(({ options }) => ({
-            groups: [{ blocks: [{ type: "payment input", options }] }],
-          })),
+        publishedBot.version === where.version &&
+        publishedBot.workspaceId === where.typebot.workspaceId &&
+        publishedBot.isArchived === where.typebot.isArchived &&
+        publishedBot.isClosed === where.typebot.isClosed &&
+        publishedBot.isSuspended === where.typebot.workspace.isSuspended
+          ? [
+              {
+                groups: [
+                  { blocks: [{ type: "text" }] },
+                  {
+                    blocks: [
+                      {
+                        type: "payment input",
+                        options: { ...options, amount: "5" },
+                      },
+                      { type: "payment input", options },
+                    ],
+                  },
+                ],
+              },
+            ]
+          : [],
     },
-  },
-}));
-mock.module("@typebot.io/credentials/decrypt", () => ({
-  decrypt: async () => ({
-    live: { secretKey: "secret", publicKey: "public" },
-  }),
-}));
-mock.module("stripe", () => ({
-  default: class {
-    paymentIntents = {
-      create: async (payment: object) => {
-        if (stripeError) throw stripeError;
-        payments.push(payment);
-        return { client_secret: "client-secret" };
-      },
-    };
   },
 }));
 
@@ -71,11 +100,8 @@ const { default: handler } = await import(
   "@/pages/api/integrations/stripe/createPaymentIntent"
 );
 
-const pay = async (inputOptions: object) => {
-  const response: { status: number; body?: any } = { status: 200 };
-  const send = (body: unknown) => {
-    response.body = body;
-  };
+const createPayment = async (inputOptions: object) => {
+  const response: { status: number; body?: object } = { status: 200 };
   const res = {
     getHeader: () => undefined,
     setHeader: () => {},
@@ -83,20 +109,18 @@ const pay = async (inputOptions: object) => {
       response.status = status;
       return res;
     },
-    send,
-    json: send,
+    send: (body: object) => {
+      response.body = body;
+    },
+    json: (body: object) => {
+      response.body = body;
+    },
   };
   await handler(
     {
       method: "POST",
       headers: {},
-      body: {
-        inputOptions,
-        variables: [
-          { id: "total", name: "Total", value: "12.5" },
-          { id: "email", name: "Email", value: "jane@example.org" },
-        ],
-      },
+      body: JSON.stringify({ inputOptions, isPreview: false, variables }),
     } as unknown as NextApiRequest,
     res as unknown as NextApiResponse,
   );
@@ -104,51 +128,68 @@ const pay = async (inputOptions: object) => {
 };
 
 beforeEach(() => {
-  payments = [];
+  paymentIntents = [];
+  credentialsType = "stripe";
   stripeError = undefined;
-  publishedBots = [
-    { workspaceId: "workspace", version: null, options: savedOptions },
-  ];
+  publishedBot = {
+    version: null,
+    workspaceId: "workspace",
+    isArchived: false,
+    isClosed: false,
+    isSuspended: false,
+  };
 });
 
-it("creates the payment of a published block for a visitor", async () => {
-  expect(await pay(savedOptions)).toEqual({
+it("creates the payment of a published bot without a version", async () => {
+  expect(await createPayment(options)).toEqual({
     status: 200,
     body: {
       clientSecret: "client-secret",
-      publicKey: "public",
+      publicKey: "live-public-key",
       amountLabel: "12.5€",
     },
   });
-  expect(payments).toMatchObject([
-    { amount: 1250, currency: "EUR", receipt_email: "jane@example.org" },
+  expect(paymentIntents).toEqual([
+    {
+      key: "live-key",
+      params: {
+        amount: 1250,
+        currency: "EUR",
+        receipt_email: "john@example.org",
+        automatic_payment_methods: { enabled: true },
+      },
+    },
   ]);
 });
 
 it.each([
-  ["another amount", { ...savedOptions, amount: "1" }],
-  ["another currency", { ...savedOptions, currency: "JPY" }],
-  ["unknown credentials", { ...savedOptions, credentialsId: "unknown" }],
-  ["no credentials", { ...savedOptions, credentialsId: undefined }],
-])("refuses a payment with %s", async (_name, options) => {
-  expect((await pay(options)).status).toBe(403);
-  expect(payments).toEqual([]);
+  ["another amount", { amount: "1" }],
+  ["another currency", { currency: "USD" }],
+  ["another receipt email", { additionalInformation: { email: "a@b.c" } }],
+  ["no amount", { amount: undefined }],
+  ["an unknown account", { credentialsId: "unknown" }],
+  ["an account the bot doesn't use", { credentialsId: "unused-stripe" }],
+])("refuses a payment with %s", async (_, change) => {
+  expect((await createPayment({ ...options, ...change })).status).toBe(403);
+  expect(paymentIntents).toEqual([]);
 });
 
 it.each([
-  ["another workspace", { workspaceId: "other" }],
-  ["the current engine", { version: "6.1" }],
-])("refuses credentials only used by a bot of %s", async (_name, change) => {
-  publishedBots = [{ ...publishedBots[0]!, ...change }];
-  expect((await pay(savedOptions)).status).toBe(403);
-  expect(payments).toEqual([]);
+  ["has a version", { version: "6.1" }],
+  ["is in another workspace", { workspaceId: "other" }],
+  ["is archived", { isArchived: true }],
+  ["is closed", { isClosed: true }],
+  ["belongs to a suspended workspace", { isSuspended: true }],
+])("refuses the payment when the bot %s", async (_, change) => {
+  publishedBot = { ...publishedBot, ...change };
+  expect((await createPayment(options)).status).toBe(403);
+  expect(paymentIntents).toEqual([]);
 });
 
-it("refuses credentials that aren't for Stripe, even in a payment block", async () => {
-  const options = { ...savedOptions, credentialsId: "smtp" };
-  publishedBots = [{ ...publishedBots[0]!, options }];
-  expect((await pay(options)).status).toBe(403);
-  expect(payments).toEqual([]);
+it("refuses credentials that aren't for Stripe", async () => {
+  credentialsType = "smtp";
+  expect((await createPayment(options)).status).toBe(403);
+  expect(paymentIntents).toEqual([]);
 });
 
 it("answers with the error of Stripe", async () => {
@@ -160,7 +201,7 @@ it("answers with the error of Stripe", async () => {
       message: "Amount too small",
     },
   };
-  expect(await pay(savedOptions)).toEqual({
+  expect(await createPayment(options)).toEqual({
     status: 400,
     body: {
       error: {
