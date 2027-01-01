@@ -1,6 +1,9 @@
 import type { Block } from "@typebot.io/blocks-core/schemas/schema";
 import { IntegrationBlockType } from "@typebot.io/blocks-integrations/constants";
-import type { SendEmailBlock } from "@typebot.io/blocks-integrations/sendEmail/schema";
+import {
+  type SendEmailBlock,
+  sendEmailOptionsSchema,
+} from "@typebot.io/blocks-integrations/sendEmail/schema";
 import { downloadAttachment } from "@typebot.io/bot-engine/blocks/integrations/sendEmail/downloadAttachment";
 import {
   getSmtpErrorMessage,
@@ -24,19 +27,23 @@ import { isEmpty, isNotDefined, omit } from "@typebot.io/lib/utils";
 import { parseAnswers } from "@typebot.io/results/parseAnswers";
 import type { ResultValues } from "@typebot.io/results/schemas/results";
 import type { PublicTypebot } from "@typebot.io/typebot/schemas/publicTypebot";
+import { z } from "@typebot.io/zod";
 import Cors from "cors";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { createTransport, getTestMessageUrl } from "nodemailer";
 import type Mail from "nodemailer/lib/mailer";
 import { findPublishedBotWithoutVersion } from "@/features/legacyBotEngine/findPublishedBotWithoutVersion";
-import { isTemplateFilledBy } from "@/features/legacyBotEngine/isTemplateFilledBy";
+import { isFilledFromTemplate } from "@/features/legacyBotEngine/isFilledFromTemplate";
 import { getResultIdFromWriteKey } from "@/features/results/resultWriteKey";
 
-type EmailRequest = NonNullable<SendEmailBlock["options"]> & {
-  resultValues: ResultValues;
-  fileUrls?: string;
-  resultWriteKey?: string;
-};
+// Nodemailer also accepts addresses as objects, so only strings may reach it.
+const emailRequestSchema = sendEmailOptionsSchema.extend({
+  fileUrls: z.string().nullish(),
+  isCustomBody: z.boolean().nullish(),
+  isBodyCode: z.boolean().nullish(),
+});
+
+type EmailRequest = z.infer<typeof emailRequestSchema>;
 
 type BotOfEmail = Pick<PublicTypebot, "id" | "groups" | "variables">;
 
@@ -62,9 +69,19 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
   await cors(req, res);
   if (req.method === "POST") {
     const typebotId = req.query.typebotId as string;
-    const request = (
-      typeof req.body === "string" ? JSON.parse(req.body) : req.body
-    ) as EmailRequest;
+    const requestBody =
+      typeof req.body === "string" ? JSON.parse(req.body) : req.body;
+    const { resultValues, resultWriteKey } = requestBody as {
+      resultValues: ResultValues;
+      resultWriteKey?: string;
+    };
+    const parsedRequest = emailRequestSchema.safeParse(requestBody);
+    if (!parsedRequest.success)
+      return badRequest(
+        res,
+        "recipients, cc and bcc must be lists of texts, and the other fields texts",
+      );
+    const request = parsedRequest.data;
     const {
       credentialsId,
       recipients,
@@ -73,9 +90,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       cc,
       bcc,
       replyTo,
-      resultValues,
       fileUrls,
-      resultWriteKey,
     } = request;
     const resultId = getResultIdFromWriteKey(resultWriteKey);
     const { name: replyToName } = parseEmailRecipient(replyTo);
@@ -219,8 +234,10 @@ const isEmailOfBlock = (
   options: SendEmailBlock["options"],
 ) =>
   (!request.fileUrls || Boolean(options?.attachmentsVariableId)) &&
+  (request.isCustomBody ?? null) === (options?.isCustomBody ?? null) &&
+  (request.isBodyCode ?? null) === (options?.isBodyCode ?? null) &&
   (["subject", "body", "replyTo"] as const).every((field) =>
-    isTemplateFilledBy(request[field] ?? "", options?.[field]),
+    isFilledFromTemplate(request[field] ?? "", options?.[field]),
   ) &&
   (["recipients", "cc", "bcc"] as const).every((field) => {
     const addresses = request[field] ?? [];
@@ -228,7 +245,7 @@ const isEmailOfBlock = (
     return (
       addresses.length === templates.length &&
       templates.every((template, index) =>
-        isTemplateFilledBy(addresses[index], template),
+        isFilledFromTemplate(addresses[index], template),
       )
     );
   });

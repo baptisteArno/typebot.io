@@ -61,7 +61,11 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       requestedOptions,
       credentials.workspaceId,
     );
-    if (!inputOptions) return forbidden(res);
+    if (!inputOptions)
+      return forbidden(
+        res,
+        "This payment is not one a published bot asks for. Refresh the page to start again.",
+      );
     const stripeKeys = (await decrypt(
       credentials.data,
       credentials.iv,

@@ -7,7 +7,7 @@ import {
 } from "@typebot.io/conditions/constants";
 import prisma from "@typebot.io/prisma";
 import { z } from "@typebot.io/zod";
-import { isTemplateFilledBy } from "@/features/legacyBotEngine/isTemplateFilledBy";
+import { isFilledFromTemplate } from "@/features/legacyBotEngine/isFilledFromTemplate";
 
 /**
  * Resolve the workspace from the result and check the published operation.
@@ -186,7 +186,7 @@ const matchSheetsBlock = ({
         (cell) =>
           cell.column &&
           Object.hasOwn(values, cell.column) &&
-          isTemplateFilledBy(values[cell.column], cell.value),
+          isFilledFromTemplate(values[cell.column], cell.value),
       )
     )
       return;
@@ -212,7 +212,7 @@ const matchesCell = (
 ) =>
   !!actual &&
   expected.column === actual.column &&
-  isTemplateFilledBy(actual.value, expected.value);
+  isFilledFromTemplate(actual.value, expected.value);
 
 const publishedGroups = z.array(z.object({ blocks: z.array(z.unknown()) }));
 const cell = z.object({ column: z.string().min(1), value: z.string() });

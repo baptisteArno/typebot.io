@@ -148,7 +148,11 @@ const routes = {
 
 const call = async (
   route: keyof typeof routes,
-  { method = "GET", typebotId }: { method?: string; typebotId?: string } = {},
+  {
+    method = "GET",
+    typebotId,
+    limit = "10",
+  }: { method?: string; typebotId?: string; limit?: string } = {},
 ) => {
   previewedTypebotId ??= typebotId;
   let status = 200;
@@ -167,7 +171,7 @@ const call = async (
   await (routes[route].default as NextApiHandler)(
     {
       method,
-      query: { typebotId, blockId: "wait", phone: "33600000000", limit: "10" },
+      query: { typebotId, blockId: "wait", phone: "33600000000", limit },
       body: {},
     } as unknown as NextApiRequest,
     res as unknown as NextApiResponse,
@@ -291,3 +295,14 @@ for (const { user, canEdit, readable, unreadable } of [
         expect(deliveries).toBe(0);
       });
   });
+
+it("asks for a whole number of results", async () => {
+  userId = "member";
+  expect(
+    await call("results", { typebotId: "shared-bot", limit: "many" }),
+  ).toEqual({ status: 400, body: { message: "limit must be an integer" } });
+});
+
+it("answers a WhatsApp test sent with another method", async () => {
+  expect((await call("whatsAppTest")).status).toBe(405);
+});

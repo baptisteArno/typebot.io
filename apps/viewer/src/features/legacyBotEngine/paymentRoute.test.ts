@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, mock } from "bun:test";
-import type { NextApiHandler, NextApiRequest, NextApiResponse } from "next";
+import type { NextApiRequest, NextApiResponse } from "next";
 
 const savedOptions = {
   provider: "Stripe",
@@ -15,6 +15,7 @@ let publishedBots: {
   options: object;
 }[];
 let payments: object[];
+let stripeError: object | undefined;
 
 mock.module("isolated-vm", () => ({
   default: {},
@@ -58,6 +59,7 @@ mock.module("stripe", () => ({
   default: class {
     paymentIntents = {
       create: async (payment: object) => {
+        if (stripeError) throw stripeError;
         payments.push(payment);
         return { client_secret: "client-secret" };
       },
@@ -69,10 +71,7 @@ const { default: handler } = await import(
   "@/pages/api/integrations/stripe/createPaymentIntent"
 );
 
-const call = async (
-  handler: NextApiHandler,
-  request: { query?: object; body?: object },
-) => {
+const pay = async (inputOptions: object) => {
   const response: { status: number; body?: any } = { status: 200 };
   const send = (body: unknown) => {
     response.body = body;
@@ -88,25 +87,25 @@ const call = async (
     json: send,
   };
   await handler(
-    { method: "POST", headers: {}, ...request } as unknown as NextApiRequest,
+    {
+      method: "POST",
+      headers: {},
+      body: {
+        inputOptions,
+        variables: [
+          { id: "total", name: "Total", value: "12.5" },
+          { id: "email", name: "Email", value: "jane@example.org" },
+        ],
+      },
+    } as unknown as NextApiRequest,
     res as unknown as NextApiResponse,
   );
   return response;
 };
 
-const pay = (inputOptions: object) =>
-  call(handler, {
-    body: {
-      inputOptions,
-      variables: [
-        { id: "total", name: "Total", value: "12.5" },
-        { id: "email", name: "Email", value: "jane@example.org" },
-      ],
-    },
-  });
-
 beforeEach(() => {
   payments = [];
+  stripeError = undefined;
   publishedBots = [
     { workspaceId: "workspace", version: null, options: savedOptions },
   ];
@@ -129,7 +128,6 @@ it("creates the payment of a published block for a visitor", async () => {
 it.each([
   ["another amount", { ...savedOptions, amount: "1" }],
   ["another currency", { ...savedOptions, currency: "JPY" }],
-  ["credentials that aren't for Stripe", { credentialsId: "smtp" }],
   ["unknown credentials", { ...savedOptions, credentialsId: "unknown" }],
   ["no credentials", { ...savedOptions, credentialsId: undefined }],
 ])("refuses a payment with %s", async (_name, options) => {
@@ -144,4 +142,31 @@ it.each([
   publishedBots = [{ ...publishedBots[0]!, ...change }];
   expect((await pay(savedOptions)).status).toBe(403);
   expect(payments).toEqual([]);
+});
+
+it("refuses credentials that aren't for Stripe, even in a payment block", async () => {
+  const options = { ...savedOptions, credentialsId: "smtp" };
+  publishedBots = [{ ...publishedBots[0]!, options }];
+  expect((await pay(options)).status).toBe(403);
+  expect(payments).toEqual([]);
+});
+
+it("answers with the error of Stripe", async () => {
+  stripeError = {
+    raw: {
+      statusCode: 400,
+      type: "invalid_request_error",
+      param: "amount",
+      message: "Amount too small",
+    },
+  };
+  expect(await pay(savedOptions)).toEqual({
+    status: 400,
+    body: {
+      error: {
+        name: "invalid_request_error amount",
+        message: "Amount too small",
+      },
+    },
+  });
 });

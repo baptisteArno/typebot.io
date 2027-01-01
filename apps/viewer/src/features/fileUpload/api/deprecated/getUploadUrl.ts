@@ -12,6 +12,7 @@ import { byId, isDefined } from "@typebot.io/lib/utils";
 import prisma from "@typebot.io/prisma";
 import type { Prisma } from "@typebot.io/prisma/types";
 import { z } from "@typebot.io/zod";
+import { isOpenTypebot } from "@/helpers/isOpenTypebot";
 import { publicProcedure } from "@/helpers/server/trpc";
 
 export const getUploadUrl = publicProcedure
@@ -48,7 +49,7 @@ export const getUploadUrl = publicProcedure
       });
 
     const publicTypebot = await prisma.publicTypebot.findFirst({
-      where: { typebotId },
+      where: { typebotId, typebot: isOpenTypebot },
       select: {
         version: true,
         groups: true,

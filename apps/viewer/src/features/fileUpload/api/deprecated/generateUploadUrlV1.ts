@@ -8,6 +8,7 @@ import { createId } from "@typebot.io/lib/createId";
 import { generatePresignedPostPolicy } from "@typebot.io/lib/s3/generatePresignedPostPolicy";
 import prisma from "@typebot.io/prisma";
 import { z } from "@typebot.io/zod";
+import { isOpenTypebot } from "@/helpers/isOpenTypebot";
 import { publicProcedure } from "@/helpers/server/trpc";
 
 export const generateUploadUrlV1 = publicProcedure
@@ -56,6 +57,7 @@ export const generateUploadUrlV1 = publicProcedure
       const publicTypebot = await prisma.publicTypebot.findFirst({
         where: {
           typebotId: filePathProps.typebotId,
+          typebot: isOpenTypebot,
         },
         select: {
           version: true,

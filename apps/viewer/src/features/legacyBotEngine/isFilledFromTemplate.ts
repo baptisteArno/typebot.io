@@ -3,7 +3,7 @@
  * routes receive the result. It comes from the saved text when everything
  * around the variables is unchanged.
  */
-export const isTemplateFilledBy = (
+export const isFilledFromTemplate = (
   value: string,
   template: string | undefined,
 ) => {
