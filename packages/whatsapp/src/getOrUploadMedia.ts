@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { getMediaIdFromCache } from "@typebot.io/bot-engine/mediaCache/getMediaIdFromCache";
 import { insertMediaIdToCache } from "@typebot.io/bot-engine/mediaCache/insertMediaIdToCache";
 import type { WhatsAppCredentials } from "@typebot.io/credentials/schemas";
@@ -13,16 +14,13 @@ export type UploadMediaCache = {
 };
 
 /**
- * Uploads media to WhatsApp and returns the media ID for immediate use in messages.
- * This eliminates the need for fixed timeouts when sending media messages.
+ * Uploads the file behind a URL to WhatsApp and returns its media ID, so the message
+ * can be sent without waiting for WhatsApp to fetch the file.
  *
- * Supports both direct buffer uploads and URL-based uploads with automatic downloading.
- * Falls back gracefully by returning null if the upload fails.
+ * The file is downloaded on every call. WhatsApp receives it again only when it has no
+ * unexpired media ID for the same bot and provider.
  *
- * @param input - Either a buffer with mimeType or a URL to download and upload
- * @param credentials - WhatsApp credentials for API authentication
- * @param cache - Cache configuration
- * @returns Promise resolving to the media ID, or null if upload fails
+ * @returns The media ID, or null if the download or the upload fails
  */
 export const getOrUploadMedia = async ({
   url,
@@ -32,19 +30,6 @@ export const getOrUploadMedia = async ({
   cache: UploadMediaCache;
 }): Promise<string | null> => {
   try {
-    const urlWithoutQueryParams = url.split("?")[0];
-    if (cache) {
-      const mediaId = await getMediaIdFromCache({
-        url: urlWithoutQueryParams,
-        provider:
-          cache.credentials.provider === "360dialog"
-            ? ChatProvider.DIALOG360
-            : ChatProvider.WHATSAPP,
-        publicTypebotId: cache.publicTypebotId,
-      });
-      if (mediaId) return mediaId;
-    }
-
     // Download the media file from the URL
     const response = await safeKy.get(url);
     const arrayBuffer = await response.arrayBuffer();
@@ -52,6 +37,19 @@ export const getOrUploadMedia = async ({
     // Get the MIME type from the response headers
     const mimeType =
       response.headers.get("content-type") ?? "application/octet-stream";
+
+    // A URL does not identify a file, so only identical files share a media ID.
+    const fileHash = hashFile({ content: arrayBuffer, mimeType });
+    const provider =
+      cache.credentials.provider === "360dialog"
+        ? ChatProvider.DIALOG360
+        : ChatProvider.WHATSAPP;
+    const cachedMediaId = await getMediaIdFromCache({
+      fileHash,
+      provider,
+      publicTypebotId: cache.publicTypebotId,
+    });
+    if (cachedMediaId) return cachedMediaId;
 
     // Upload to WhatsApp
     const formData = new FormData();
@@ -91,18 +89,13 @@ export const getOrUploadMedia = async ({
       mediaId = response.id;
     }
 
-    if (cache) {
-      insertMediaIdToCache({
-        url: urlWithoutQueryParams,
-        mediaId,
-        provider:
-          cache.credentials.provider === "360dialog"
-            ? ChatProvider.DIALOG360
-            : ChatProvider.WHATSAPP,
-        publicTypebotId: cache.publicTypebotId,
-        expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30), // 30 days
-      });
-    }
+    insertMediaIdToCache({
+      fileHash,
+      mediaId,
+      provider,
+      publicTypebotId: cache.publicTypebotId,
+      expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30), // 30 days
+    });
 
     return mediaId;
   } catch (error) {
@@ -111,3 +104,15 @@ export const getOrUploadMedia = async ({
     return null;
   }
 };
+
+const hashFile = ({
+  content,
+  mimeType,
+}: {
+  content: ArrayBuffer;
+  mimeType: string;
+}) =>
+  createHash("sha256")
+    .update(`${mimeType}\0`)
+    .update(new Uint8Array(content))
+    .digest("hex");
