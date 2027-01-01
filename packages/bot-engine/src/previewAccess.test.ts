@@ -18,7 +18,10 @@ const readableByUser = {
         members: { some: { userId: "user", role: { not: "GUEST" } } },
       },
     },
-    { collaborators: { some: { userId: "user" } } },
+    {
+      collaborators: { some: { userId: "user" } },
+      workspace: { members: { some: { userId: "user" } } },
+    },
   ],
 };
 

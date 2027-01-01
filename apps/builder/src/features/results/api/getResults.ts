@@ -73,6 +73,7 @@ export const getResults = authenticatedProcedure
             members: {
               select: {
                 userId: true,
+                role: true,
               },
             },
           },

@@ -9,7 +9,6 @@ import {
 } from "@typebot.io/lib/api/utils";
 import { byId } from "@typebot.io/lib/utils";
 import prisma from "@typebot.io/prisma";
-import { WorkspaceRole } from "@typebot.io/prisma/enum";
 import { isTypebotVersionAtLeastV6 } from "@typebot.io/schemas/helpers/isTypebotVersionAtLeastV6";
 import { isReadTypebotForbidden } from "@typebot.io/typebot/helpers/isReadTypebotForbidden";
 import type { NextApiRequest, NextApiResponse } from "next";
@@ -33,9 +32,9 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
             isSuspended: true,
             isPastDue: true,
             members: {
-              where: { role: { not: WorkspaceRole.GUEST } },
               select: {
                 userId: true,
+                role: true,
               },
             },
           },
