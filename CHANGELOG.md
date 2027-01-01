@@ -1,5 +1,28 @@
 # Changelog
 
+<a name="3.21.3"></a>
+## 3.21.3 (2027-01-02)
+
+This is a security release: upgrade as soon as you can. It has no database migration.
+
+### Before you upgrade
+
+- **Shared bots:** access to a shared bot now requires being in its workspace. Sharing a bot already adds the person to it. If someone should keep access but is missing from the **Members** tab, share the bot with them again. See [How to remove someone](https://docs.typebot.io/workspace/add-members-and-guests#how-to-remove-someone).
+- **People who can only view a bot:** when they test it, its scripts and most of its integrations, such as HTTP requests, Google Sheets and AI blocks, are skipped. Payment blocks show a button to continue without paying, and the custom code of Set variable blocks can't send requests. In the logs of a result, they see which blocks ran but not their details. They can no longer use `Test the request`, and the results API returns `lastChatSessionId` as `null` for them.
+- **WhatsApp media:** the viewer now downloads the images, videos, audio and files of a bot each time it sends them. It still uploads an identical file to WhatsApp only once every 30 days.
+- **Chat API:** when a chat creates a result, the response now contains a `resultKey`. If your own client resumes results, save this key and send it with `resultId`. The embeds do it from version 0.10.14.
+
+### Fixed
+
+- 🐛 Show the `Check my payment` button on old embeds.
+- 🐛 Share a bot again with someone who left the workspace.
+
+### Security
+
+- 🐛 Follow workspace membership for shared bots.
+- 🐛 Skip scripts, payments and most integrations when people who can only view a bot test it, and hide the details of its logs from them.
+- 🐛 Match cached WhatsApp media with the content of the file.
+
 <a name="3.21.2"></a>
 ## 3.21.2 (2026-12-26)
 
