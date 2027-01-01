@@ -15,7 +15,9 @@ let credentialsWorkspaceId: string;
 let publishedBot: {
   version: string | null;
   isSuspended: boolean;
+  isClosed: boolean;
   credentialsIds: string[];
+  emailOptions: object | object[];
 };
 
 mock.module("node:dns/promises", () => ({
@@ -51,18 +53,21 @@ mock.module("@typebot.io/prisma", () => ({
       }: {
         where: {
           version: null;
-          typebot: { workspace: { isSuspended: boolean } };
+          typebot: { isClosed: boolean; workspace: { isSuspended: boolean } };
         };
       }) =>
         publishedBot.version === where.version &&
+        publishedBot.isClosed === where.typebot.isClosed &&
         publishedBot.isSuspended === where.typebot.workspace.isSuspended
           ? {
               groups: [
                 {
-                  blocks: publishedBot.credentialsIds.map((credentialsId) => ({
-                    type: "Email",
-                    options: { credentialsId },
-                  })),
+                  blocks: publishedBot.credentialsIds.flatMap((credentialsId) =>
+                    [publishedBot.emailOptions].flat().map((options) => ({
+                      type: "Email",
+                      options: { ...options, credentialsId },
+                    })),
+                  ),
                 },
               ],
               typebot: { workspaceId: "workspace" },
@@ -132,7 +137,10 @@ const sendEmail = async (credentialsId: string, body = {}) => {
       body: {
         credentialsId,
         recipients: ["recipient@example.org"],
+        subject: "Order 42 received",
         body: "Hello",
+        cc: [],
+        bcc: [],
         isCustomBody: true,
         resultWriteKey: "write-key",
         ...body,
@@ -154,7 +162,15 @@ beforeEach(() => {
   publishedBot = {
     version: null,
     isSuspended: false,
+    isClosed: false,
     credentialsIds: ["stored", "default"],
+    emailOptions: {
+      recipients: ["recipient@example.org"],
+      subject: "Order {{Order}} received",
+      body: "Hello",
+      isCustomBody: true,
+      attachmentsVariableId: "files",
+    },
   };
 });
 
@@ -219,6 +235,7 @@ it.each([
   ["unused", () => (publishedBot.credentialsIds = ["default"]), "stored"],
   ["unused default", () => (publishedBot.credentialsIds = []), "default"],
   ["a versioned bot's", () => (publishedBot.version = "6"), "stored"],
+  ["a closed bot's", () => (publishedBot.isClosed = true), "default"],
   ["a suspended bot's", () => (publishedBot.isSuspended = true), "default"],
 ])(
   "doesn't send with %s credentials",
@@ -232,6 +249,116 @@ it.each([
     expect(transports).toEqual([]);
   },
 );
+
+it("sends the email of the block with the answers of the visitor", async () => {
+  publishedBot.emailOptions = {
+    recipients: ["{{Email}}"],
+    subject: "Order {{Order}} received",
+    body: "<p>Hi {{Name}}</p>",
+    replyTo: "Shop <shop@example.org>",
+    isCustomBody: true,
+    isBodyCode: true,
+  };
+  const response = await sendEmail("stored", {
+    recipients: ["jane@example.org"],
+    body: "<p>Hi Jane</p>",
+    replyTo: "Shop <shop@example.org>",
+    isBodyCode: true,
+  });
+  expect(response.status).toBe(200);
+  expect(sentEmails).toMatchObject([
+    {
+      to: ["jane@example.org"],
+      subject: "Order 42 received",
+      html: "<p>Hi Jane</p>",
+    },
+  ]);
+});
+
+it.each([
+  ["another recipient", { recipients: ["someone-else@example.org"] }],
+  ["an extra recipient", { bcc: ["someone-else@example.org"] }],
+  ["another subject", { subject: "Your account is locked" }],
+  ["another body", { body: "Hello, click here" }],
+  ["another format", { isBodyCode: true }],
+  ["another reply address", { replyTo: "someone-else@example.org" }],
+])("doesn't send an email with %s than the block", async (_name, change) => {
+  const response = await sendEmail("stored", change);
+  expect(response.status).toBe(403);
+  expect(response.body?.message).toStartWith("This email is not one");
+  expect(transports).toEqual([]);
+});
+
+it("doesn't attach files when the block has no attachments", async () => {
+  publishedBot.emailOptions = {
+    ...publishedBot.emailOptions,
+    attachmentsVariableId: undefined,
+  };
+  const response = await sendEmail("stored", {
+    fileUrls: "http://93.184.216.34/report.pdf",
+  });
+  expect(response.status).toBe(403);
+  expect(transports).toEqual([]);
+});
+
+it("doesn't send to addresses hidden in an object", async () => {
+  const response = await sendEmail("stored", {
+    recipients: {
+      length: 1,
+      0: "recipient@example.org",
+      address: "someone-else@example.org",
+    },
+  });
+  expect(response.status).toBe(400);
+  expect(transports).toEqual([]);
+});
+
+it.each([
+  ["{{Name}} <owner@example.org>", "Jane Doe <owner@example.org>"],
+  ["order-{{Order number}}@example.org", "order-42@example.org"],
+  ["owner@example.org, {{Email}}", "owner@example.org, jane@example.org"],
+  ["{{Email}}", "jane@example.org, joe@example.org"],
+])("sends to the addresses of %s", async (template, recipient) => {
+  publishedBot.emailOptions = {
+    ...publishedBot.emailOptions,
+    recipients: [template],
+  };
+  const response = await sendEmail("stored", { recipients: [recipient] });
+  expect(response.status).toBe(200);
+  expect(sentEmails).toMatchObject([{ to: [recipient] }]);
+});
+
+it.each([
+  [
+    "{{Name}} <owner@example.org>",
+    "else@example.com, Jane <owner@example.org>",
+  ],
+  ["{{Name}} <owner@example.org>", "<else@example.com> <owner@example.org>"],
+  ["{{Name}} <owner@example.org>", "G: else@example.com; <owner@example.org>"],
+  ["order-{{Order}}@example.org", "order-,else@example.com,a@example.org"],
+  ["{{User}}@example.org", "jane@example.org, joe@example.org"],
+])(
+  "doesn't add recipients through a variable of %s",
+  async (template, recipient) => {
+    publishedBot.emailOptions = {
+      ...publishedBot.emailOptions,
+      recipients: [template],
+    };
+    const response = await sendEmail("stored", { recipients: [recipient] });
+    expect(response.status).toBe(403);
+    expect(transports).toEqual([]);
+  },
+);
+
+it("picks the block whose body has the same format", async () => {
+  publishedBot.emailOptions = [
+    publishedBot.emailOptions,
+    { ...publishedBot.emailOptions, isBodyCode: true },
+  ];
+  const response = await sendEmail("stored", { isBodyCode: true });
+  expect(response.status).toBe(200);
+  expect(sentEmails).toMatchObject([{ html: "Hello", text: undefined }]);
+});
 
 it("downloads attachments itself and skips paths", async () => {
   const { response, requestedUrls } = await sendEmailWithFiles(

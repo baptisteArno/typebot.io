@@ -6,11 +6,13 @@ import { LogicBlockType } from "@typebot.io/blocks-logic/constants";
 import type { TypebotLinkBlock } from "@typebot.io/blocks-logic/typebotLink/schema";
 import { env } from "@typebot.io/env";
 import { parseGroups } from "@typebot.io/groups/helpers/parseGroups";
+import { createId } from "@typebot.io/lib/createId";
 import { generatePresignedUrl } from "@typebot.io/lib/s3/deprecated/generatePresignedUrl";
 import { byId, isDefined } from "@typebot.io/lib/utils";
 import prisma from "@typebot.io/prisma";
 import type { Prisma } from "@typebot.io/prisma/types";
 import { z } from "@typebot.io/zod";
+import { isOpenTypebot } from "@/helpers/isOpenTypebot";
 import { publicProcedure } from "@/helpers/server/trpc";
 
 export const getUploadUrl = publicProcedure
@@ -47,11 +49,12 @@ export const getUploadUrl = publicProcedure
       });
 
     const publicTypebot = await prisma.publicTypebot.findFirst({
-      where: { typebotId },
+      where: { typebotId, typebot: isOpenTypebot },
       select: {
         version: true,
         groups: true,
         typebotId: true,
+        typebot: { select: { workspaceId: true } },
       },
     });
 
@@ -69,9 +72,19 @@ export const getUploadUrl = publicProcedure
         message: "File upload block not found",
       });
 
+    const [, resultId, fileName] = filePath.match(oldEmbedFilePath) ?? [];
+    if (!resultId || !fileName)
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message:
+          "filePath must look like public/results/{resultId}/{blockId}/{fileName}",
+      });
+
+    // Old embeds read the location of the file from the presigned URL, so the
+    // file can go to a new place of this bot instead of the path they ask for.
     const presignedUrl = await generatePresignedUrl({
       fileType,
-      filePath,
+      filePath: `public/workspaces/${publicTypebot.typebot.workspaceId}/typebots/${typebotId}/results/${resultId}/blocks/${blockId}/${createId()}/${fileName}`,
     });
 
     return {
@@ -79,6 +92,8 @@ export const getUploadUrl = publicProcedure
       hasReachedStorageLimit: false,
     };
   });
+
+const oldEmbedFilePath = /^public\/results\/([\w-]+)\/[\w-]+\/([^/]+)$/;
 
 const getFileUploadBlock = async (
   publicTypebot: Pick<Prisma.PublicTypebot, "groups" | "typebotId" | "version">,

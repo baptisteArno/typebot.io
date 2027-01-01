@@ -45,18 +45,6 @@ mock.module(
     }),
   }),
 );
-mock.module(
-  "@typebot.io/bot-engine/blocks/integrations/httpRequest/parseSampleResult",
-  () => ({ parseSampleResult: () => async () => ({}) }),
-);
-mock.module(
-  "@typebot.io/bot-engine/blocks/logic/typebotLink/fetchLinkedChildTypebots",
-  () => ({ fetchLinkedChildTypebots: () => async () => [] }),
-);
-mock.module(
-  "@typebot.io/bot-engine/blocks/logic/typebotLink/fetchLinkedParentTypebots",
-  () => ({ fetchLinkedParentTypebots: async () => [] }),
-);
 mock.module("@typebot.io/runtime-session-store", () => ({
   getSessionStore: () => ({}),
   deleteSessionStore: () => {},

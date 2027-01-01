@@ -6,11 +6,19 @@ const answer = { blockId: "block", groupId: "group", content: "Jane" };
 
 let results: Record<string, Record<string, unknown>>;
 let answers: Record<string, unknown>[];
+let isQuarantined: boolean;
 
 mock.module("@typebot.io/prisma", () => ({
   default: {
-    typebot: {
-      findFirst: async () => ({ workspace: { isQuarantined: false } }),
+    publicTypebot: {
+      findFirst: async ({
+        where,
+      }: {
+        where: { typebotId: string; version: null };
+      }) =>
+        where.typebotId === "bot" && where.version === null
+          ? { typebot: { workspace: { isQuarantined } } }
+          : null,
     },
     result: {
       create: async ({ data }: { data: { id: string } }) => {
@@ -69,6 +77,7 @@ const call = async (
   method: string,
   body?: unknown,
   resultId = "r",
+  typebotId = "bot",
 ) => {
   const response: { status: number; body?: any } = { status: 200 };
   const res = {
@@ -86,7 +95,7 @@ const call = async (
   await handler(
     {
       method,
-      query: { typebotId: "bot", resultId },
+      query: { typebotId, resultId },
       body,
     } as unknown as NextApiRequest,
     res as unknown as NextApiResponse,
@@ -104,6 +113,33 @@ beforeEach(() => {
     other: { id: "other", typebotId: "other-bot", isCompleted: false },
   };
   answers = [];
+  isQuarantined = false;
+});
+
+it("starts no result in a bot the first engine doesn't run", async () => {
+  const before = structuredClone(results);
+
+  const { status } = await call(
+    createResult,
+    "POST",
+    undefined,
+    undefined,
+    "draft-or-current-engine-bot",
+  );
+
+  expect(status).toBe(404);
+  expect(results).toEqual(before);
+});
+
+it("closes the bots of a quarantined workspace", async () => {
+  isQuarantined = true;
+  const before = structuredClone(results);
+
+  expect(await call(createResult, "POST")).toEqual({
+    status: 200,
+    body: { result: null, hasReachedLimit: true },
+  });
+  expect(results).toEqual(before);
 });
 
 it("saves the progress and answers of the visitor who started the result", async () => {

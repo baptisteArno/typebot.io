@@ -56,12 +56,16 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
     const credentials = await prisma.credentials.findUnique({
       where: { id: sentOptions.credentialsId },
     });
-    if (!credentials) return forbidden(res);
+    if (credentials?.type !== "stripe") return forbidden(res);
     const inputOptions = await findPublishedPaymentOptions(
       sentOptions,
       credentials.workspaceId,
     );
-    if (!inputOptions) return forbidden(res);
+    if (!inputOptions)
+      return forbidden(
+        res,
+        "This payment is not one a published bot asks for. Refresh the page to start again.",
+      );
     const stripeKeys = (await decrypt(
       credentials.data,
       credentials.iv,
@@ -119,14 +123,14 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
     } catch (err) {
       if (typeof err === "object" && err && "raw" in err) {
         const error = (err as { raw: Stripe.StripeRawError }).raw;
-        res.status(error.statusCode ?? 500).send({
+        return res.status(error.statusCode ?? 500).send({
           error: {
             name: `${error.type} ${error.param}`,
             message: error.message,
           },
         });
       } else {
-        res.status(500).send({
+        return res.status(500).send({
           err,
         });
       }

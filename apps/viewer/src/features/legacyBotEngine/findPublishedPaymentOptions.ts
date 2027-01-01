@@ -2,6 +2,7 @@ import { InputBlockType } from "@typebot.io/blocks-inputs/constants";
 import type { PaymentInputBlock } from "@typebot.io/blocks-inputs/payment/schema";
 import type { Group } from "@typebot.io/groups/schemas";
 import prisma from "@typebot.io/prisma";
+import { isPublishedWithoutVersion } from "./findPublishedBotWithoutVersion";
 
 type PaymentOptions = NonNullable<PaymentInputBlock["options"]>;
 
@@ -14,12 +15,8 @@ export const findPublishedPaymentOptions = async (
 ): Promise<PaymentOptions | undefined> => {
   const publishedBots = await prisma.publicTypebot.findMany({
     where: {
-      version: null,
-      typebot: {
-        workspaceId,
-        isArchived: false,
-        workspace: { isSuspended: false },
-      },
+      ...isPublishedWithoutVersion,
+      typebot: { ...isPublishedWithoutVersion.typebot, workspaceId },
     },
     select: { groups: true },
   });
