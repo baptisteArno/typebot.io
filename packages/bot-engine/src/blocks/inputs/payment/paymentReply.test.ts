@@ -94,6 +94,10 @@ vi.mock("@typebot.io/credentials/decrypt", () => ({
 vi.mock("@typebot.io/prisma", () => ({
   default: {
     chatSession: { findUnique: async () => ({ updatedAt: savedAt }) },
+    typebot: {
+      findUnique: async ({ where }: { where: object }) =>
+        JSON.stringify(where).includes('"editor"') ? { id: "bot" } : null,
+    },
   },
 }));
 
@@ -492,6 +496,88 @@ describe("session whose payment form was shown by an earlier version", () => {
   });
 });
 
+describe("preview by someone who can't edit the bot", () => {
+  const previewUserId = "reader";
+  const skipPaymentButton = {
+    ...checkPaymentButton,
+    items: [{ content: "Continue without paying", value: "Success" }],
+  };
+  beforeEach(() => {
+    isStripeDown = true;
+  });
+
+  it("goes on without calling Stripe", async () => {
+    const { input, newSessionState } = await start({ previewUserId });
+
+    expect(input).toMatchObject(skipPaymentButton);
+    expect(textOf(await reply(newSessionState, "Success"))).toEqual([
+      "Thank you!",
+    ]);
+  });
+
+  it("shows the button again after a failed reply", async () => {
+    const { newSessionState } = await start({ previewUserId });
+
+    const response = await reply(newSessionState, "fail");
+
+    expect(response.input).toMatchObject(skipPaymentButton);
+  });
+
+  it("waits again when the bot comes back to the block", async () => {
+    const { newSessionState } = await start({
+      previewUserId,
+      secondBlock: {
+        id: "jump",
+        type: "Jump",
+        options: { groupId: "shop", blockId: "payment" },
+      },
+    });
+
+    const response = await reply(newSessionState, "Success");
+
+    expect(response.input).toMatchObject(skipPaymentButton);
+  });
+
+  it("continues after On Reply returns to the block", async () => {
+    const { newSessionState } = await start({ previewUserId, event: "reply" });
+
+    expect(textOf(await reply(newSessionState, "Success"))).toEqual([
+      "Event",
+      "Thank you!",
+    ]);
+  });
+
+  it("does not need a valid price", async () => {
+    const { input } = await start({ previewUserId, amount: "not a price" });
+
+    expect(input).toMatchObject(skipPaymentButton);
+  });
+
+  it("resumes the parent bot when On Reply ends without Return after they lost edit access", async () => {
+    isStripeDown = false;
+    const { newSessionState } = await start({
+      event: "reply",
+      isLinked: true,
+      isReturning: false,
+    });
+    isStripeDown = true;
+
+    expect(
+      textOf(await reply({ ...newSessionState, previewUserId }, "Success")),
+    ).toEqual(["Event", "Parent bot"]);
+  });
+
+  it("continues from a form shown while they could edit the bot", async () => {
+    isStripeDown = false;
+    const state = await displayPayment();
+    isStripeDown = true;
+
+    expect(textOf(await reply({ ...state, previewUserId }, "Success"))).toEqual(
+      ["Thank you!"],
+    );
+  });
+});
+
 it("creates and shows the live payment in a published bot", async () => {
   const { input } = await start({ resultId: "result" });
 
@@ -518,6 +604,8 @@ type BotParams = {
   event?: "reply" | "invalidReply" | "command";
   secondBlock?: object;
   resultId?: string;
+  previewUserId?: string;
+  amount?: string;
   isLinked?: boolean;
   isReturning?: boolean;
   eventBlockBeforeLast?: object;
@@ -599,6 +687,8 @@ const buildState = ({
   event,
   secondBlock,
   resultId,
+  previewUserId = "editor",
+  amount = "10",
   isLinked = false,
   isReturning = true,
   eventLastBlock = isReturning ? { id: "return", type: "Return" } : undefined,
@@ -607,6 +697,7 @@ const buildState = ({
   sessionStateSchema.parse({
     version: "3",
     workspaceId: "workspace",
+    previewUserId: resultId ? undefined : previewUserId,
     typebotsQueue: [
       {
         resultId,
@@ -615,7 +706,7 @@ const buildState = ({
         typebot: {
           id: "bot",
           version: "6.1",
-          variables: [{ id: "amount", name: "Amount", value: "10" }],
+          variables: [{ id: "amount", name: "Amount", value: amount }],
           groups: [
             {
               id: "shop",
