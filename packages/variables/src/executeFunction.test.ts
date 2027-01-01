@@ -325,6 +325,48 @@ describe("the result of inline code in a Set variable block", () => {
     });
 });
 
+describe("custom code whose requests are disabled", () => {
+  for (const { usage, code, value, hasFailed = false } of [
+    { usage: "calculates", code: "{{Flag}} * 2", value: 42 },
+    {
+      usage: "catches the failure",
+      code: "try { await fetch('https://example.com') } catch { return 'fallback' }",
+      value: "fallback",
+    },
+    {
+      usage: "does not await the request",
+      code: "fetch('https://example.com'); return 2",
+      value: 2,
+    },
+    {
+      usage: "needs the response",
+      code: "return await fetch('https://example.com')",
+      value: "return await fetch('https://example.com')",
+      hasFailed: true,
+    },
+  ])
+    it(`${usage}, then the next code still runs`, async () => {
+      const context = {
+        variables: buildVariables({ Flag: "21" }),
+        sessionStore: new SessionStore(),
+        isFetchDisabled: true,
+      };
+      const result = await evaluateSetVariableExpression(
+        { type: "code", code },
+        context,
+      );
+
+      expect(result.value).toBe(value);
+      expect(result.error !== undefined).toBe(hasFailed);
+      expect(
+        await evaluateSetVariableExpression(
+          { type: "code", code: "1 + 1" },
+          context,
+        ),
+      ).toEqual({ value: 2 });
+    });
+});
+
 const buildVariables = (values: Record<string, Variable["value"]>) =>
   ["User", "Flag", "First", "Last", "Empty"].map((name) => ({
     id: `v${name.toLowerCase()}`,

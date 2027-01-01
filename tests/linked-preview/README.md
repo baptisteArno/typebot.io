@@ -42,7 +42,9 @@ The exploitable entry requires access to a preview in the target workspace.
 Membership in an unrelated workspace alone does not establish that entry path.
 Previews run the HTTP request, Google Sheets, OpenAI, Forge and Script blocks of a
 bot only while the user can edit that bot. Otherwise the preview continues and
-skips them. Template previews and published bots are unchanged.
+skips them. It also replaces a payment with a button, and runs custom Set variable
+code on the server without requests. Template previews and published bots are
+unchanged.
 The HTTP test requires write access to the entry bot and expands only linked bots
 readable by the requesting user, preserving explicit cross-workspace
 collaboration in this helper. Runtime execution retains its same-workspace limit.

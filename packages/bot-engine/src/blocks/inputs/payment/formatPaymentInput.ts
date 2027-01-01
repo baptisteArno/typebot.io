@@ -9,6 +9,7 @@ import { deepParseVariables } from "@typebot.io/variables/deepParseVariables";
 import { parseVariables } from "@typebot.io/variables/parseVariables";
 import type Stripe from "stripe";
 import { getPrefilledInputValue } from "../../../getPrefilledValue";
+import { isPreviewedWithoutEditAccess } from "../../../helpers/isPreviewedWithoutEditAccess";
 import { getPendingPaymentStatus } from "./getPendingPaymentStatus";
 import { getStripeAccount } from "./getStripeAccount";
 import { isZeroDecimalCurrency, parsePaymentPrice } from "./parsePaymentPrice";
@@ -21,6 +22,15 @@ export const formatPaymentInput = async (
   newSessionState: SessionState;
 }> => {
   const { variables } = state.typebotsQueue[0].typebot;
+  if (await isPreviewedWithoutEditAccess(state))
+    return {
+      input: deepParseVariables(
+        createPaymentButton(block, "Continue without paying"),
+        { variables, sessionStore },
+      ),
+      newSessionState: { ...state, pendingPayment: undefined },
+    };
+
   const price = parsePaymentPrice(block.options, { variables, sessionStore });
   const isResumingPaidReply =
     state.returnMark?.status === "called" &&
@@ -42,10 +52,13 @@ export const formatPaymentInput = async (
   // Another form could charge a visitor who already paid.
   if (pendingPaymentStatus && pendingPaymentStatus.type !== "unpaid")
     return {
-      input: deepParseVariables(createCheckPaymentButton(block), {
-        variables,
-        sessionStore,
-      }),
+      input: deepParseVariables(
+        createPaymentButton(block, "Check my payment"),
+        {
+          variables,
+          sessionStore,
+        },
+      ),
       newSessionState: state,
     };
 
@@ -94,7 +107,7 @@ const isPaymentForBlockAndPrice = (
   pendingPayment.amount === expected.amount &&
   pendingPayment.currency === expected.currency;
 
-const createCheckPaymentButton = (block: PaymentInputBlock) => ({
+const createPaymentButton = (block: PaymentInputBlock, content: string) => ({
   id: block.id,
   type: InputBlockType.CHOICE as const,
   // Embeds up to @typebot.io/js 0.2.14 read `options.isMultipleChoice` without
@@ -103,7 +116,7 @@ const createCheckPaymentButton = (block: PaymentInputBlock) => ({
   items: [
     {
       id: `${block.id}-check-payment`,
-      content: "Check my payment",
+      content,
       value:
         block.options?.labels?.success ??
         defaultPaymentInputOptions.labels.success,

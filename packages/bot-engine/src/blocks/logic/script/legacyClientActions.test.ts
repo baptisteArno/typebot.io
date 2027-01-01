@@ -29,6 +29,7 @@ for (const isUnsafe of [undefined, false, true])
       workspaceId: "workspace",
       typebotsQueue: [
         {
+          resultId: "result",
           answers: [],
           typebot: {
             id: "bot",
