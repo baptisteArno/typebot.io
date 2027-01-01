@@ -5,11 +5,7 @@ import {
   executeHttpRequest,
   parseHttpRequestAttributes,
 } from "@typebot.io/bot-engine/blocks/integrations/httpRequest/executeHttpRequestBlock";
-import { parseSampleResult } from "@typebot.io/bot-engine/blocks/integrations/httpRequest/parseSampleResult";
-import { fetchLinkedChildTypebots } from "@typebot.io/bot-engine/blocks/logic/typebotLink/fetchLinkedChildTypebots";
-import { fetchLinkedParentTypebots } from "@typebot.io/bot-engine/blocks/logic/typebotLink/fetchLinkedParentTypebots";
 import { saveLog } from "@typebot.io/bot-engine/logs/saveLog";
-import { getBlockById } from "@typebot.io/groups/helpers/getBlockById";
 import {
   initMiddleware,
   methodNotAllowed,
@@ -17,7 +13,6 @@ import {
 } from "@typebot.io/lib/api/utils";
 import { byId } from "@typebot.io/lib/utils";
 import prisma from "@typebot.io/prisma";
-import type { AnswerInSessionState } from "@typebot.io/results/schemas/answers";
 import type { ResultValues } from "@typebot.io/results/schemas/results";
 import {
   deleteSessionStore,
@@ -37,13 +32,12 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
   if (req.method === "POST") {
     const typebotId = req.query.typebotId as string;
     const blockId = req.query.blockId as string;
-    const { resultWriteKey, resultValues, variables, parentTypebotIds } = (
+    const { resultWriteKey, resultValues, variables } = (
       typeof req.body === "string" ? JSON.parse(req.body) : req.body
     ) as {
       resultWriteKey?: string;
-      resultValues: ResultValues;
+      resultValues?: ResultValues;
       variables: Variable[];
-      parentTypebotIds: string[];
     };
     const resultId = getResultIdFromWriteKey(resultWriteKey);
     const publishedBot = await findPublishedBotWithoutVersion(typebotId);
@@ -66,36 +60,17 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       return res
         .status(404)
         .send({ statusCode: 404, data: { message: `Couldn't find webhook` } });
-    const { group } = getBlockById(blockId, typebot.groups);
-    const linkedTypebotsParents = (await fetchLinkedParentTypebots({
-      parentTypebotIds,
-      userId: undefined,
-    })) as PublicTypebot[];
-    const linkedTypebotsChildren = await fetchLinkedChildTypebots({
-      typebots: [typebot],
-      userId: undefined,
-    })([]);
-
-    const linkedTypebots = [
-      ...linkedTypebotsParents,
-      ...linkedTypebotsChildren,
-    ];
-
-    const answers = resultValues
-      ? resultValues.answers.map((answer: any) => ({
-          key:
-            (answer.variableId
-              ? typebot.variables.find(
-                  (variable) => variable.id === answer.variableId,
-                )?.name
-              : typebot.groups.find((group) =>
-                  group.blocks.find((block) => block.id === answer.blockId),
-                )?.title) ?? "",
-          value: answer.content,
-        }))
-      : arrayify(
-          await parseSampleResult(typebot, linkedTypebots)(group.id, variables),
-        );
+    const answers = (resultValues?.answers ?? []).map((answer: any) => ({
+      key:
+        (answer.variableId
+          ? typebot.variables.find(
+              (variable) => variable.id === answer.variableId,
+            )?.name
+          : typebot.groups.find((group) =>
+              group.blocks.find((block) => block.id === answer.blockId),
+            )?.title) ?? "",
+      value: answer.content,
+    }));
 
     const parsedWebhook = await parseHttpRequestAttributes({
       httpRequest: webhook,
@@ -139,12 +114,5 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
   }
   return methodNotAllowed(res);
 };
-
-const arrayify = (
-  obj: Record<string, string | boolean | undefined>,
-): AnswerInSessionState[] =>
-  Object.entries(obj)
-    .map(([key, value]) => ({ key, value: value?.toString() }))
-    .filter((a) => a.value) as AnswerInSessionState[];
 
 export default handler;

@@ -1,9 +1,14 @@
-import { methodNotAllowed } from "@typebot.io/lib/api/utils";
+import {
+  badRequest,
+  methodNotAllowed,
+  notFound,
+} from "@typebot.io/lib/api/utils";
 import prisma from "@typebot.io/prisma";
 import type { ResultWithAnswers } from "@typebot.io/results/schemas/results";
 import { isReadableBy } from "@typebot.io/typebot/helpers/isReadableBy";
 import { isWritableBy } from "@typebot.io/typebot/helpers/isWritableBy";
 import type { NextApiRequest, NextApiResponse } from "next";
+import { findPublishedBotWithoutVersion } from "@/features/legacyBotEngine/findPublishedBotWithoutVersion";
 import {
   createResultWriteKey,
   getResultIdFromWriteKey,
@@ -16,6 +21,8 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
     if (!user) return res.status(401).json({ message: "Not authenticated" });
     const typebotId = req.query.typebotId as string;
     const limit = Number(req.query.limit);
+    if (!Number.isInteger(limit))
+      return badRequest(res, "limit must be an integer");
     const results = (await prisma.result.findMany({
       where: {
         typebot: {
@@ -39,11 +46,9 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
   }
   if (req.method === "POST") {
     const typebotId = req.query.typebotId as string;
-    const typebot = await prisma.typebot.findFirst({
-      where: { id: typebotId },
-      select: { workspace: { select: { isQuarantined: true } } },
-    });
-    if (typebot?.workspace.isQuarantined)
+    const publishedBot = await findPublishedBotWithoutVersion(typebotId);
+    if (!publishedBot) return notFound(res);
+    if (publishedBot.typebot.workspace.isQuarantined)
       return res.send({ result: null, hasReachedLimit: true });
     const writeKey = createResultWriteKey();
     const result = await prisma.result.create({

@@ -7,6 +7,7 @@ import {
 } from "@typebot.io/conditions/constants";
 import prisma from "@typebot.io/prisma";
 import { z } from "@typebot.io/zod";
+import { isTemplateFilledBy } from "@/features/legacyBotEngine/isTemplateFilledBy";
 
 /**
  * Resolve the workspace from the result and check the published operation.
@@ -33,6 +34,7 @@ export const getPublishedSheetsOperation = async ({
         isArchived: false,
         isClosed: false,
         workspace: { isQuarantined: false, isSuspended: false },
+        publishedTypebot: { version: null },
       },
     },
     select: {
@@ -92,6 +94,7 @@ export const getPublishedSheetsOperation = async ({
     const linked = await prisma.publicTypebot.findMany({
       where: {
         typebotId: { in: [...links] },
+        version: null,
         typebot: { workspaceId, isArchived: false, isClosed: false },
       },
       select: {
@@ -183,7 +186,7 @@ const matchSheetsBlock = ({
         (cell) =>
           cell.column &&
           Object.hasOwn(values, cell.column) &&
-          matchesValue(cell.value, values[cell.column]),
+          isTemplateFilledBy(values[cell.column], cell.value),
       )
     )
       return;
@@ -209,21 +212,7 @@ const matchesCell = (
 ) =>
   !!actual &&
   expected.column === actual.column &&
-  matchesValue(expected.value, actual.value);
-
-// The old engine substitutes form values in the browser, before saving them.
-const matchesValue = (template: string | undefined, value: string) => {
-  const parts = (template ?? "").split(/\{\{.*?\}\}/g);
-  if (parts.length === 1) return value === parts[0];
-  if (!value.startsWith(parts[0])) return false;
-  let offset = parts[0].length;
-  for (const part of parts.slice(1, -1)) {
-    const next = value.indexOf(part, offset);
-    if (next < 0) return false;
-    offset = next + part.length;
-  }
-  return value.slice(offset).endsWith(parts[parts.length - 1]);
-};
+  isTemplateFilledBy(actual.value, expected.value);
 
 const publishedGroups = z.array(z.object({ blocks: z.array(z.unknown()) }));
 const cell = z.object({ column: z.string().min(1), value: z.string() });

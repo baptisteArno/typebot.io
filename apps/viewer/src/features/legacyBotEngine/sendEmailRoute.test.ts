@@ -16,6 +16,7 @@ let publishedBot: {
   version: string | null;
   isSuspended: boolean;
   credentialsIds: string[];
+  emailOptions: object;
 };
 
 mock.module("node:dns/promises", () => ({
@@ -61,7 +62,7 @@ mock.module("@typebot.io/prisma", () => ({
                 {
                   blocks: publishedBot.credentialsIds.map((credentialsId) => ({
                     type: "Email",
-                    options: { credentialsId },
+                    options: { ...publishedBot.emailOptions, credentialsId },
                   })),
                 },
               ],
@@ -132,7 +133,10 @@ const sendEmail = async (credentialsId: string, body = {}) => {
       body: {
         credentialsId,
         recipients: ["recipient@example.org"],
+        subject: "Order 42 received",
         body: "Hello",
+        cc: [],
+        bcc: [],
         isCustomBody: true,
         resultWriteKey: "write-key",
         ...body,
@@ -155,6 +159,13 @@ beforeEach(() => {
     version: null,
     isSuspended: false,
     credentialsIds: ["stored", "default"],
+    emailOptions: {
+      recipients: ["recipient@example.org"],
+      subject: "Order {{Order}} received",
+      body: "Hello",
+      isCustomBody: true,
+      attachmentsVariableId: "files",
+    },
   };
 });
 
@@ -232,6 +243,62 @@ it.each([
     expect(transports).toEqual([]);
   },
 );
+
+it("sends the email of the block with the answers of the visitor", async () => {
+  publishedBot.emailOptions = {
+    recipients: ["{{Email}}"],
+    subject: "Order {{Order}} received",
+    body: "<p>Hi {{Name}}</p>",
+    replyTo: "Shop <shop@example.org>",
+    isCustomBody: true,
+    isBodyCode: true,
+  };
+  const response = await sendEmail("stored", {
+    recipients: ["jane@example.org"],
+    body: "<p>Hi Jane</p>",
+    replyTo: "Shop <shop@example.org>",
+    isBodyCode: true,
+  });
+  expect(response.status).toBe(200);
+  expect(sentEmails).toMatchObject([
+    {
+      to: ["jane@example.org"],
+      subject: "Order 42 received",
+      html: "<p>Hi Jane</p>",
+    },
+  ]);
+});
+
+it.each([
+  ["another recipient", { recipients: ["someone-else@example.org"] }],
+  ["an extra recipient", { bcc: ["someone-else@example.org"] }],
+  ["another subject", { subject: "Your account is locked" }],
+  ["another body", { body: "Hello, click here" }],
+  ["another reply address", { replyTo: "someone-else@example.org" }],
+])("doesn't send an email with %s than the block", async (_name, change) => {
+  const response = await sendEmail("stored", change);
+  expect(response.status).toBe(403);
+  expect(response.body?.message).toStartWith("This email is not one");
+  expect(transports).toEqual([]);
+});
+
+it("doesn't attach files when the block has no attachments", async () => {
+  publishedBot.emailOptions = {
+    ...publishedBot.emailOptions,
+    attachmentsVariableId: undefined,
+  };
+  const response = await sendEmail("stored", {
+    fileUrls: "http://93.184.216.34/report.pdf",
+  });
+  expect(response.status).toBe(403);
+  expect(transports).toEqual([]);
+});
+
+it("decides from the block whether the body is code", async () => {
+  const response = await sendEmail("stored", { isBodyCode: true });
+  expect(response.status).toBe(200);
+  expect(sentEmails).toMatchObject([{ text: "Hello", html: undefined }]);
+});
 
 it("downloads attachments itself and skips paths", async () => {
   const { response, requestedUrls } = await sendEmailWithFiles(

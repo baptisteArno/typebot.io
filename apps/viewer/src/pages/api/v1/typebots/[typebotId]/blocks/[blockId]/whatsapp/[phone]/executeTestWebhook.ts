@@ -2,7 +2,12 @@ import { LogicBlockType } from "@typebot.io/blocks-logic/constants";
 import { getSession } from "@typebot.io/chat-session/queries/getSession";
 import { env } from "@typebot.io/env";
 import { parseGroups } from "@typebot.io/groups/helpers/parseGroups";
-import { badRequest, forbidden, notFound } from "@typebot.io/lib/api/utils";
+import {
+  badRequest,
+  forbidden,
+  methodNotAllowed,
+  notFound,
+} from "@typebot.io/lib/api/utils";
 import { byId } from "@typebot.io/lib/utils";
 import prisma from "@typebot.io/prisma";
 import { isTypebotVersionAtLeastV6 } from "@typebot.io/schemas/helpers/isTypebotVersionAtLeastV6";
@@ -86,6 +91,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
     });
     return res.status(200).send("OK");
   }
+  return methodNotAllowed(res);
 };
 
 export default handler;

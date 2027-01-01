@@ -1,3 +1,4 @@
+import type { Block } from "@typebot.io/blocks-core/schemas/schema";
 import { IntegrationBlockType } from "@typebot.io/blocks-integrations/constants";
 import type { SendEmailBlock } from "@typebot.io/blocks-integrations/sendEmail/schema";
 import { downloadAttachment } from "@typebot.io/bot-engine/blocks/integrations/sendEmail/downloadAttachment";
@@ -14,6 +15,7 @@ import { renderDefaultBotNotificationEmail } from "@typebot.io/emails/transactio
 import { env } from "@typebot.io/env";
 import {
   badRequest,
+  forbidden,
   initMiddleware,
   methodNotAllowed,
 } from "@typebot.io/lib/api/utils";
@@ -27,7 +29,14 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { createTransport, getTestMessageUrl } from "nodemailer";
 import type Mail from "nodemailer/lib/mailer";
 import { findPublishedBotWithoutVersion } from "@/features/legacyBotEngine/findPublishedBotWithoutVersion";
+import { isTemplateFilledBy } from "@/features/legacyBotEngine/isTemplateFilledBy";
 import { getResultIdFromWriteKey } from "@/features/results/resultWriteKey";
+
+type EmailRequest = NonNullable<SendEmailBlock["options"]> & {
+  resultValues: ResultValues;
+  fileUrls?: string;
+  resultWriteKey?: string;
+};
 
 type BotOfEmail = Pick<PublicTypebot, "id" | "groups" | "variables">;
 
@@ -53,6 +62,9 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
   await cors(req, res);
   if (req.method === "POST") {
     const typebotId = req.query.typebotId as string;
+    const request = (
+      typeof req.body === "string" ? JSON.parse(req.body) : req.body
+    ) as EmailRequest;
     const {
       credentialsId,
       recipients,
@@ -61,18 +73,10 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       cc,
       bcc,
       replyTo,
-      isBodyCode,
-      isCustomBody,
       resultValues,
       fileUrls,
       resultWriteKey,
-    } = (
-      typeof req.body === "string" ? JSON.parse(req.body) : req.body
-    ) as SendEmailBlock["options"] & {
-      resultValues: ResultValues;
-      fileUrls?: string;
-      resultWriteKey?: string;
-    };
+    } = request;
     const resultId = getResultIdFromWriteKey(resultWriteKey);
     const { name: replyToName } = parseEmailRecipient(replyTo);
 
@@ -83,15 +87,23 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
     if (!publishedBot)
       return res.status(404).send({ message: "Couldn't find credentials" });
     const typebot = publishedBot as unknown as BotOfEmail;
-    const areCredentialsUsedInBot = typebot.groups.some((group) =>
-      group.blocks.some(
-        (block) =>
+    const blocksWithCredentials = typebot.groups
+      .flatMap<Block>((group) => group.blocks)
+      .filter(
+        (block): block is SendEmailBlock =>
           block.type === IntegrationBlockType.EMAIL &&
           block.options?.credentialsId === credentialsId,
-      ),
-    );
-    if (!areCredentialsUsedInBot)
+      );
+    if (blocksWithCredentials.length === 0)
       return res.status(404).send({ message: "Couldn't find credentials" });
+    const emailOptions = blocksWithCredentials.find(({ options }) =>
+      isEmailOfBlock(request, options),
+    )?.options;
+    if (!emailOptions)
+      return forbidden(
+        res,
+        "This email is not one the published bot sends. Refresh the page to start again.",
+      );
 
     const { host, port, isTlsEnabled, username, password, from } =
       (await getEmailInfo(credentialsId, publishedBot.typebot.workspaceId)) ??
@@ -107,8 +119,8 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
 
     const emailBody = await getEmailBody({
       body,
-      isCustomBody,
-      isBodyCode,
+      isCustomBody: emailOptions.isCustomBody,
+      isBodyCode: emailOptions.isBodyCode,
       typebot,
       resultValues,
     });
@@ -201,6 +213,25 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
   }
   return methodNotAllowed(res);
 };
+
+const isEmailOfBlock = (
+  request: EmailRequest,
+  options: SendEmailBlock["options"],
+) =>
+  (!request.fileUrls || Boolean(options?.attachmentsVariableId)) &&
+  (["subject", "body", "replyTo"] as const).every((field) =>
+    isTemplateFilledBy(request[field] ?? "", options?.[field]),
+  ) &&
+  (["recipients", "cc", "bcc"] as const).every((field) => {
+    const addresses = request[field] ?? [];
+    const templates = options?.[field] ?? [];
+    return (
+      addresses.length === templates.length &&
+      templates.every((template, index) =>
+        isTemplateFilledBy(addresses[index], template),
+      )
+    );
+  });
 
 const getEmailInfo = async (
   credentialsId: string,

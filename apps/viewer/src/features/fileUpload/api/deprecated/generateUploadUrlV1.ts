@@ -4,6 +4,7 @@ import { getSession } from "@typebot.io/chat-session/queries/getSession";
 import { env } from "@typebot.io/env";
 import { getBlockById } from "@typebot.io/groups/helpers/getBlockById";
 import { parseGroups } from "@typebot.io/groups/helpers/parseGroups";
+import { createId } from "@typebot.io/lib/createId";
 import { generatePresignedPostPolicy } from "@typebot.io/lib/s3/generatePresignedPostPolicy";
 import prisma from "@typebot.io/prisma";
 import { z } from "@typebot.io/zod";
@@ -75,7 +76,8 @@ export const generateUploadUrlV1 = publicProcedure
           message: "Can't find workspaceId",
         });
 
-      const filePath = `public/workspaces/${workspaceId}/typebots/${filePathProps.typebotId}/results/${filePathProps.resultId}/${filePathProps.fileName}`;
+      // Knowing a result ID must not be enough to replace one of its files.
+      const filePath = `public/workspaces/${workspaceId}/typebots/${filePathProps.typebotId}/results/${filePathProps.resultId}/${createId()}/${filePathProps.fileName}`;
 
       const fileUploadBlock = parseGroups(publicTypebot.groups, {
         typebotVersion: publicTypebot.version,
