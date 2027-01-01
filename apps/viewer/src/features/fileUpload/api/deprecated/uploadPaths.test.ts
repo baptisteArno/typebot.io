@@ -1,7 +1,7 @@
-import { beforeEach, expect, it, mock } from "bun:test";
+import { beforeEach, describe, expect, it, mock } from "bun:test";
 
 let signedPaths: string[];
-let isClosed: boolean;
+let bot: { isArchived: boolean; isClosed: boolean; isSuspended: boolean };
 
 mock.module("isolated-vm", () => ({
   default: {},
@@ -21,9 +21,17 @@ mock.module("@typebot.io/prisma", () => ({
       findFirst: async ({
         where,
       }: {
-        where: { typebot: { isClosed: boolean } };
+        where: {
+          typebot: {
+            isArchived: boolean;
+            isClosed: boolean;
+            workspace: { isSuspended: boolean };
+          };
+        };
       }) =>
-        where.typebot.isClosed === isClosed
+        where.typebot.isArchived === bot.isArchived &&
+        where.typebot.isClosed === bot.isClosed &&
+        where.typebot.workspace.isSuspended === bot.isSuspended
           ? {
               version: "6.1",
               typebotId: "bot",
@@ -87,7 +95,7 @@ const routes = {
 
 beforeEach(() => {
   signedPaths = [];
-  isClosed = false;
+  bot = { isArchived: false, isClosed: false, isSuspended: false };
 });
 
 it.each(Object.entries(routes))(
@@ -117,11 +125,15 @@ it.each([
   expect(signedPaths).toEqual([]);
 });
 
-it.each(Object.entries(routes))(
-  "%s signs nothing for a closed bot",
-  async (_name, askUploadUrl) => {
-    isClosed = true;
-    await expect(askUploadUrl()).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    expect(signedPaths).toEqual([]);
-  },
-);
+describe.each(Object.entries(routes))("%s", (_name, askUploadUrl) => {
+  it.each(["isArchived", "isClosed", "isSuspended"] as const)(
+    "signs nothing for a bot that %s",
+    async (state) => {
+      bot[state] = true;
+      await expect(askUploadUrl()).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+      });
+      expect(signedPaths).toEqual([]);
+    },
+  );
+});

@@ -313,6 +313,42 @@ it("doesn't send to addresses hidden in an object", async () => {
   expect(transports).toEqual([]);
 });
 
+it.each([
+  ["{{Name}} <owner@example.org>", "Jane Doe <owner@example.org>"],
+  ["order-{{Order number}}@example.org", "order-42@example.org"],
+  ["owner@example.org, {{Email}}", "owner@example.org, jane@example.org"],
+  ["{{Email}}", "jane@example.org, joe@example.org"],
+])("sends to the addresses of %s", async (template, recipient) => {
+  publishedBot.emailOptions = {
+    ...publishedBot.emailOptions,
+    recipients: [template],
+  };
+  const response = await sendEmail("stored", { recipients: [recipient] });
+  expect(response.status).toBe(200);
+  expect(sentEmails).toMatchObject([{ to: [recipient] }]);
+});
+
+it.each([
+  [
+    "{{Name}} <owner@example.org>",
+    "else@example.com, Jane <owner@example.org>",
+  ],
+  ["{{Name}} <owner@example.org>", "<else@example.com> <owner@example.org>"],
+  ["{{Name}} <owner@example.org>", "G: else@example.com; <owner@example.org>"],
+  ["order-{{Order}}@example.org", "order-,else@example.com,a@example.org"],
+])(
+  "doesn't add recipients through a variable of %s",
+  async (template, recipient) => {
+    publishedBot.emailOptions = {
+      ...publishedBot.emailOptions,
+      recipients: [template],
+    };
+    const response = await sendEmail("stored", { recipients: [recipient] });
+    expect(response.status).toBe(403);
+    expect(transports).toEqual([]);
+  },
+);
+
 it("picks the block whose body has the same format", async () => {
   publishedBot.emailOptions = [
     publishedBot.emailOptions,

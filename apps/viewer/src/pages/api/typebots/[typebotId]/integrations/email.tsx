@@ -31,6 +31,7 @@ import { z } from "@typebot.io/zod";
 import Cors from "cors";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { createTransport, getTestMessageUrl } from "nodemailer";
+import addressparser from "nodemailer/lib/addressparser";
 import type Mail from "nodemailer/lib/mailer";
 import { findPublishedBotWithoutVersion } from "@/features/legacyBotEngine/findPublishedBotWithoutVersion";
 import { isFilledFromTemplate } from "@/features/legacyBotEngine/isFilledFromTemplate";
@@ -236,19 +237,37 @@ const isEmailOfBlock = (
   (!request.fileUrls || Boolean(options?.attachmentsVariableId)) &&
   (request.isCustomBody ?? null) === (options?.isCustomBody ?? null) &&
   (request.isBodyCode ?? null) === (options?.isBodyCode ?? null) &&
-  (["subject", "body", "replyTo"] as const).every((field) =>
+  (["subject", "body"] as const).every((field) =>
     isFilledFromTemplate(request[field] ?? "", options?.[field]),
   ) &&
+  isAddressFilledFromTemplate(request.replyTo ?? "", options?.replyTo ?? "") &&
   (["recipients", "cc", "bcc"] as const).every((field) => {
     const addresses = request[field] ?? [];
     const templates = options?.[field] ?? [];
     return (
       addresses.length === templates.length &&
       templates.every((template, index) =>
-        isFilledFromTemplate(addresses[index], template),
+        isAddressFilledFromTemplate(addresses[index], template),
       )
     );
   });
+
+// Nodemailer reads each text as a list, so a variable next to a saved address
+// could add other ones.
+const isAddressFilledFromTemplate = (value: string, template: string) => {
+  const savedAddresses = addressparser(
+    template.replace(/\{\{.*?\}\}/g, "{{variable}}"),
+    { flatten: true },
+  ).map(({ address, name }) => address || name);
+  return (
+    isFilledFromTemplate(value, template) &&
+    addressparser(value, { flatten: true })
+      .filter(({ address }) => address)
+      .every(({ address }) =>
+        savedAddresses.some((saved) => isFilledFromTemplate(address, saved)),
+      )
+  );
+};
 
 const getEmailInfo = async (
   credentialsId: string,
