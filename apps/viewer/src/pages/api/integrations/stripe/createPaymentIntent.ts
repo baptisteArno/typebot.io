@@ -18,6 +18,7 @@ import type { Variable } from "@typebot.io/variables/schemas";
 import Cors from "cors";
 import type { NextApiRequest, NextApiResponse } from "next";
 import Stripe from "stripe";
+import { findPublishedPaymentOptions } from "@/features/legacyBotEngine/findPublishedPaymentOptions";
 
 const cors = initMiddleware(Cors());
 
@@ -42,16 +43,29 @@ const currencySymbols: { [key: string]: string } = {
 const handler = async (req: NextApiRequest, res: NextApiResponse) => {
   await cors(req, res);
   if (req.method === "POST") {
-    const { inputOptions, isPreview, variables } = (
-      typeof req.body === "string" ? JSON.parse(req.body) : req.body
-    ) as {
+    const {
+      inputOptions: sentOptions,
+      isPreview,
+      variables,
+    } = (typeof req.body === "string" ? JSON.parse(req.body) : req.body) as {
       inputOptions: PaymentInputBlock["options"];
       isPreview: boolean;
       variables: Variable[];
     };
-    if (!inputOptions?.credentialsId) return forbidden(res);
-    const stripeKeys = await getStripeInfo(inputOptions.credentialsId);
-    if (!stripeKeys) return forbidden(res);
+    if (!sentOptions?.credentialsId) return forbidden(res);
+    const credentials = await prisma.credentials.findUnique({
+      where: { id: sentOptions.credentialsId },
+    });
+    if (!credentials) return forbidden(res);
+    const inputOptions = await findPublishedPaymentOptions(
+      sentOptions,
+      credentials.workspaceId,
+    );
+    if (!inputOptions) return forbidden(res);
+    const stripeKeys = (await decrypt(
+      credentials.data,
+      credentials.iv,
+    )) as StripeCredentials["data"];
     const stripe = new Stripe(
       isPreview && stripeKeys?.test?.secretKey
         ? stripeKeys.test.secretKey
@@ -119,19 +133,6 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
     }
   }
   return methodNotAllowed(res);
-};
-
-const getStripeInfo = async (
-  credentialsId: string,
-): Promise<StripeCredentials["data"] | undefined> => {
-  const credentials = await prisma.credentials.findUnique({
-    where: { id: credentialsId },
-  });
-  if (!credentials) return;
-  return (await decrypt(
-    credentials.data,
-    credentials.iv,
-  )) as StripeCredentials["data"];
 };
 
 // https://stripe.com/docs/currencies#zero-decimal
