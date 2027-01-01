@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, it, mock } from "bun:test";
 
 const chatSessionFindMany = mock(async () => [
@@ -11,6 +12,19 @@ const verificationTokenFindMany = mock(async () => [
   { token: "expired-token" },
 ]);
 const verificationTokenDeleteMany = mock(async () => ({ count: 1 }));
+const db = new Database(":memory:");
+db.run("CREATE TABLE RuntimeMediaIdCache(mediaId TEXT, expiresAt TEXT)");
+const executeRaw = async (
+  sql: TemplateStringsArray,
+  ...values: (Date | number)[]
+) =>
+  db
+    .query(sql.join("?"))
+    .run(
+      ...values.map((value) =>
+        value instanceof Date ? value.toISOString() : value,
+      ),
+    ).changes;
 const primaryClient = {
   chatSession: { findMany: chatSessionFindMany },
   session: { findMany: sessionFindMany },
@@ -20,6 +34,7 @@ const primaryClient = {
 mock.module("@typebot.io/prisma/withReadReplica", () => ({
   default: {
     $primary: () => primaryClient,
+    $executeRaw: executeRaw,
     chatSession: { deleteMany: chatSessionDeleteMany },
     session: { deleteMany: sessionDeleteMany },
     verificationToken: { deleteMany: verificationTokenDeleteMany },
@@ -61,6 +76,25 @@ describe("cleanExpiredData", () => {
       totalDeletedChatSessions: 1,
       totalDeletedAppSessions: 1,
       totalDeletedVerificationTokens: 1,
+      totalDeletedMediaIds: 0,
     });
+  });
+
+  it("deletes every media ID expired before the cleanup day and keeps the others", async () => {
+    const addMediaId = db.prepare(
+      "INSERT INTO RuntimeMediaIdCache VALUES (?, ?)",
+    );
+    for (let index = 0; index < 2500; index++)
+      addMediaId.run(`expired-${index}`, "2026-09-29T23:59:59.000Z");
+    addMediaId.run("expires-today", "2026-09-30T10:00:00.000Z");
+    addMediaId.run("without-expiration", null);
+
+    const result = await cleanExpiredData(new Date("2026-09-30T16:00:00.000Z"));
+
+    expect(result.totalDeletedMediaIds).toBe(2500);
+    expect(db.query("SELECT mediaId FROM RuntimeMediaIdCache").all()).toEqual([
+      { mediaId: "expires-today" },
+      { mediaId: "without-expiration" },
+    ]);
   });
 });

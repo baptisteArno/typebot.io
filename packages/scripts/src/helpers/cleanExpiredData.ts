@@ -9,6 +9,7 @@ export const cleanExpiredData = async (cleanupDate = new Date()) => {
   const totalDeletedAppSessions = await deleteExpiredAppSessions(cleanupDate);
   const totalDeletedVerificationTokens =
     await deleteExpiredVerificationTokens(cleanupDate);
+  const totalDeletedMediaIds = await deleteExpiredMediaIds(cleanupDate);
   console.log(
     `[cleanExpiredData] Finished expired data cleanup in ${formatElapsedTime(startedAt)}.`,
   );
@@ -16,6 +17,7 @@ export const cleanExpiredData = async (cleanupDate = new Date()) => {
     totalDeletedChatSessions,
     totalDeletedAppSessions,
     totalDeletedVerificationTokens,
+    totalDeletedMediaIds,
   };
 };
 
@@ -180,6 +182,24 @@ const deleteExpiredVerificationTokens = async (cleanupDate: Date) => {
   } while (totalVerificationTokens === 80000);
   console.log("[cleanExpiredData] Done deleting expired verification tokens.");
   return totalDeletedVerificationTokens;
+};
+
+const MEDIA_IDS_BATCH_SIZE = 1000;
+const deleteExpiredMediaIds = async (cleanupDate: Date) => {
+  const today = getExpirationCutoff(cleanupDate, 0);
+  let totalDeletedMediaIds = 0;
+  let deletedMediaIds: number;
+  do {
+    // With a limit, deleteMany first reads every expired row on MySQL.
+    deletedMediaIds = await prisma.$executeRaw`
+      DELETE FROM RuntimeMediaIdCache WHERE expiresAt <= ${today} LIMIT ${MEDIA_IDS_BATCH_SIZE}
+    `;
+    totalDeletedMediaIds += deletedMediaIds;
+  } while (deletedMediaIds === MEDIA_IDS_BATCH_SIZE);
+  console.log(
+    `[cleanExpiredData] Deleted ${totalDeletedMediaIds} expired media IDs.`,
+  );
+  return totalDeletedMediaIds;
 };
 
 const getExpirationCutoff = (cleanupDate: Date, daysAgo: number) => {
