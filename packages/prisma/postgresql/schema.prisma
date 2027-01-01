@@ -261,13 +261,13 @@ model PublicTypebot {
 
 model RuntimeMediaIdCache {
   provider        ChatProvider
-  url             String
+  fileHash        String @map("url")
   mediaId         String
   expiresAt       DateTime?
   publicTypebot   PublicTypebot? @relation(fields: [publicTypebotId], references: [id], onDelete: Cascade)
   publicTypebotId String
 
-  @@unique([publicTypebotId, provider, url])
+  @@unique([publicTypebotId, provider, fileHash])
   @@index([expiresAt])
 }
 

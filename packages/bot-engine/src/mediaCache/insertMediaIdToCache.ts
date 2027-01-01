@@ -2,7 +2,7 @@ import prisma from "@typebot.io/prisma";
 import type { ChatProvider } from "@typebot.io/prisma/enum";
 
 type Params = {
-  url: string;
+  fileHash: string;
   mediaId: string;
   provider: ChatProvider;
   expiresAt?: Date;
@@ -10,7 +10,7 @@ type Params = {
 };
 
 export const insertMediaIdToCache = async ({
-  url,
+  fileHash,
   mediaId,
   provider,
   expiresAt,
@@ -18,15 +18,15 @@ export const insertMediaIdToCache = async ({
 }: Params) =>
   prisma.runtimeMediaIdCache.upsert({
     where: {
-      publicTypebotId_provider_url: {
+      publicTypebotId_provider_fileHash: {
         publicTypebotId,
         provider,
-        url,
+        fileHash,
       },
     },
     create: {
       provider,
-      url,
+      fileHash,
       mediaId,
       expiresAt,
       publicTypebotId,
