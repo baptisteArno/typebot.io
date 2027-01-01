@@ -49,7 +49,7 @@ const { insertMediaIdToCache } = await import(
 );
 const cacheUpload = (publicTypebotId: string) =>
   insertMediaIdToCache({
-    url: "https://example.invalid",
+    fileHash: "image-hash",
     provider: "WHATSAPP",
     mediaId: "image",
     publicTypebotId,
