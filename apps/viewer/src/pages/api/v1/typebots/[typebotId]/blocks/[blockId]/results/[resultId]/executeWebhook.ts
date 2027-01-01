@@ -11,7 +11,6 @@ import {
 } from "@typebot.io/lib/api/utils";
 import { byId } from "@typebot.io/lib/utils";
 import prisma from "@typebot.io/prisma";
-import { WorkspaceRole } from "@typebot.io/prisma/enum";
 import type { Prisma } from "@typebot.io/prisma/types";
 import { isTypebotVersionAtLeastV6 } from "@typebot.io/schemas/helpers/isTypebotVersionAtLeastV6";
 import { getTypebotAccessRight } from "@typebot.io/typebot/helpers/getTypebotAccessRight";
@@ -27,8 +26,7 @@ const accessSelect = {
       isSuspended: true,
       isPastDue: true,
       members: {
-        where: { role: { not: WorkspaceRole.GUEST } },
-        select: { userId: true },
+        select: { userId: true, role: true },
       },
     },
   },

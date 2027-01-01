@@ -40,6 +40,7 @@ const typebots = [
     collaborators: [
       { userId: "read-only guest", type: "READ" },
       { userId: "guest with write access", type: "WRITE" },
+      { userId: "removed guest", type: "WRITE" },
     ],
   },
   {
@@ -73,6 +74,8 @@ const isMatching = (
   (!OR || OR.some((filter) => isMatching(typebot, filter)));
 
 let userId: string;
+let previewOwnerId: string;
+let previewedTypebotId: string | undefined;
 let deliveries: number;
 
 mock.module("isolated-vm", () => ({ default: {}, Isolate: class {} }));
@@ -92,31 +95,8 @@ mock.module("@typebot.io/prisma", () => ({
         typebots.filter((typebot) => isMatching(typebot, where)),
       findFirst: async ({ where }: { where: AccessFilter }) =>
         typebots.find((typebot) => isMatching(typebot, where)) ?? null,
-      findUnique: async ({
-        where,
-        select,
-      }: {
-        where: { id: string };
-        select: {
-          workspace: {
-            select: { members: { where?: { role: { not: string } } } };
-          };
-        };
-      }) => {
-        const typebot = typebots.find(({ id }) => id === where.id);
-        const refusedRole = select.workspace.select.members.where?.role.not;
-        return (
-          typebot && {
-            ...typebot,
-            workspace: {
-              ...typebot.workspace,
-              members: typebot.workspace.members.filter(
-                ({ role }) => role !== refusedRole,
-              ),
-            },
-          }
-        );
-      },
+      findUnique: async ({ where }: { where: { id: string } }) =>
+        typebots.find(({ id }) => id === where.id) ?? null,
     },
     result: {
       findMany: async ({ where }: { where: { typebot: AccessFilter } }) =>
@@ -130,7 +110,15 @@ mock.module("@typebot.io/prisma", () => ({
   },
 }));
 mock.module("@typebot.io/chat-session/queries/getSession", () => ({
-  getSession: async (id: string) => ({ id, state: { whatsApp: {} } }),
+  getSession: async (id: string) => ({
+    id,
+    state: {
+      whatsApp: {},
+      previewUserId: previewOwnerId,
+      typebotsQueue: [{ typebot: { id: previewedTypebotId } }],
+      currentBlockId: "wait",
+    },
+  }),
 }));
 mock.module("@typebot.io/whatsapp/resumeWhatsAppFlow", () => ({
   resumeWhatsAppFlow: async () => {
@@ -162,6 +150,7 @@ const call = async (
   route: keyof typeof routes,
   { method = "GET", typebotId }: { method?: string; typebotId?: string } = {},
 ) => {
+  previewedTypebotId ??= typebotId;
   let status = 200;
   let body: any;
   const send = (value: unknown) => {
@@ -188,6 +177,36 @@ const call = async (
 
 beforeEach(() => {
   deliveries = 0;
+  previewedTypebotId = undefined;
+});
+
+describe("a WhatsApp preview waiting for a webhook", () => {
+  const testWebhook = () =>
+    call("whatsAppTest", { method: "POST", typebotId: "shared-bot" });
+
+  beforeEach(() => {
+    userId = "member";
+    previewOwnerId = "member";
+  });
+
+  it("is resumed by the person who started it", async () => {
+    expect((await testWebhook()).status).toBe(200);
+    expect(deliveries).toBe(1);
+  });
+
+  it("is not resumed by someone else", async () => {
+    previewOwnerId = "guest with write access";
+
+    expect((await testWebhook()).status).toBe(400);
+    expect(deliveries).toBe(0);
+  });
+
+  it("is not resumed through another bot", async () => {
+    previewedTypebotId = "other-bot";
+
+    expect((await testWebhook()).status).toBe(400);
+    expect(deliveries).toBe(0);
+  });
 });
 
 for (const { user, canEdit, readable, unreadable } of [
@@ -210,6 +229,12 @@ for (const { user, canEdit, readable, unreadable } of [
     unreadable: ["other-bot"],
   },
   {
+    user: "removed guest",
+    canEdit: false,
+    readable: [],
+    unreadable: ["shared-bot", "other-bot"],
+  },
+  {
     user: "stranger",
     canEdit: false,
     readable: [],
@@ -219,6 +244,7 @@ for (const { user, canEdit, readable, unreadable } of [
   describe(`a ${user} of the workspace`, () => {
     beforeEach(() => {
       userId = user;
+      previewOwnerId = user;
     });
 
     it("lists only the bots they can read", async () => {

@@ -54,6 +54,7 @@ export const getTypebot = publicProcedure
               members: {
                 select: {
                   userId: true,
+                  role: true,
                 },
               },
             },

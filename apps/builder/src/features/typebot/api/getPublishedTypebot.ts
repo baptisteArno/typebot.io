@@ -67,6 +67,7 @@ export const getPublishedTypebot = authenticatedProcedure
               members: {
                 select: {
                   userId: true,
+                  role: true,
                 },
               },
             },

@@ -8,11 +8,12 @@ import {
 } from "@typebot.io/lib/api/utils";
 import prisma from "@typebot.io/prisma";
 import { type CollaborationType, WorkspaceRole } from "@typebot.io/prisma/enum";
+import { lockWorkspace } from "@typebot.io/prisma/lockWorkspace";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getAuthenticatedUser } from "@/features/auth/helpers/getAuthenticatedUser";
 import {
+  canEditGuests,
   canReadTypebots,
-  canWriteTypebots,
   isUniqueConstraintError,
 } from "@/helpers/databaseRules";
 
@@ -31,7 +32,7 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
   }
   if (req.method === "POST") {
     const typebot = await prisma.typebot.findFirst({
-      where: canWriteTypebots(typebotId, user),
+      where: canEditGuests(user, typebotId),
       include: { workspace: { select: { name: true } } },
     });
     if (!typebot || !typebot.workspaceId) return forbidden(res);
@@ -44,42 +45,50 @@ const handler = async (req: NextApiRequest, res: NextApiResponse) => {
       where: { email: email.toLowerCase() },
       select: { id: true },
     });
-    if (existingUser) {
-      try {
-        await prisma.collaboratorsOnTypebots.create({
-          data: {
-            type,
-            typebotId,
-            userId: existingUser.id,
-          },
+    const { workspaceId } = typebot;
+    try {
+      const isInvited = await prisma.$transaction(async (transaction) => {
+        await lockWorkspace(transaction, workspaceId);
+        const typebotWithEditableGuests = await transaction.typebot.findFirst({
+          where: canEditGuests(user, typebotId),
+          select: { id: true },
         });
-      } catch (error) {
-        if (isUniqueConstraintError(error)) {
-          return res.status(400).send({
-            message: "User already has access to this typebot.",
+        if (!typebotWithEditableGuests) return false;
+        if (!existingUser) {
+          await transaction.invitation.create({
+            data: { email: email.toLowerCase().trim(), type, typebotId },
           });
+          return true;
         }
-        throw error;
-      }
-
-      await prisma.memberInWorkspace.upsert({
-        where: {
-          userId_workspaceId: {
-            userId: existingUser.id,
-            workspaceId: typebot.workspaceId,
-          },
-        },
-        create: {
-          role: WorkspaceRole.GUEST,
-          userId: existingUser.id,
-          workspaceId: typebot.workspaceId,
-        },
-        update: {},
+        const { count: joinedMembersCount } =
+          await transaction.memberInWorkspace.createMany({
+            data: [
+              {
+                role: WorkspaceRole.GUEST,
+                userId: existingUser.id,
+                workspaceId,
+              },
+            ],
+            skipDuplicates: true,
+          });
+        // Shares left by an earlier membership must not come back with it.
+        if (joinedMembersCount)
+          await transaction.collaboratorsOnTypebots.deleteMany({
+            where: { userId: existingUser.id, typebot: { workspaceId } },
+          });
+        await transaction.collaboratorsOnTypebots.create({
+          data: { type, typebotId, userId: existingUser.id },
+        });
+        return true;
       });
-    } else
-      await prisma.invitation.create({
-        data: { email: email.toLowerCase().trim(), type, typebotId },
-      });
+      if (!isInvited) return forbidden(res);
+    } catch (error) {
+      if (existingUser && isUniqueConstraintError(error))
+        return res.status(400).send({
+          message: "User already has access to this typebot.",
+        });
+      throw error;
+    }
     if (!env.NEXT_PUBLIC_E2E_TEST)
       await sendGuestInvitationEmail({
         hostEmail: user.email ?? "",

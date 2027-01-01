@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { getSession } from "@typebot.io/chat-session/queries/getSession";
 import type { SessionState } from "@typebot.io/chat-session/schemas";
 import prisma from "@typebot.io/prisma";
+import { isWritableBy } from "@typebot.io/typebot/helpers/isWritableBy";
 import type { PublicTypebot } from "@typebot.io/typebot/schemas/publicTypebot";
 import type { Typebot } from "@typebot.io/typebot/schemas/typebot";
 import type { Variable } from "@typebot.io/variables/schemas";
@@ -22,20 +23,7 @@ export const updateTypebotInSession = async ({ user, sessionId }: Props) => {
     where: {
       typebot: {
         id: session.state.typebotsQueue[0].typebot.id,
-        OR: [
-          {
-            workspace: {
-              members: {
-                some: { userId: user.id, role: { in: ["ADMIN", "MEMBER"] } },
-              },
-            },
-          },
-          {
-            collaborators: {
-              some: { userId: user.id, type: { in: ["WRITE"] } },
-            },
-          },
-        ],
+        ...isWritableBy(user.id),
       },
     },
     select: {

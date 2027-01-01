@@ -40,6 +40,7 @@ export const getResultLogs = authenticatedProcedure
             members: {
               select: {
                 userId: true,
+                role: true,
               },
             },
           },
@@ -56,7 +57,7 @@ export const getResultLogs = authenticatedProcedure
       throw new Error("Typebot not found");
     const logs = await prisma.log.findMany({
       where: {
-        resultId,
+        result: { id: resultId, typebotId },
       },
     });
 

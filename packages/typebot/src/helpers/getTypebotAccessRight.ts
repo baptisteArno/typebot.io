@@ -1,20 +1,19 @@
 import { env } from "@typebot.io/env";
-import type { CollaborationType } from "@typebot.io/prisma/enum";
+import { type CollaborationType, WorkspaceRole } from "@typebot.io/prisma/enum";
 
 export const getTypebotAccessRight = (
   user: { email: string | null; id: string } | undefined,
   typebot: { collaborators: { userId: string; type: CollaborationType }[] } & {
-    workspace: { members: { userId: string }[] };
+    workspace: { members: { userId: string; role: WorkspaceRole }[] };
   },
 ): "read" | "write" | "guest" => {
-  const collaborator = typebot.collaborators.find((c) => c.userId === user?.id);
-  const isMemberOfWorkspace = typebot.workspace.members.some(
-    (m) => m.userId === user?.id,
-  );
+  const member = typebot.workspace.members.find((m) => m.userId === user?.id);
+  const collaborator =
+    member && typebot.collaborators.find((c) => c.userId === user?.id);
   if (
     collaborator?.type === "WRITE" ||
     collaborator?.type === "FULL_ACCESS" ||
-    isMemberOfWorkspace
+    (member && member.role !== WorkspaceRole.GUEST)
   )
     return "write";
 

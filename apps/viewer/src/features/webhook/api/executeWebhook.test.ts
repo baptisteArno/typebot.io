@@ -3,24 +3,6 @@ import type { NextApiRequest, NextApiResponse } from "next";
 
 type Typebot = ReturnType<typeof createTypebot>;
 
-type AccessSelect = {
-  workspace: { select: { members: { where?: { role: { not: string } } } } };
-};
-
-const findTypebot = (id: string, select: AccessSelect) => {
-  const typebot = typebots[id];
-  const refusedRole = select.workspace.select.members.where?.role.not;
-  return {
-    ...typebot,
-    workspace: {
-      ...typebot.workspace,
-      members: typebot.workspace.members.filter(
-        ({ role }) => role !== refusedRole,
-      ),
-    },
-  };
-};
-
 let typebots: Record<string, Typebot>;
 let results: Record<string, { typebotId: string }>;
 let session: object;
@@ -40,13 +22,8 @@ mock.module("@typebot.io/env", () => ({
 mock.module("@typebot.io/prisma", () => ({
   default: {
     typebot: {
-      findUnique: async ({
-        where,
-        select,
-      }: {
-        where: { id: string };
-        select: AccessSelect;
-      }) => findTypebot(where.id, select),
+      findUnique: async ({ where }: { where: { id: string } }) =>
+        typebots[where.id],
     },
     result: {
       findUnique: async ({
@@ -54,12 +31,10 @@ mock.module("@typebot.io/prisma", () => ({
         select,
       }: {
         where: { id: string };
-        select: { typebot?: { select: AccessSelect } };
+        select: { typebot?: object };
       }) => ({
         lastChatSessionId: "session",
-        typebot:
-          select.typebot &&
-          findTypebot(results[where.id].typebotId, select.typebot.select),
+        typebot: select.typebot && typebots[results[where.id].typebotId],
       }),
     },
   },
@@ -260,6 +235,10 @@ describe.each([
     ],
     ["another workspace", { user: "outsider", typebotId: "outsider-bot" }],
   ])("refuses the result of a bot from %s", async (_, request) => {
+    typebots["same-workspace-bot"].workspace.members.push({
+      userId: "collaborator",
+      role: "GUEST",
+    });
     typebots["same-workspace-bot"].collaborators.push({
       userId: "collaborator",
       type: "WRITE",
@@ -277,12 +256,18 @@ describe.each([
     },
   );
 
-  it.each(["outsider", "guest", "reader", "admin"])(
+  it.each(["outsider", "guest", "reader", "removed collaborator", "admin"])(
     "refuses %s on a publicly shared bot",
     async (user) => {
       typebots.bot.settings.publicShare.isEnabled = true;
-      typebots.bot.workspace.members.push({ userId: "guest", role: "GUEST" });
-      typebots.bot.collaborators.push({ userId: "reader", type: "READ" });
+      typebots.bot.workspace.members.push(
+        { userId: "guest", role: "GUEST" },
+        { userId: "reader", role: "GUEST" },
+      );
+      typebots.bot.collaborators.push(
+        { userId: "reader", type: "READ" },
+        { userId: "removed collaborator", type: "WRITE" },
+      );
 
       expect(await callWebhook({ user })).toEqual({
         status: 404,
@@ -294,6 +279,10 @@ describe.each([
   it.each(["WRITE", "FULL_ACCESS"])(
     "lets a %s collaborator resume the bot",
     async (type) => {
+      typebots.bot.workspace.members.push({
+        userId: "collaborator",
+        role: "GUEST",
+      });
       typebots.bot.collaborators.push({ userId: "collaborator", type });
 
       expect(await callWebhook({ user: "collaborator" })).toEqual({

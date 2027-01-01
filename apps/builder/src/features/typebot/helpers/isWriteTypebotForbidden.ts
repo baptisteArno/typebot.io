@@ -1,4 +1,4 @@
-import { CollaborationType } from "@typebot.io/prisma/enum";
+import { CollaborationType, WorkspaceRole } from "@typebot.io/prisma/enum";
 import type { Prisma } from "@typebot.io/prisma/types";
 
 export const isWriteTypebotForbidden = async (
@@ -11,16 +11,17 @@ export const isWriteTypebotForbidden = async (
   },
   user: Pick<Prisma.User, "id">,
 ) => {
+  if (typebot.workspace.isSuspended || typebot.workspace.isPastDue) return true;
+  const member = typebot.workspace.members.find(
+    (member) => member.userId === user.id,
+  );
+  if (!member) return true;
   return (
-    typebot.workspace.isSuspended ||
-    typebot.workspace.isPastDue ||
-    (!typebot.collaborators.some(
+    member.role === WorkspaceRole.GUEST &&
+    !typebot.collaborators.some(
       (collaborator) =>
         collaborator.userId === user.id &&
         collaborator.type === CollaborationType.WRITE,
-    ) &&
-      !typebot.workspace.members.some(
-        (m) => m.userId === user.id && m.role !== "GUEST",
-      ))
+    )
   );
 };
