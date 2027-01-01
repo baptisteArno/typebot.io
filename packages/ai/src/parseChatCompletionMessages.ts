@@ -62,9 +62,7 @@ const parseDialogueMessage = async ({
       Promise<CoreUserMessage | CoreAssistantMessage | undefined>
     >(async (dialogueItem, index) => {
       if (!dialogueItem) return;
-      if (index === 0 && message.startsBy === "assistant")
-        return { role: "assistant" as const, content: dialogueItem };
-      if (index % (message.startsBy === "assistant" ? 1 : 2) === 0) {
+      if (index % 2 === (message.startsBy === "assistant" ? 1 : 0)) {
         return {
           role: "user" as const,
           content: isVisionEnabled

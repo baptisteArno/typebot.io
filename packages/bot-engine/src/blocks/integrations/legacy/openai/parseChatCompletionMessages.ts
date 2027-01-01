@@ -83,20 +83,13 @@ export const parseChatCompletionMessages =
           )?.value ?? []) as string[];
 
           return dialogue.map<OpenAI.Chat.ChatCompletionMessageParam>(
-            (dialogueItem, index) => {
-              if (index === 0 && message.startsBy === "assistant")
-                return {
-                  role: "assistant",
-                  content: dialogueItem,
-                };
-              return {
-                role:
-                  index % (message.startsBy === "assistant" ? 1 : 2) === 0
-                    ? "user"
-                    : "assistant",
-                content: dialogueItem,
-              };
-            },
+            (dialogueItem, index) => ({
+              role:
+                index % 2 === (message.startsBy === "assistant" ? 1 : 0)
+                  ? "user"
+                  : "assistant",
+              content: dialogueItem,
+            }),
           );
         }
         return {
