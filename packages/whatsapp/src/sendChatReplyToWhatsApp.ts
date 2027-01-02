@@ -4,7 +4,7 @@ import type { ClientSideAction } from "@typebot.io/chat-api/clientSideAction";
 import type { ContinueChatResponse } from "@typebot.io/chat-api/schemas";
 import type { SessionState } from "@typebot.io/chat-session/schemas";
 import type { WhatsAppCredentials } from "@typebot.io/credentials/schemas";
-import { isNotDefined } from "@typebot.io/lib/utils";
+import { isDefined, isNotDefined } from "@typebot.io/lib/utils";
 import { computeTypingDuration } from "@typebot.io/settings/computeTypingDuration";
 import { defaultSettings } from "@typebot.io/settings/constants";
 import type { Settings } from "@typebot.io/settings/schemas";
@@ -32,10 +32,14 @@ export const sendChatReplyToWhatsApp = async ({
   credentials,
   state,
 }: Props): Promise<ClientSideActionExecutionResult | undefined> => {
-  const messagesBeforeInput = isLastMessageIncludedInInput(
+  const messageIncludedInInput = isLastMessageIncludedInInput({
     input,
-    messages.at(-1),
-  )
+    messages,
+    clientSideActions,
+  })
+    ? messages.at(-1)
+    : undefined;
+  const messagesBeforeInput = messageIncludedInInput
     ? messages.slice(0, -1)
     : messages;
 
@@ -74,32 +78,33 @@ export const sendChatReplyToWhatsApp = async ({
           }
         : undefined,
     });
-    if (isNotDefined(whatsAppMessage)) continue;
-    const lastSentMessageIsMedia = ["audio", "video", "image"].includes(
-      sentMessages.at(-1)?.type ?? "",
-    );
+    if (isDefined(whatsAppMessage)) {
+      const lastSentMessageIsMedia = ["audio", "video", "image"].includes(
+        sentMessages.at(-1)?.type ?? "",
+      );
 
-    const isTypingEmulationDisabled =
-      state.typingEmulation?.isDisabledOnFirstMessage ??
-      defaultSettings.typingEmulation.isDisabledOnFirstMessage;
+      const isTypingEmulationDisabled =
+        state.typingEmulation?.isDisabledOnFirstMessage ??
+        defaultSettings.typingEmulation.isDisabledOnFirstMessage;
 
-    const typingDuration =
-      lastSentMessageIsMedia && !state.publicTypebotId
-        ? messageAfterMediaTimeout
-        : isFirstChatChunk && i === 0 && isTypingEmulationDisabled
-          ? 0
-          : getTypingDuration({
-              message: whatsAppMessage,
-              typingEmulation: state.typingEmulation,
-            });
-    if ((typingDuration ?? 0) > 0)
-      await new Promise((resolve) => setTimeout(resolve, typingDuration));
-    await sendWhatsAppMessage({
-      to,
-      message: whatsAppMessage,
-      credentials,
-    });
-    sentMessages.push(whatsAppMessage);
+      const typingDuration =
+        lastSentMessageIsMedia && !state.publicTypebotId
+          ? messageAfterMediaTimeout
+          : isFirstChatChunk && i === 0 && isTypingEmulationDisabled
+            ? 0
+            : getTypingDuration({
+                message: whatsAppMessage,
+                typingEmulation: state.typingEmulation,
+              });
+      if ((typingDuration ?? 0) > 0)
+        await new Promise((resolve) => setTimeout(resolve, typingDuration));
+      await sendWhatsAppMessage({
+        to,
+        message: whatsAppMessage,
+        credentials,
+      });
+      sentMessages.push(whatsAppMessage);
+    }
     const clientSideActionsAfterMessage =
       clientSideActions?.filter(
         (action) => action.lastBubbleBlockId === message.id,
@@ -115,7 +120,7 @@ export const sendChatReplyToWhatsApp = async ({
   if (input) {
     const inputWhatsAppMessages = await convertInputToWhatsAppMessages({
       input,
-      lastMessage: messages.at(-1),
+      lastMessage: messageIncludedInInput,
       systemMessages: state.typebotsQueue[0].typebot.systemMessages,
       mediaCache: state.publicTypebotId
         ? {
@@ -172,15 +177,44 @@ const getTypingDuration = ({
   }
 };
 
-const isLastMessageIncludedInInput = (
-  input: ContinueChatResponse["input"],
-  lastMessage?: ContinueChatResponse["messages"][number],
-): boolean => {
-  if (isNotDefined(input)) return false;
+const isLastMessageIncludedInInput = ({
+  input,
+  messages,
+  clientSideActions,
+}: Pick<
+  ContinueChatResponse,
+  "messages" | "input" | "clientSideActions"
+>): boolean => {
+  const lastMessage = messages.at(-1);
+  if (
+    input?.type !== InputBlockType.CHOICE ||
+    lastMessage?.type !== BubbleBlockType.TEXT
+  )
+    return false;
+  // When a loop repeats the block, its actions already run after the earlier message.
+  const isRepeated = messages
+    .slice(0, -1)
+    .some((message) => message.id === lastMessage.id);
   return (
-    input.type === InputBlockType.CHOICE &&
-    (!lastMessage || lastMessage.type === BubbleBlockType.TEXT)
+    isRepeated ||
+    !clientSideActions?.some(
+      (action) =>
+        action.lastBubbleBlockId === lastMessage.id &&
+        isClientSideActionSupportedOnWhatsApp(action),
+    )
   );
+};
+
+const isClientSideActionSupportedOnWhatsApp = (action: ClientSideAction) => {
+  switch (action.type) {
+    case "wait":
+    case "listenForWebhook":
+      return true;
+    case "redirect":
+      return Boolean(action.redirect.url);
+    default:
+      return false;
+  }
 };
 
 const executeClientSideActions = async ({
